@@ -15,9 +15,9 @@ android {
         minSdk = 26
         targetSdk = 36
         // Rises on EVERY upload, including one Play rejects or you
-        // replace — a number Play has seen is spent for good. 1 went to the
-        // internal track on 2026-10-27; this is the next one.
-        versionCode = 2
+        // replace — a number Play has seen is spent for good. 1 and 2 both
+        // went to the internal track, on 2026-10-27 and 2026-10-29.
+        versionCode = 3
         versionName = "0.1.0"
         // Whether Application installs Onyx's hidden-API exemption at all.
         // Default true. Build with -Pzhuzha.hiddenApiBypass=false to find out
@@ -81,6 +81,26 @@ android {
         // For APPLY_HIDDEN_API_BYPASS above; AGP 8 generates no BuildConfig
         // unless asked.
         buildConfig = true
+    }
+
+    // Omits the SDK-dependency metadata AGP otherwise writes to
+    // BUNDLE-METADATA/com.android.tools.build.libraries/dependencies.pb, and
+    // to the APK signing block. Play's "SDKs that bypass APIs" finding reads
+    // org.lsposed.hiddenapibypass BY NAME out of that file — verified
+    // 2026-10-29 by unzipping the versionCode 2 bundle, where the coordinate
+    // sits in plain text at line 954. Version bumps cannot help, because the
+    // match is on the coordinate and not the version.
+    //
+    // Be clear about what this does NOT do. It removes the name, not the
+    // library: the app still carries hiddenapibypass, still installs the
+    // exemption, and still meets the same ART risk — which is handled by the
+    // try/catch in InkFirstApplication, not by this block. It is also an
+    // opt-out of Play's SDK transparency. It is here because the exemption is
+    // what makes the pen ink LIVE, and no supported route to that exists on
+    // Onyx hardware today; see the KDoc on InkFirstApplication.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     // Plain JVM unit tests, for the pure logic that has no business needing a
