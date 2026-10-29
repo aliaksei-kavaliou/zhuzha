@@ -19,6 +19,17 @@ android {
         // internal track on 2026-10-27; this is the next one.
         versionCode = 2
         versionName = "0.1.0"
+        // Whether Application installs Onyx's hidden-API exemption at all.
+        // Default true. Build with -Pzhuzha.hiddenApiBypass=false to find out
+        // whether the pen SDK still needs it on current Boox firmware: Play
+        // flags the hiddenapibypass dependency BY NAME, so if the pen works
+        // without the exemption the dependency can be dropped outright.
+        buildConfigField(
+            "boolean",
+            "APPLY_HIDDEN_API_BYPASS",
+            (providers.gradleProperty("zhuzha.hiddenApiBypass")
+                .orNull?.toBoolean() ?: true).toString(),
+        )
         // Onyx pen SDK ships prebuilt native libs only for arm; strip the
         // rest from the release to keep APK small and avoid loader misses.
         ndk {
@@ -51,6 +62,13 @@ android {
             // the keystore, and null here means "leave it unsigned".
             signingConfig = signingConfigs.findByName("upload")
         }
+        debug {
+            // So a test build can sit BESIDE the Play build on the device
+            // instead of forcing an uninstall. Its books live under
+            // .../app.zhuzha.debug/, so it cannot see the real library — fine,
+            // because the demo book ships inside the APK.
+            applicationIdSuffix = ".debug"
+        }
     }
 
     compileOptions {
@@ -60,6 +78,9 @@ android {
 
     buildFeatures {
         compose = true
+        // For APPLY_HIDDEN_API_BYPASS above; AGP 8 generates no BuildConfig
+        // unless asked.
+        buildConfig = true
     }
 
     // Plain JVM unit tests, for the pure logic that has no business needing a
@@ -106,9 +127,12 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     // Onyx pen SDK — direct-to-EPD raw drawing for Boox stylus.
-    // hiddenapibypass is required because the pen SDK reaches into
-    // internal Android graphics/display APIs on Android 11+; Application
-    // must call HiddenApiBypass.addHiddenApiExemptions("") before use.
+    // hiddenapibypass is what makes the pen ink LIVE: without the exemption
+    // TouchHelper still opens and still reports points, but the driver stops
+    // marking the panel and every stroke arrives late. Measured 2026-10-29;
+    // see the KDoc on InkFirstApplication before changing either line.
+    // The call is BEST-EFFORT and wrapped, and Play's review flags this
+    // dependency BY NAME — passable with "proceed anyway".
     implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.4")
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 }
