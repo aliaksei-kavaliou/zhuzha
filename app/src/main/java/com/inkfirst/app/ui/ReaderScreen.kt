@@ -684,7 +684,18 @@ fun ReaderScreen(
     // is deliberately not busy — the way to recover is to try again.
     val compileBusy = compileState is CompileState.Running ||
         compileState is CompileState.Illustrating
-    val blocks = remember(markdown, chapter, course) {
+    // pictureVersion IS A KEY HERE because the closing picture rides in a
+    // synthetic block built below, out of a file on disk — so a tail drawn
+    // while the chapter is open changed nothing the parser could see.
+    // Everything else updated: hasTail is keyed on pictureVersion so the
+    // footer stopped offering it, and `pages` is keyed on it so pagination
+    // re-ran — but it re-ran over these same stale blocks, which still had no
+    // tail in them. The picture existed, the app agreed it existed, and the
+    // page would not show it until the app was restarted. Found 2026-11-06.
+    //
+    // Safe to recompute: the tail is appended at the END, so no existing
+    // block index moves and no annotation or ink anchor goes with it.
+    val blocks = remember(markdown, chapter, course, pictureVersion) {
         val parsed = markdown?.let { parseMarkdown(it) } ?: emptyList()
         if (chapter == null || parsed.isEmpty()) parsed
         else {
@@ -1411,6 +1422,31 @@ fun ReaderScreen(
                     )
                 }
             }
+        }
+
+        // A DRAW WITH NO KEY USED TO DO NOTHING AT ALL, SILENTLY.
+        //
+        // drawChapterCover, drawChapterTail and illustrateExistingChapter all
+        // set CompileState.NeedsKey when the key is blank, and nothing in the
+        // reader listened for it: the only two places that render this dialog
+        // are the not-yet-written chapter screen — which is not up while you
+        // are reading one — and the rewrite flow below, which needs
+        // confirmingRewrite. So "Draw closing picture" on the last page of a
+        // chapter set a state, returned, and left the menu sitting there as
+        // though nothing had been asked. Found 2026-11-06 on the emulator,
+        // which has no key.
+        //
+        // It is an AlertDialog, so it comes up over the open menu — these
+        // actions deliberately leave the menu open, since that is where
+        // progress is reported.
+        if (!confirmingRewrite && compileState is CompileState.NeedsKey) {
+            ApiKeyNeededDialog(
+                onOpenSettings = {
+                    compileState = CompileState.Idle
+                    onSettings()
+                },
+                onDismiss = { compileState = CompileState.Idle },
+            )
         }
 
         if (confirmingRewrite) {
@@ -3289,9 +3325,16 @@ private fun ChapterToolsMenu(
                     // dead ends: the only way to replace a picture was to
                     // rewrite the chapter, which deliberately KEEPS its
                     // pictures, so a wrong one was permanent.
-                    text = if (hasCover) stringResource(R.string.redraw) + " · ${pictureCost(1)}"
-                    else stringResource(R.string.draw_opening_picture) + " · ${pictureCost(1)}",
-                    enabled = !busyDrawing,
+                    // figureStatus first, as the Figures row above does. It
+                    // carries both "Drawing… 0/1" and a FAILURE message, and
+                    // without it this row reported neither: a tail that failed
+                    // put its error in the Figures row, which is not the row
+                    // that was tapped, so the press read as doing nothing at
+                    // all. Found 2026-11-06.
+                    text = figureStatus
+                        ?: if (hasCover) stringResource(R.string.redraw) + " · ${pictureCost(1)}"
+                        else stringResource(R.string.draw_opening_picture) + " · ${pictureCost(1)}",
+                    enabled = !busyDrawing && figureStatus == null,
                     onClick = if (hasCover) onRedrawCover else onDrawCover,
                 )
             }
@@ -5922,6 +5965,8 @@ private fun drawCourseBadges(
 private suspend fun drawChapterPictures(
     client: GeminiClient,
     imageModel: String,
+    /** Resolved by the caller — see [textModelFor]. */
+    textModel: String,
     course: Course,
     chapter: PersistedChapter,
     /** The chapter's finished text — the cover is briefed from its opening. */
@@ -5938,7 +5983,7 @@ private suspend fun drawChapterPictures(
             course = course,
             chapter = chapter,
             apiKey = apiKey,
-            textModel = course.model,
+            textModel = textModel,
             saveImage = { name, bytes -> store.saveFigure(course.slug, name, bytes) },
             saveBrief = { brief -> store.saveCoverBrief(course.slug, chapter.slug, brief) },
             chapterMarkdown = markdown,
@@ -5953,7 +5998,7 @@ private suspend fun drawChapterPictures(
         course = course,
         chapter = chapter,
         apiKey = apiKey,
-        textModel = course.model,
+        textModel = textModel,
         coverBrief = store.readCoverBrief(course.slug, chapter.slug),
         coverImage = GeneratedImage(
             bytes = cover.readBytes(),
@@ -5962,6 +6007,25 @@ private suspend fun drawChapterPictures(
         saveImage = { name, bytes -> store.saveFigure(course.slug, name, bytes) },
     )
 }
+
+/**
+ * The text model to use for work done ON a book after it was written —
+ * resolving a closing picture's scene, writing a figure brief.
+ *
+ * `course.model` records what WROTE the book. That is provenance worth
+ * keeping, and it is the wrong thing to REQUIRE for new work:
+ *
+ *  - it is blank for a book nobody generated, which the bundled manual is;
+ *  - for a generated one it pins a model that will eventually be retired, and
+ *    on that day the pictures stop working on a book whose Ask still works,
+ *    because Ask reads the device setting instead ([ChatPanel]).
+ *
+ * So the stored model is preferred and the setting is the fallback — the one
+ * model the device can actually reach today. Found 2026-11-06, when "Draw
+ * closing picture" on the manual failed with an empty model name.
+ */
+private fun textModelFor(course: Course, apiKeyStore: ApiKeyStore): String =
+    course.model.ifBlank { apiKeyStore.getModelName() }
 
 private fun drawChapterCover(
     course: Course,
@@ -5987,7 +6051,7 @@ private fun drawChapterCover(
                     course = course,
                     chapter = chapter,
                     apiKey = apiKey,
-                    textModel = course.model,
+                    textModel = textModelFor(course, apiKeyStore),
                     saveImage = { name, bytes -> store.saveFigure(course.slug, name, bytes) },
                     saveBrief = { brief -> store.saveCoverBrief(course.slug, chapter.slug, brief) },
                     chapterMarkdown = markdown,
@@ -6038,7 +6102,7 @@ private fun drawChapterTail(
                     course = course,
                     chapter = chapter,
                     apiKey = apiKey,
-                    textModel = course.model,
+                    textModel = textModelFor(course, apiKeyStore),
                     coverBrief = store.readCoverBrief(course.slug, chapter.slug),
                     coverImage = GeneratedImage(
                         bytes = coverFile.readBytes(),
@@ -6215,6 +6279,7 @@ private fun compileChapter(
                         drawChapterPictures(
                             client = client,
                             imageModel = apiKeyStore.getImageModelName(),
+                            textModel = textModelFor(course, apiKeyStore),
                             course = course,
                             chapter = chapter,
                             // The prose, not `markdown`: same words either

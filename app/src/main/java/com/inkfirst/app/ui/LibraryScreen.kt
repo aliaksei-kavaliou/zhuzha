@@ -212,8 +212,15 @@ private fun shelfLine(summary: CourseSummary): String {
     val current = summary.currentChapterN
     return when {
         current != null -> "$chapters · reading ${current}"
-        summary.chaptersDone >= summary.chapterCount && summary.chapterCount > 0 ->
-            "$chapters · finished"
+        // A book that was never opened is NOT STARTED, however much of it has
+        // been generated. There used to be a "finished" rung here, keyed on
+        // every chapter being DONE — but DONE means WRITTEN, not read, and
+        // currentChapterN is non-null for any book that has been opened at
+        // all, a finished one included. So that rung could only ever fire for
+        // a fully-generated book nobody had opened, and said "finished" about
+        // it. The bundled manual ships in exactly that state, which is how it
+        // was found. Telling a reader they have finished the one book meant
+        // to teach them the app is the worst case of a wrong label.
         else -> "$chapters · not started"
     }
 }
