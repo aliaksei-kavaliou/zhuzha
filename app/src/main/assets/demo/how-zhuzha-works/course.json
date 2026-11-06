@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "title": "How Zhuzha Works",
+  "slug": "how-zhuzha-works",
+  "topic_prompt": "How to read, write in, and make books with this app",
+  "prior_knowledge": "I have just installed this and have never used an app like it.",
+  "expectations": "Turn pages confidently, write answers into exercises, ask the book about a passage, and make a book of my own",
+  "daily_minutes": 10,
+  "style": "headfirst-inspired",
+  "style_request": "",
+  "style_prompt": "",
+  "style_mascot": "",
+  "model": "",
+  "language": "English",
+  "units": "metric",
+  "figures": "generous",
+  "created": "2026-11-06",
+  "chapters": [
+    {
+      "n": 1,
+      "slug": "01-the-page-does-not-move",
+      "title": "The Page Does Not Move",
+      "objectives": [
+        "Turn pages by tapping the left and right edges, and by dragging",
+        "Know that the middle of the page is deliberately inert",
+        "Open and close the menu, and know why closing never turns the page"
+      ],
+      "est_minutes": 10,
+      "status": "done",
+      "last_block_index": 0
+    },
+    {
+      "n": 2,
+      "slug": "02-writing-on-the-page",
+      "title": "Writing on the Page",
+      "objectives": [
+        "Write an answer into the room an exercise leaves for you",
+        "Reveal the book's answer and compare it with your own",
+        "Turn on Finger draws ink to write without a stylus"
+      ],
+      "est_minutes": 10,
+      "status": "done",
+      "last_block_index": 0
+    },
+    {
+      "n": 3,
+      "slug": "03-asking-the-book-questions",
+      "title": "Asking the Book Questions",
+      "objectives": [
+        "Select a passage and ask about it",
+        "Mark a passage with a stroke down the margin",
+        "Find the questions you asked earlier"
+      ],
+      "est_minutes": 10,
+      "status": "done",
+      "last_block_index": 0
+    },
+    {
+      "n": 4,
+      "slug": "04-making-a-book-of-your-own",
+      "title": "Making a Book of Your Own",
+      "objectives": [
+        "Get a Gemini API key and put it in Settings",
+        "Describe a topic, your time, and what you already know",
+        "Choose a teaching style, a language, and units"
+      ],
+      "est_minutes": 10,
+      "status": "done",
+      "last_block_index": 0
+    },
+    {
+      "n": 5,
+      "slug": "05-keeping-what-you-make",
+      "title": "Keeping What You Make",
+      "objectives": [
+        "Take notes and find things again with search",
+        "Ask for a chapter to be rewritten when it does not land",
+        "Back your books up, and export one as an EPUB"
+      ],
+      "est_minutes": 10,
+      "status": "done",
+      "last_block_index": 0
+    }
+  ]
+}

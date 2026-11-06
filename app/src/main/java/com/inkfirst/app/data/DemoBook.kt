@@ -24,40 +24,59 @@ object DemoBook {
     /** Mirrors the asset path `assets/demo/<slug>`. */
     const val SLUG = "pen-and-paper-confidence-drawing-real-life-without-looking-f"
 
+    /** The manual. Hand-written rather than generated — see its course.json. */
+    const val MANUAL_SLUG = "how-zhuzha-works"
+
+    /** Every book bundled in the APK, installed independently of each other. */
+    private val BUNDLED = listOf(SLUG, MANUAL_SLUG)
+
     /**
      * The marker lives in the COURSES ROOT, not in app storage, and that is
-     * the whole design. Deleting the demo has to stay deleted — including
-     * across a reinstall, which is exactly when a preference would forget and
-     * put the book back in front of someone who already threw it away. The
-     * courses root outlives the install; the decision belongs with it.
+     * the whole design. Deleting a bundled book has to stay deleted —
+     * including across a reinstall, which is exactly when a preference would
+     * forget and put the book back in front of someone who already threw it
+     * away. The courses root outlives the install; the decision belongs with
+     * it.
+     *
+     * One marker PER BOOK, so throwing away the manual does not also bring
+     * back the demo. [SLUG] keeps the original unsuffixed name: a device that
+     * has already seen the demo carries `.demo-installed`, and renaming the
+     * file now would read as "never installed" and put a deleted book back.
      */
     private const val MARKER = ".demo-installed"
 
+    private fun markerFor(slug: String): String =
+        if (slug == SLUG) MARKER else "$MARKER-$slug"
+
     /**
-     * Copies the demo into [root] the first time, and never again.
+     * Copies each bundled book into [root] the first time, and never again.
      *
-     * Returns true only when something was written, so the caller knows
-     * whether the shelf it is about to read has changed.
+     * Returns true when ANY book was written, so the caller knows whether the
+     * shelf it is about to read has changed. Books are independent: one that
+     * fails to copy does not stop the next.
      */
-    fun installIfAbsent(context: Context, root: File): Boolean {
-        val marker = File(root, MARKER)
+    fun installIfAbsent(context: Context, root: File): Boolean =
+        BUNDLED.map { installOne(context, root, it) }.any { it }
+
+    private fun installOne(context: Context, root: File, slug: String): Boolean {
+        val marker = File(root, markerFor(slug))
         if (marker.exists()) return false
         // Already there — a restored backup, or a copy made by hand. Record
         // the decision anyway so this never runs again.
-        if (File(root, SLUG).exists()) {
+        if (File(root, slug).exists()) {
             writeMarker(marker, "already present")
             return false
         }
         return try {
             root.mkdirs()
-            copyAsset(context, "demo/$SLUG", File(root, SLUG))
+            copyAsset(context, "demo/$slug", File(root, slug))
             writeMarker(marker, "installed")
             true
         } catch (e: Exception) {
             // A shelf with no demo is a working app; a crash on first launch
             // is not. Leave no marker, so a later launch can try again.
-            Log.w("Zhuzha", "demo book not installed: ${e.message}")
-            File(root, SLUG).deleteRecursively()
+            Log.w("Zhuzha", "bundled book $slug not installed: ${e.message}")
+            File(root, slug).deleteRecursively()
             false
         }
     }

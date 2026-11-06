@@ -1,0 +1,107 @@
+# Keeping What You Make
+
+A book you read once and lose is a podcast. This chapter is about the other
+thing — making what you have done stay done, and findable, and yours.
+
+## Notes
+
+Alongside the handwriting you put on the page, every chapter has somewhere to
+type.
+
+Handwriting is for the moment: a worked answer, a circled word, an arrow. Typed
+notes are for the thought that arrives afterwards and that you will want to
+read back without deciphering your own writing.
+
+Both belong to the chapter. Neither goes anywhere.
+
+```exercise space="none"
+Add a note to this chapter. One line is enough — "this is where my notes go" will do.
+```
+
+## Finding it again
+
+Six weeks later you remember that something said something about something.
+That is genuinely how it comes back.
+
+**Search** looks across the book and finds the passage. Not a vague relevance
+ranking — the words you typed, in the chapters they appear in.
+
+```figure alt="SCREENSHOT: the search screen with a query typed and results listed beneath it. Cropped so the query and two or three results are readable."
+```
+
+## When a chapter does not land
+
+Sometimes a chapter just misses. Wrong metaphor, wrong level, too fast, too
+slow. It happens, and it is nobody's fault — the book guessed and guessed
+badly.
+
+You can ask for it to be **rewritten**.
+
+What comes back is not an edit of the old one. Same objectives, genuinely
+different route: different metaphors, different examples, different order. You
+can say why the first one did not work, and that steers the second — but you
+do not have to. "Just try again" is a reasonable thing to ask of a machine
+that writes differently every time.
+
+```recap
+Handwriting for the moment, typed notes for afterwards, both kept with the chapter. Search finds words across the whole book. A chapter that misses can be rewritten from scratch rather than patched.
+```
+
+## Backing it up
+
+Your books live on this device as ordinary files. That is a deliberate choice
+— no account, no cloud, nothing to lose access to — but it has an obvious
+consequence. **If the device goes, the books go with it.**
+
+So back them up. In Settings: copy your books to a folder you choose, and
+bring them back from it later.
+
+A few things about how it works, because the details are the point:
+
+- **One book is one zip.** Not a sprawl of files you have to keep together.
+- It is judged by **what is inside the archive**, not by a timestamp. A timestamp cannot tell you that a run was interrupted halfway through a book.
+- It is **read back and checked** before the app says it worked.
+
+The folder is yours — put it on an SD card, in a sync folder, wherever you
+like. The app does not care and does not need to know.
+
+```exercise space="none"
+Run a backup now, to anywhere. Then open the folder and look at what came out.
+
+A backup you have never looked at is a belief, not a backup.
+```
+
+## Taking a book somewhere else
+
+Any book here exports to **EPUB** — the ordinary e-book format that every
+reader understands.
+
+The export is a real book, not a dump. Chapters in order, the pictures, the
+exercises. Answers live in their own section at the back, with a link from
+each exercise to its answer, so the thing you are supposed to work out first
+is not sitting in your eyeline. Your annotations can come too, if you want
+them.
+
+Which means a book made here is not trapped here. You can read it on a Kindle,
+a Kobo, a phone, a laptop, or keep the file in a folder for ten years and open
+it on something that has not been invented yet.
+
+That is the last thing worth saying about this app, and it is the reason the
+files are plain in the first place: **what you make is yours, and it outlives
+the app that made it.**
+
+```recap
+Notes and handwriting stay with their chapter. Search finds words across the book. A chapter can be rewritten outright. Back up to a folder you choose — one zip per book, verified on the way back in. Export to EPUB and read it anywhere.
+```
+
+## That is the whole manual
+
+Five chapters, and you now know more about this app than most people will
+bother to learn about any app they use daily.
+
+Turn pages at the edges. Write in the room the book leaves you. Select a
+passage and ask about it. Mark the margin when you have no question but want
+to remember. Make a book about whatever you have been meaning to learn.
+
+Then put it down and read it tomorrow, fifteen minutes at a time, the way
+books have always worked.
