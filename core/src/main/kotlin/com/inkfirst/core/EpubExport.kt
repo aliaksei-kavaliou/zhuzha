@@ -65,18 +65,31 @@ class EpubExport(private val store: CourseStore) {
         // Every picture the book could use, by the name a chapter refers to
         // it by. Built up front so a chapter that names a picture which was
         // never drawn simply renders its alt text instead of failing.
-        val pictures = collectPictures(slug, sources)
+        val pictures = collectPictures(slug, sources).toMutableMap()
+
+        // THE BOOK'S OWN FACE, if it has been given one. It lives at the
+        // book's root rather than in figures/, so collectPictures cannot see
+        // it; it is added here under a reserved name. The name keeps the real
+        // extension because imageMediaType reads the media type off it, and a
+        // cover declared as the wrong type is one of the four things that
+        // stops an EPUB opening at all.
+        val ownCover = store.bookOwnCover(slug)
+        val ownCoverName = ownCover?.let { "book-cover.${it.extension}" }
+        if (ownCover != null && ownCoverName != null) pictures[ownCoverName] = ownCover
+
         val hrefs = pictures.keys.associateWith { "images/$it" }
 
         val docs = sources.map {
             renderChapter(it, hrefs, labels, options.includeAnnotations, course.language)
         }
-        // The book's cover is the FIRST chapter's opening picture, and it is
-        // now printed on a cover PAGE as well as at the head of that chapter.
-        // Added to the used set in its own right: a chapter that somehow does
-        // not draw its own cover must still ship the file the cover page
-        // names, or the first page of the book is a broken image.
-        val bookCoverSrc = sources.firstOrNull()?.coverSrc?.takeIf { hrefs.containsKey(it) }
+        // The book's cover is its OWN picture if it has one, and otherwise
+        // the FIRST chapter's opening picture, which is what every generated
+        // book has. Either way it is printed on a cover PAGE as well as
+        // wherever else it appears. Added to the used set in its own right: a
+        // chapter that somehow does not draw its own cover must still ship
+        // the file the cover page names, or the first page is a broken image.
+        val bookCoverSrc = (ownCoverName ?: sources.firstOrNull()?.coverSrc)
+            ?.takeIf { hrefs.containsKey(it) }
         val usedPictures = docs.flatMap { it.images }.toSet() + listOfNotNull(bookCoverSrc)
 
         ZipOutputStream(out).use { zip ->

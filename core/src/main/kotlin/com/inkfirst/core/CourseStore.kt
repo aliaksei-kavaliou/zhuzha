@@ -646,10 +646,39 @@ class CourseStore(private val root: File) {
      * so a book's face does not change when chapter 4 gets illustrated.
      */
     fun bookCoverFile(courseSlug: String): File? {
+        // A FACE OF ITS OWN, if the book has been given one: `cover.jpg` (or
+        // .png/.webp) at the book's root, beside course.json. Nothing draws
+        // this — it is put there by hand, which is why the fallback below
+        // stays exactly as it was for every generated book.
+        //
+        // The shelf wants a PORTRAIT thumbnail and a chapter's opening picture
+        // is 4:3, so a cover of its own also fits the frame better. It never
+        // passes through the paginator — a book cover is not a figure block —
+        // so it is free of FIGURE_ASPECT_RATIO.
+        bookOwnCover(courseSlug)?.let { return it }
         val course = load(courseSlug) ?: return null
         return course.chapters
             .sortedBy { it.n }
             .firstNotNullOfOrNull { coverFile(courseSlug, it.slug) }
+    }
+
+    /**
+     * `<course>/cover.<ext>`, hand-placed, or null. See [bookCoverFile].
+     *
+     * Internal rather than private because the EPUB export needs to tell a
+     * book's OWN cover from a chapter's opening picture: the two live in
+     * different directories and only one of them is in `figures/`.
+     */
+    internal fun bookOwnCover(courseSlug: String): File? {
+        if (!isContained(courseSlug)) return null
+        val dir = File(root, courseSlug)
+        if (!dir.isDirectory) return null
+        return dir.listFiles().orEmpty().firstOrNull {
+            it.isFile &&
+                it.length() > 0L &&
+                it.nameWithoutExtension == "cover" &&
+                it.extension.lowercase() in PICTURE_EXTENSIONS
+        }
     }
 
     /**
