@@ -266,8 +266,11 @@ chapter open. (2026-11-09)
   the run says it worked. A timestamp cannot see a run interrupted mid-book. The loose-copy
   sweep is the ONLY place the app deletes at the far end: it re-reads the folder rather than
   trusting the screen, and deletes a group only when the archive holds every path in it.
-- **Stored indices are never rewritten to heal.** Silently editing a saved position on a font
-  change is worse than the bug.
+- **Stored indices are never rewritten to heal — but one may be resolved for DISPLAY.**
+  Silently editing a saved position on a font change is worse than the bug. Reading a stale
+  one charitably is not the same act: an annotation whose stored anchor holds no part of its
+  passage is re-anchored in memory so its one margin glyph has a block to print in, and
+  nothing is written back. Same shape as `keepUsable` repairing on read. (2026-11-09)
 - Deleting a course is the only destructive op in `:core`, and it refuses anything that is not
   a course directory directly under the root.
 
@@ -309,21 +312,6 @@ chapter open. (2026-11-09)
 
 ## Open items
 
-- [ ] **The cross-paragraph margin glyph: FIXED in code, wants one look on the Boox
-      (2026-11-09).** ONE PASSAGE, ONE MARK stands — the defect was that the one glyph
-      was missing too. The anchor was the bug, not the renderer: no block contains a
-      joined cross-block quote, so the note fell back to the page's first block, which
-      claims no share of the passage and therefore prints nothing. The anchor now comes
-      from the same `claimsPassage` rule that decides the underlines, and a note made on
-      a drawn mark anchors to the stroke's own block. Two more places were asking the
-      same question differently and now share `quoteRangeIn`: tapping the underlined
-      words of a cross-block mark opened nothing, and the glyph would have sat at the
-      top of its paragraph rather than beside the sentence. `MarkedPassageTest` covers
-      both and the new cases were seen to fail first. Still to check on the panel: a
-      margin bar down three paragraphs → Add note → underline in all three, `✎` beside
-      the first, tapping either the glyph or the marked words opens the note. While
-      there: a three-paragraph FINGER selection → Ask should now leave a mark at all; it
-      never did. See `docs/worklog.md` 2026-11-09.
 - [ ] **The Play age restriction is to be UNTICKED, bundled into the next submission.**
       App content → Target audience and content (nested under *Monitoring and
       improvement* → Policy and programmes). Keep the 18+ target-audience declaration;

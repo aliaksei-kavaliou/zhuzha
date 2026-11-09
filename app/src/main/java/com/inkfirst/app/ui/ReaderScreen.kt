@@ -786,6 +786,30 @@ fun ReaderScreen(
         }
     }
 
+    // A STORED ANCHOR CAN POINT AT A BLOCK THAT PRINTS NOTHING.
+    //
+    // Resolved for DISPLAY, never written back — stored indices are not
+    // rewritten to heal, and this is the same shape as `keepUsable`
+    // repairing a label on read rather than rejecting it.
+    //
+    // Every cross-paragraph mark made before 2026-11-09 anchored to the
+    // page's first block, which for the case that found this was an H2: a
+    // heading is not even askable, so it claimed no share of the passage,
+    // was handed nothing, and printed no margin glyph. The mark was real,
+    // the underline was right, and the one glyph had nowhere to go. An
+    // anchor the underline rule rejects is re-resolved here, by the same
+    // rule a fresh mark now uses; a stored anchor that holds its passage is
+    // kept exactly as it is, and an annotation whose chapter has been
+    // rewritten under it keeps its stored index rather than guessing.
+    val chapterAnnotationsAnchored = remember(blocks, chapterAnnotations) {
+        chapterAnnotations.map { a ->
+            val held = blocks.getOrNull(a.blockIndex)
+                ?.let { extractAskableText(it) }
+                ?.let { holdsPassage(it, a.quote) } ?: false
+            if (held) a else a.copy(blockIndex = findBlockContainingQuote(blocks, a.quote) ?: a.blockIndex)
+        }
+    }
+
     // Resolve the "-1 = open at last" sentinel once blocks arrive.
     // Every Ask goes through here so asking always leaves a trace on the
     // page. Without one, a question vanished the moment the chat closed: the
@@ -1019,7 +1043,7 @@ fun ReaderScreen(
                     horizontalPadding = horizontalPadding,
                     blocks = blocks,
                     parseKey = markdown,
-                    annotations = chapterAnnotations,
+                    annotations = chapterAnnotationsAnchored,
                     course = course,
                     chapterSlug = chapterSlug,
                     pictureVersion = pictureVersion,
@@ -4838,6 +4862,21 @@ internal fun quoteRangeIn(plain: String, quote: String): IntRange? {
 }
 
 /**
+ * Does this block hold [quote] at all — the whole of it, or a share no
+ * coincidence could account for?
+ *
+ * The anchor's test, and deliberately looser than [claimsPassage]: a block
+ * named as the anchor may hold a one-word note, where a block claiming part
+ * of a passage it was not anchored to must bring five words and an edge.
+ */
+internal fun holdsPassage(plain: String, quote: String): Boolean {
+    val trimmed = quote.trim()
+    val needle = firstLineOf(trimmed)
+    if (needle.isNotBlank() && plain.contains(needle)) return true
+    return claimsPassage(plain, trimmed)
+}
+
+/**
  * Does this block hold a share of [quote] that a coincidence could not?
  *
  * THE SAME RULE, ASKED OF THE ANCHOR TOO. Which blocks UNDERLINE a
@@ -4869,21 +4908,17 @@ private fun annotationsForBlock(
     return annotations.filter { a ->
         val quote = a.quote.trim()
         if (quote.isBlank()) return@filter false
-        val needle = firstLineOf(quote)
-        if (a.blockIndex == globalIdx) {
-            // The anchor. Unchanged: the quote has to still be findable here,
-            // which is what keeps a one-word note on the passage it was made
-            // on rather than on every block that says "kitchen".
-            if (needle.isNotBlank() && plain.contains(needle)) return@filter true
-        }
-        // A PASSAGE MARKED ACROSS BLOCKS REACHES PAST ITS ANCHOR.
+        // The anchor is asked the looser question, which is what keeps a
+        // one-word note on the passage it was made on rather than on every
+        // block that says "kitchen".
         //
-        // Only one block can be recorded as the anchor, so the others held
-        // no claim at all and underlined nothing. They may claim their share
-        // now, but only on terms a coincidence cannot meet: a long run, and
-        // flush against this block's own edge, because a contiguous passage
-        // always meets its neighbours at an edge.
-        claimsPassage(plain, quote)
+        // A PASSAGE MARKED ACROSS BLOCKS REACHES PAST ITS ANCHOR. Only one
+        // block can be recorded as the anchor, so the others held no claim
+        // at all and underlined nothing. They may claim their share now, but
+        // only on terms a coincidence cannot meet: a long run, flush against
+        // this block's own edge, because a contiguous passage always meets
+        // its neighbours at an edge.
+        if (a.blockIndex == globalIdx) holdsPassage(plain, quote) else claimsPassage(plain, quote)
     }
 }
 

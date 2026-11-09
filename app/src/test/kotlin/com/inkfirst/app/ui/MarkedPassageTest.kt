@@ -156,4 +156,29 @@ class MarkedPassageTest {
     fun `a block with nothing of the passage has no range`() {
         assertNull(quoteRangeIn("Entirely unrelated prose here.", "zzz qqq"))
     }
+    // ---- a stored anchor that holds nothing -------------------------------
+    //
+    // Every cross-paragraph mark made before this was fixed anchored to the
+    // page's first block, and on the page that found it that was an H2. A
+    // heading is not askable, so it holds no part of the passage and prints
+    // no glyph. The reader re-resolves such an anchor for display.
+
+    private fun heading(text: String): Block = Block.Heading(2, listOf(Inline.Text(text)))
+
+    @Test
+    fun `an anchor on a heading re-resolves to the paragraph that holds the passage`() {
+        val blocks = listOf(heading("The Continuous Journey"), para(first), para(middle))
+        assertEquals(1, findBlockContainingQuote(blocks, quote))
+    }
+
+    @Test
+    fun `the anchor keeps a one-word note that no run would earn`() {
+        assertTrue(holdsPassage(first, "lamp"), "the anchor's test is the looser one")
+        assertFalse(claimsPassage(first, "lamp"), "and a block that is not the anchor gets nothing for it")
+    }
+
+    @Test
+    fun `a block with nothing of the passage holds nothing`() {
+        assertFalse(holdsPassage("Entirely unrelated prose here.", quote))
+    }
 }
