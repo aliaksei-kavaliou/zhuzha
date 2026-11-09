@@ -34,22 +34,24 @@ If you would rather not, that is a perfectly good answer and nothing in this cha
 New book, and the app asks you a few things. None of them is a form you have
 to fill in perfectly — they are prompts for a sentence each.
 
-**The topic.** What you want to learn. Be specific if you can: "bread making"
+**Topic (what do you want to learn?)** Be specific if you can: "bread making"
 gets you a book, but "sourdough, from a starter I keep killing" gets you a
 better one.
 
-**How many minutes a day.** This is not a scheduling feature, it is a sizing
-one. Say fifteen and the chapters are fifteen minutes of slow reading. Say
-forty-five and they are longer. Tell it the truth about your evenings and the
-chapters will fit them.
+**Daily minutes.** This is not a scheduling feature, it is a sizing one. Say
+fifteen and the chapters are fifteen minutes of slow reading. Say forty-five
+and they are longer. Tell it the truth about your evenings and the chapters
+will fit them.
 
-**What you already know.** The most useful box on the screen, and the one most
-people leave empty. "I cannot draw at all, stick figures only" gets you a very
-different chapter one than "I did life drawing at school twenty years ago".
-Being honest here costs you nothing and buys you a lot.
+**Who's reading, and what they already know.** The most useful box on the
+screen, and the one most people leave empty. "I cannot draw at all, stick
+figures only" gets you a very different chapter one than "I did life drawing
+at school twenty years ago". Being honest here costs you nothing and buys you
+a lot. It says "who's reading" because the book need not be for you — you can
+make one for somebody else, and then it is their knowledge that matters.
 
-**What you want to be able to do afterwards.** Not a grade, a capability. "Make
-a loaf I am not embarrassed by" is a perfectly good answer.
+**What they should be able to do afterwards.** Not a grade, a capability.
+"Make a loaf I am not embarrassed by" is a perfectly good answer.
 
 ```exercise room="20%"
 Before you tap anything, write the four answers in the space below: your topic, your minutes, what you already know, and what you want to be able to do.

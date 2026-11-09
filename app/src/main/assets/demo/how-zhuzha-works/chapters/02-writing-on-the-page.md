@@ -62,8 +62,14 @@ looking at your own work.
 When an exercise does have an answer, there is a **Show answer** button under
 your working room.
 
-Tap it and the answer appears. Not instead of your work — underneath it, so
-you can hold the two side by side and see where you differ.
+Tap it and the answer appears. Never instead of your work — under it when
+there is room on the page, and on the next page when there is not.
+
+That second case is deliberate, not a shortcoming. Revealing an answer must
+never move the page you are reading: your handwriting is anchored to what is
+on it, and a page that reflowed under your hand would take your marks
+somewhere they do not belong. So the answer is its own piece. It waits for
+the next page rather than shoving the page you are on.
 
 ```figure alt="SCREENSHOT: an exercise after the answer has been revealed, showing handwritten ink in the working room above and the revealed answer below it. Cropped to the exercise and answer." src="02-writing-on-the-page-2.png"
 ```
@@ -76,7 +82,7 @@ So: write first, reveal second. The book is built to make that the easy way
 round.
 
 ```recap
-Exercises leave room sized to the task — dots for drawing, lines for writing. What you write stays on the page you wrote it on. Show answer reveals the book's answer underneath your own work, never instead of it, and plenty of exercises have no answer because you can already see your result.
+Exercises leave room sized to the task — dots for drawing, lines for writing. What you write stays on the page you wrote it on. Show answer reveals the book's answer under your own work, or on the next page if it will not fit, but never instead of it — and plenty of exercises have no answer because you can already see your result.
 ```
 
 ## If you do not have a stylus

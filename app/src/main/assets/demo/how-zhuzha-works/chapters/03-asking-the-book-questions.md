@@ -9,10 +9,13 @@ This book lets you stop and ask.
 ## Point at the bit you did not follow
 
 Press and hold on a word, then drag to cover the phrase you want to ask about.
-The passage highlights, and a small chip appears with things you can do with
-it.
+The passage highlights, and a row of choices appears along the bottom of the
+screen: **Ask about this**, **Add note**, **Cancel**.
 
-One of those things is **Ask**.
+It sits at the foot of the page rather than beside what you selected, which
+takes a moment to get used to. It is there because it is always there — the
+same place every time, never under your hand, never covering the words you
+were pointing at.
 
 ```figure alt="SCREENSHOT: a passage of chapter text selected, with the selection chip showing above or below it. Cropped tightly so the selected text and the chip are both readable." src="03-asking-the-book-questions-1.png"
 ```
@@ -50,9 +53,14 @@ Sometimes you do not have a question. You just want to notice something.
 
 **Draw a line straight down the margin, beside the lines you care about.**
 
-The stroke does not stay as a stroke. It is read as a mark, and the book turns
-it into two things: an **underline** under the passage, and a small **glyph in
-the margin** so you can find it again.
+The same row of choices comes up — the book has understood the stroke as
+pointing at that passage. Pick **Add note** and type something, or **Ask
+about this**, and your line is replaced by two things: an **underline** under
+the passage, and a small **glyph in the margin** so you can find it again. A
+pencil for something you wrote, a question mark for something you asked.
+
+The stroke only stays a stroke if you cancel. Marking is an act with an
+outcome, not a decoration.
 
 ```figure alt="SCREENSHOT: a marked passage in the reader, showing the underline under the text and the marker glyph in the margin beside it. Cropped to that paragraph and its margin." src="03-asking-the-book-questions-2.png"
 ```
