@@ -618,6 +618,30 @@ class CourseStore(private val root: File) {
     }
 
     /**
+     * Writes the book's own cover at the book's ROOT, beside course.json —
+     * not in figures/, because it belongs to the book and not to a chapter.
+     *
+     * Any cover already there is removed first, whatever its extension: a
+     * redraw that returns a .png beside an old .jpg would leave two files
+     * both named "cover", and [bookOwnCover] takes whichever the filesystem
+     * lists first. Found by reading, not by shipping it.
+     */
+    /**
+     * Whether the book has a cover of its OWN, as opposed to borrowing its
+     * first chapter's opening picture. Public because the Contents screen
+     * offers "draw" or "redraw" on the strength of it, and [bookOwnCover]
+     * itself is internal to this module.
+     */
+    fun bookOwnCoverExists(courseSlug: String): Boolean = bookOwnCover(courseSlug) != null
+
+    fun saveBookCover(courseSlug: String, fileName: String, bytes: ByteArray) {
+        if (!isContained(courseSlug)) return
+        val dir = File(root, courseSlug).apply { mkdirs() }
+        bookOwnCover(courseSlug)?.takeIf { it.name != fileName }?.delete()
+        File(dir, fileName).writeBytes(bytes)
+    }
+
+    /**
      * Resolves a figure `src=` to a file on disk, or null if it was never
      * generated (or was deleted by hand — the reader falls back to alt text).
      * Guards against a `src` containing path separators.

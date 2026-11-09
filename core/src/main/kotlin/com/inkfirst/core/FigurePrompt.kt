@@ -336,6 +336,85 @@ fun chapterCoverName(chapterSlug: String, extension: String): String =
     "$chapterSlug-cover.${extension.ifBlank { "png" }}"
 
 /**
+ * The book's own cover is PORTRAIT, where every figure is [FIGURE_ASPECT_RATIO].
+ *
+ * It can be: a cover is not a figure block and never passes through the
+ * paginator, which is the only thing the 4:3 constant exists to serve. And it
+ * should be — the Library frame is taller than it is wide, so a 4:3 picture
+ * sits letterboxed in it while a portrait one fills it, the way a book's
+ * spine-on face fills a shelf.
+ */
+const val BOOK_COVER_ASPECT_RATIO: String = "3:4"
+
+/** File name a book's own cover is stored under, at the book's root. */
+fun bookCoverName(extension: String): String = "cover.${extension.ifBlank { "png" }}"
+
+/**
+ * Asks for a scene standing for the WHOLE book, not for any one chapter.
+ *
+ * The chapter covers are briefed from how each chapter opens; this one has no
+ * such anchor, so it works from what the reader asked for — which is also the
+ * most honest thing a cover can depict, since it is what they wanted when they
+ * made the book.
+ */
+internal fun buildBookCoverBriefPrompt(course: Course): String = buildString {
+    appendLine("A study book needs one picture for its cover — the face it shows on a shelf.")
+    appendLine()
+    appendLine("BOOK: ${course.title}")
+    appendLine("WHAT IT IS ABOUT: ${course.topicPrompt}")
+    if (course.expectations.isNotBlank()) {
+        appendLine("WHAT THE READER WANTS TO BE ABLE TO DO: ${course.expectations}")
+    }
+    if (course.chapters.isNotEmpty()) {
+        appendLine("ITS CHAPTERS:")
+        course.chapters.take(8).forEach { appendLine("  ${it.n}. ${it.title}") }
+    }
+    appendLine()
+    appendLine("Describe ONE concrete scene for an illustrator: a single vivid subject doing")
+    appendLine("or holding something, which a stranger would look at and guess what this book")
+    appendLine("teaches. Not an abstract symbol, not a montage of several ideas, not a")
+    appendLine("collection of objects laid out — one subject, one moment.")
+    appendLine()
+    appendLine("Do NOT describe any text, title, lettering, label or writing in the scene.")
+    appendLine("The app prints the book's name itself.")
+    appendLine()
+    appendLine("Reply with the brief and nothing else. Two or three sentences.")
+}
+
+/**
+ * The cover's image prompt: the house style, plus the one rule a cover adds.
+ *
+ * NO LETTERING, AND THIS IS NOT THE SAME RULE AS A FIGURE'S. A mood figure is
+ * encouraged to shout three or four short words in a speech bubble, and that
+ * works because the WRITER chose words it could spell. A cover's words would
+ * have to be the book's own title — arbitrary, often long, and handed to a
+ * model that mangles lettering: "Pen and Paper Confidence: Drawing Real Life
+ * Without Looking for an Eraser" has no chance. The app sets the title in real
+ * type, on the shelf and on the EPUB's cover page, which is also why that page
+ * prints the name ABOVE the picture rather than trusting the picture to carry
+ * it. A cover a person draws and checks by eye may letter its own title; a
+ * generated one may not.
+ */
+internal fun buildBookCoverPrompt(course: Course, brief: String): String = buildString {
+    append(
+        buildFigurePrompt(
+            course = course,
+            chapterTitle = course.title,
+            brief = brief,
+            context = "",
+        ),
+    )
+    appendLine()
+    appendLine(
+        "- NO WORDS AT ALL IN THIS PICTURE. This one is a book COVER, and unlike the " +
+            "pictures inside the book it carries no lettering of any kind: no title, no " +
+            "label, no speech bubble, no sign, no writing on any object, no letters on a " +
+            "book's spine or cover within the scene. The book's name is set in real type " +
+            "beside this picture, so a drawn one would only repeat it, misspelled.",
+    )
+}
+
+/**
  * Brief-writing prompt for a chapter's *closing* picture.
  *
  * Not another illustration — the payoff to the cover. The cover shows the

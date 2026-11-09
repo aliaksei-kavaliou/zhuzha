@@ -37,6 +37,52 @@ class ChapterIllustrator(
      *
      * Returns the file name written, or null if nothing was drawn.
      */
+    /**
+     * Draws the book's own cover — its face on the shelf and on the EPUB's
+     * cover page. Saved at the book's ROOT, not in figures/, because it
+     * belongs to the book rather than to any chapter.
+     *
+     * Returns the file name written, or null if it failed. Failing is
+     * survivable by design: [CourseStore.bookCoverFile] falls back to the
+     * first chapter's opening picture, which is what every book had before
+     * covers existed.
+     */
+    suspend fun drawBookCover(
+        course: Course,
+        apiKey: String,
+        textModel: String,
+        saveImage: (fileName: String, bytes: ByteArray) -> Unit,
+    ): String? {
+        require(apiKey.isNotBlank()) { "apiKey must not be blank" }
+        return try {
+            val brief = client.generateText(
+                model = textModel,
+                systemInstruction =
+                    "You write briefs for illustrators. You reply with the brief and nothing else.",
+                userPrompt = buildBookCoverBriefPrompt(course),
+                apiKey = apiKey,
+            ).trim().ifBlank { course.topicPrompt }
+
+            val image = client.generateImage(
+                model = model,
+                prompt = buildBookCoverPrompt(course, brief),
+                // Portrait, unlike every figure — see BOOK_COVER_ASPECT_RATIO.
+                aspectRatio = BOOK_COVER_ASPECT_RATIO,
+                apiKey = apiKey,
+            )
+            val fileName = bookCoverName(image.extension)
+            saveImage(fileName, image.bytes)
+            fileName
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            System.err.println(
+                "book cover for ${course.slug} failed: ${e::class.simpleName}: ${e.message}",
+            )
+            null
+        }
+    }
+
     suspend fun drawCover(
         course: Course,
         chapter: PersistedChapter,

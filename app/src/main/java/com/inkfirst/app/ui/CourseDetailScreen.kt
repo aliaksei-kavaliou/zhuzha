@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -73,7 +74,10 @@ import com.inkfirst.core.currentChapter
 import com.inkfirst.core.PersistedChapter
 import com.inkfirst.core.QaTranscript
 import com.inkfirst.core.ReaderNotes
+import com.inkfirst.core.ChapterIllustrator
+import com.inkfirst.core.KtorGeminiClient
 import com.inkfirst.core.courseDaySchedule
+import kotlinx.coroutines.launch
 import com.inkfirst.core.totalCourseDays
 
 // internal, not private: buildTocBlocks below is a pure function over a
@@ -133,6 +137,17 @@ internal sealed interface TocBlock {
      * book rather than inside a chapter of it.
      */
     data object ExportEntry : TocBlock
+
+    /**
+     * The book's own face — the picture the Library shows and the EPUB opens
+     * with. Book-level, so it belongs here with Search, Export and the rest
+     * rather than in a chapter's menu, which is where every other picture is
+     * drawn from.
+     *
+     * [status] carries progress and failure, the way figureStatus does in the
+     * reader: a draw that says nothing is a draw that looks broken.
+     */
+    data class CoverEntry(val hasOwnCover: Boolean, val status: String? = null) : TocBlock
 }
 
 @Composable
@@ -167,6 +182,41 @@ fun CourseDetailScreen(
     val apiKeyStore = remember { ApiKeyStore(context) }
     LaunchedEffect(course?.language) {
         if (ensureLabels(courseStore, apiKeyStore, course?.language)) labelsVersion++
+    }
+
+    // THE BOOK'S OWN COVER. Bumped when one is written so the Contents
+    // re-reads the disk; the status line is what the row shows while it is
+    // working or after it failed, because a draw that says nothing is a draw
+    // that looks broken — the same lesson the reader's picture rows learned.
+    val coverScope = rememberCoroutineScope()
+    var coverVersion by remember { mutableStateOf(0) }
+    var coverStatus by remember { mutableStateOf<String?>(null) }
+    val onDrawCover: () -> Unit = {
+        val c = course
+        val key = apiKeyStore.getApiKey().orEmpty()
+        when {
+            c == null -> Unit
+            key.isBlank() -> coverStatus = context.getString(R.string.needs_a_key_in_settings)
+            else -> {
+                coverStatus = context.getString(R.string.drawing_the_cover)
+                coverScope.launch {
+                    val written = KtorGeminiClient().use { client ->
+                        ChapterIllustrator(client, apiKeyStore.getImageModelName()).drawBookCover(
+                            course = c,
+                            apiKey = key,
+                            textModel = c.model.ifBlank { apiKeyStore.getModelName() },
+                            saveImage = { name, bytes ->
+                                courseStore.saveBookCover(c.slug, name, bytes)
+                            },
+                        )
+                    }
+                    coverStatus =
+                        if (written == null) context.getString(R.string.could_not_draw_the_cover)
+                        else null
+                    coverVersion++
+                }
+            }
+        }
     }
 
     // In-place remove that also updates local state so the TOC re-renders
@@ -254,9 +304,12 @@ fun CourseDetailScreen(
             )
             val tocBlocks = remember(
                 c, effectiveCurrentSlug, readerNoteCount, questionsByChapter, labels, tocWords,
+                coverVersion, coverStatus,
             ) {
                 buildTocBlocks(
                     c, effectiveCurrentSlug, readerNoteCount, questionsByChapter, labels, tocWords,
+                    hasOwnCover = courseStore.bookOwnCoverExists(slug),
+                    coverStatus = coverStatus,
                 )
             }
 
@@ -278,6 +331,7 @@ fun CourseDetailScreen(
                 onReaderNotesTap = onOpenReaderNotes,
                 onSearchTap = onSearch,
                 onExportTap = onExport,
+                onCoverTap = onDrawCover,
             )
         }
     }
@@ -318,6 +372,10 @@ internal fun buildTocBlocks(
      * neither. English defaults keep the tests reading as prose.
      */
     words: TocWords = TocWords(),
+    /** Whether the book has a cover of its own — see [TocBlock.CoverEntry]. */
+    hasOwnCover: Boolean = false,
+    /** Progress or failure from a cover draw in flight, or null. */
+    coverStatus: String? = null,
 ): List<TocBlock> {
     val blocks = mutableListOf<TocBlock>()
     val totalDays = totalCourseDays(course)
@@ -402,6 +460,7 @@ internal fun buildTocBlocks(
     // want it — mid-paragraph, thinking "where did it say that".
     blocks += TocBlock.SearchEntry
     blocks += TocBlock.ReaderNotesEntry(readerNoteCount)
+    blocks += TocBlock.CoverEntry(hasOwnCover, coverStatus)
     blocks += TocBlock.ExportEntry
     return blocks
 }
@@ -418,6 +477,7 @@ private fun PagedContents(
     onReaderNotesTap: () -> Unit,
     onSearchTap: () -> Unit,
     onExportTap: () -> Unit,
+    onCoverTap: () -> Unit,
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -559,6 +619,7 @@ private fun PagedContents(
                             onReaderNotesTap = onReaderNotesTap,
                             onSearchTap = onSearchTap,
                             onExportTap = onExportTap,
+                            onCoverTap = onCoverTap,
                         )
                     }
                 }
@@ -604,6 +665,7 @@ private fun RenderTocBlock(
     onReaderNotesTap: () -> Unit,
     onSearchTap: () -> Unit,
     onExportTap: () -> Unit,
+    onCoverTap: () -> Unit,
 ) {
     when (block) {
         is TocBlock.BookTitle -> BookTitleBlock(block)
@@ -615,7 +677,20 @@ private fun RenderTocBlock(
         is TocBlock.ReaderNotesEntry -> ReaderNotesEntryBlock(block, onReaderNotesTap)
         is TocBlock.SearchEntry -> SearchEntryBlock(onSearchTap)
         is TocBlock.ExportEntry -> ExportEntryBlock(onExportTap)
+        is TocBlock.CoverEntry -> CoverEntryBlock(block, onCoverTap)
     }
+}
+
+@Composable
+private fun CoverEntryBlock(block: TocBlock.CoverEntry, onTap: () -> Unit) {
+    EntryRow(
+        title = stringResource(R.string.cover),
+        subtitle = block.status ?: stringResource(
+            if (block.hasOwnCover) R.string.redraw_the_books_own_picture
+            else R.string.draw_a_face_for_the_shelf,
+        ),
+        onTap = { if (block.status == null) onTap() },
+    )
 }
 
 @Composable
@@ -1075,7 +1150,9 @@ private fun estimateTocBlockHeight(
             val padding = 8.dp.toPx().toInt() * 2
             titleResult.size.height + padding
         }
-        is TocBlock.ReaderNotesEntry, is TocBlock.SearchEntry, is TocBlock.ExportEntry ->
+        is TocBlock.ReaderNotesEntry, is TocBlock.SearchEntry, is TocBlock.ExportEntry,
+        is TocBlock.CoverEntry,
+        ->
             (16.sp.toPx() * 1.3f).toInt() + (12.sp.toPx() * 1.3f).toInt() +
                 10.dp.toPx().toInt() * 2
         is TocBlock.BookmarkEntry -> {
