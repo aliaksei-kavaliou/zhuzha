@@ -154,5 +154,21 @@ dependencies {
     // The call is BEST-EFFORT and wrapped, and Play's review flags this
     // dependency BY NAME — passable with "proceed anyway".
     implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.4")
+
+    // MMKV arrives TRANSITIVELY through the Onyx SDK, which pins 1.0.19 —
+    // and that one's libmmkv.so is built with GCC 4.9, a toolchain the NDK
+    // dropped years ago. Every other native library in the bundle is modern
+    // clang, which is why Play's "may crash on 16 KB page size devices"
+    // notice points at a known NDK bug rather than at alignment: measured
+    // 2026-11-09, all five .so files are already 2**14-aligned.
+    //
+    // 1.3.17 is clang 19 and still 1.x, so the API Onyx calls into does not
+    // move under it. 2.4.3 is clang 22 and also fine on its own terms, but a
+    // major bump on a dependency a closed SDK calls into is a different kind
+    // of risk and buys nothing extra here.
+    //
+    // ONLY THE DEVICE CAN CONFIRM THIS. MMKV is used by the pen SDK at
+    // runtime; the proof is that the Boox still inks, not that this compiles.
+    implementation("com.tencent:mmkv:1.3.17")
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 }
