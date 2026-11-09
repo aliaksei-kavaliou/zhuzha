@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -164,15 +165,41 @@ fun ExportScreen(slug: String, onBack: () -> Unit) {
 
         Spacer(Modifier.height(8.dp))
 
-        Button(
-            enabled = !busy && written > 0,
-            onClick = {
+        // ONCE A COPY IS SAVED THIS STOPS BEING THE MAIN ACTION, and says so
+        // twice: it loses its fill, and it is relabelled for the job it
+        // actually has left. It used to stay a filled button, which left two
+        // full-width filled buttons stacked after a save — with the hint
+        // underneath telling the reader to use the switch and "save a second
+        // copy", which is instructions for whichever of the two they guessed.
+        val saveAction: @Composable (@Composable () -> Unit) -> Unit = { label ->
+            val onClick = {
                 status = null
                 saver.launch(exportFileName(course?.title ?: slug))
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(if (busy) "Writing…" else "Save as EPUB…")
+            }
+            if (saved) {
+                OutlinedButton(
+                    enabled = !busy && written > 0,
+                    onClick = onClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    content = { label() },
+                )
+            } else {
+                Button(
+                    enabled = !busy && written > 0,
+                    onClick = onClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    content = { label() },
+                )
+            }
+        }
+        saveAction {
+            Text(
+                when {
+                    busy -> "Writing…"
+                    saved -> "Save another copy…"
+                    else -> "Save as EPUB…"
+                },
+            )
         }
 
         if (written == 0) {
@@ -209,7 +236,8 @@ fun ExportScreen(slug: String, onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Done") }
             Text(
-                text = "Or change the switch above and save a second copy.",
+                text = "Or flip the switch above and save another copy — " +
+                    "a clean one to send, an annotated one to keep.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
