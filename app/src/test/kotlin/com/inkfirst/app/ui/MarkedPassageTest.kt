@@ -1,5 +1,7 @@
 package com.inkfirst.app.ui
 
+import com.inkfirst.core.Block
+import com.inkfirst.core.Inline
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -74,5 +76,84 @@ class MarkedPassageTest {
     fun `empty input is handled rather than thrown at`() {
         assertNull(longestQuoteRun("", quote))
         assertNull(longestQuoteRun(first, "   "))
+    }
+
+    // ---- the anchor ------------------------------------------------------
+    //
+    // ONE PASSAGE, ONE MARK: all three blocks underline, and the block the
+    // annotation is ANCHORED to prints the single margin glyph. So the
+    // anchor has to be a block that claims the passage. It was not — no
+    // block holds the joined quote, the anchor fell back to the page's first
+    // block, and a three-paragraph note printed no glyph anywhere.
+
+    private fun para(text: String): Block = Block.Paragraph(listOf(Inline.Text(text)))
+
+    /** Buried mid-paragraph: the same words, flush with neither edge. */
+    private val elsewhere =
+        "Years later he wrote that the hall was dark and the lamp was out, and thought no more of it."
+
+    @Test
+    fun `a passage crossing three blocks anchors to the first of them`() {
+        val blocks = listOf(para(elsewhere), para(first), para(middle), para(last))
+        assertEquals(1, findBlockContainingQuote(blocks, quote))
+    }
+
+    @Test
+    fun `the anchor is a block that claims the passage, so it prints the glyph`() {
+        val blocks = listOf(para(elsewhere), para(first), para(middle), para(last))
+        val anchor = findBlockContainingQuote(blocks, quote)!!
+        val plain = listOf(elsewhere, first, middle, last)[anchor]
+        assertTrue(
+            claimsPassage(plain, quote),
+            "an anchor the underline rule rejects is an annotation with no margin glyph",
+        )
+    }
+
+    @Test
+    fun `a quote inside one block still anchors to that block exactly`() {
+        val blocks = listOf(para(first), para(middle), para(last))
+        assertEquals(1, findBlockContainingQuote(blocks, "Nobody had been there"))
+    }
+
+    @Test
+    fun `a buried repeat is passed over for the block that really starts it`() {
+        val blocks = listOf(para(elsewhere), para(first))
+        assertEquals(1, findBlockContainingQuote(blocks, quote))
+    }
+
+    @Test
+    fun `a passage no block carries anchors nowhere`() {
+        assertNull(findBlockContainingQuote(listOf(para(first)), "zzz qqq wwww vvvv uuuu"))
+    }
+
+    // ---- one range, three users ------------------------------------------
+    //
+    // The underline, the tap that opens the note, and the line the glyph sits
+    // on all ask where the quote lies in THIS block. Only the underline knew.
+
+    @Test
+    fun `a block's share is the range the underline covers`() {
+        val range = quoteRangeIn(first, quote)!!
+        assertEquals("The hall was dark and the lamp was out.", first.substring(range.first, range.last + 1))
+    }
+
+    @Test
+    fun `the glyph sits beside the sentence, not at the top of the paragraph`() {
+        val range = quoteRangeIn(first, quote)!!
+        assertTrue(
+            range.first > 0,
+            "the first block's share starts mid-paragraph, and the glyph is placed off that offset",
+        )
+    }
+
+    @Test
+    fun `a quote findable whole wins over any run`() {
+        val range = quoteRangeIn(middle, "Nobody had been")!!
+        assertEquals(0 until "Nobody had been".length, range)
+    }
+
+    @Test
+    fun `a block with nothing of the passage has no range`() {
+        assertNull(quoteRangeIn("Entirely unrelated prose here.", "zzz qqq"))
     }
 }

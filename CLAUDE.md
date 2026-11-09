@@ -255,7 +255,11 @@ chapter open. (2026-11-09)
 **Files and data.**
 
 - **One rule, one place.** `kebabOf` and `Block.plainText()` both exist because the same rule
-  had drifted into copies and would otherwise be fixed twice again.
+  had drifted into copies and would otherwise be fixed twice again. A cross-paragraph mark
+  added two more: `claimsPassage` (which blocks underline it, and which one it ANCHORS to —
+  while those were two questions the anchor landed on a block that printed no glyph) and
+  `quoteRangeIn` (what is underlined, what a tap on it opens, and which line the glyph sits
+  on). (2026-11-09)
 - **A slug is the folder name, the backup filename and the name inside the EPUB.** Letters,
   digits and MARKS — a Devanagari or Thai vowel sign is part of the word.
 - **Backup: a book is one zip, judged by what is INSIDE it, and read back past a CRC** before
@@ -305,18 +309,21 @@ chapter open. (2026-11-09)
 
 ## Open items
 
-- [ ] **A mark spanning several paragraphs prints NO margin glyph (2026-11-09).** One
-      paragraph gets `✎` correctly. Three get an underline in all three and nothing in
-      any margin — where `ReaderScreen.kt:3740` says only the ANCHORED block should
-      print a glyph, but one of them should. Reproduced on the Boox, both cases, within
-      a minute of each other. Same family as two already-fixed defects, both
-      cross-paragraph marks losing their furniture: the marker gutter coming out of the
-      text column (`f1968b5`) and a cross-paragraph mark underlining in none of them
-      (`107adeb`). Chapter 3 of the manual now PROMISES a glyph, so the book and the app
-      disagree until this is fixed. Possibly relevant: the font size had been changed a
-      few minutes earlier, and the glyph is positioned against the text by a measured
-      `markerYs` offset drawn into the margin at zero width — a reflow is exactly where
-      that could land off-page.
+- [ ] **The cross-paragraph margin glyph: FIXED in code, wants one look on the Boox
+      (2026-11-09).** ONE PASSAGE, ONE MARK stands — the defect was that the one glyph
+      was missing too. The anchor was the bug, not the renderer: no block contains a
+      joined cross-block quote, so the note fell back to the page's first block, which
+      claims no share of the passage and therefore prints nothing. The anchor now comes
+      from the same `claimsPassage` rule that decides the underlines, and a note made on
+      a drawn mark anchors to the stroke's own block. Two more places were asking the
+      same question differently and now share `quoteRangeIn`: tapping the underlined
+      words of a cross-block mark opened nothing, and the glyph would have sat at the
+      top of its paragraph rather than beside the sentence. `MarkedPassageTest` covers
+      both and the new cases were seen to fail first. Still to check on the panel: a
+      margin bar down three paragraphs → Add note → underline in all three, `✎` beside
+      the first, tapping either the glyph or the marked words opens the note. While
+      there: a three-paragraph FINGER selection → Ask should now leave a mark at all; it
+      never did. See `docs/worklog.md` 2026-11-09.
 - [ ] **The Play age restriction is to be UNTICKED, bundled into the next submission.**
       App content → Target audience and content (nested under *Monitoring and
       improvement* → Policy and programmes). Keep the 18+ target-audience declaration;

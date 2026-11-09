@@ -1260,9 +1260,9 @@ fun ReaderScreen(
         }
 
         // Add-note overlay — small modal with the quoted passage + a note
-        // field. Anchors the annotation to the block whose plain text
-        // actually contains the quote (found via substring match), falling
-        // back to the current page's first block if no match — that way
+        // field. Anchors the annotation to the stroke's own block when the
+        // note was made on a drawn mark, else to the block that holds the
+        // quote, else to the current page's first block — that way
         // navigation from the TOC lands on the right block, and the inline
         // underline renderer finds the same block for the highlight.
         pendingNoteQuote?.let { quote ->
@@ -1276,8 +1276,14 @@ fun ReaderScreen(
                 onSave = { noteText ->
                     val c = course ?: return@AddNoteOverlay
                     val trimmedQuote = quote.trim()
-                    val matchedBlock = findBlockContainingQuote(blocks, trimmedQuote)
-                    val anchor = matchedBlock ?: headerFirstBlock.coerceAtLeast(0)
+                    // ASK THE THING THAT KNOWS. A note made on a drawn mark
+                    // anchors where the ink does: the stroke carries the
+                    // block it was drawn against, so re-deriving that from
+                    // the quote can only be worse. The Ask button beside it
+                    // already passes the same stroke's block.
+                    val anchor = pendingNoteStroke?.blockIndex
+                        ?: findBlockContainingQuote(blocks, trimmedQuote)
+                        ?: headerFirstBlock.coerceAtLeast(0)
                     val updated = store.addAnnotation(
                         courseSlug = c.slug,
                         chapterSlug = chapterSlug,
@@ -3600,10 +3606,10 @@ private fun ParagraphBlock(
     val plainText = annotated.text
     val annotationRanges = remember(plainText, annotations) {
         annotations.mapNotNull { a ->
-            val needle = firstLineOf(a.quote.trim())
-            if (needle.isBlank()) return@mapNotNull null
-            val start = plainText.indexOf(needle)
-            if (start < 0) null else (start until start + needle.length) to a
+            // The same range the underline is drawn over, so the words that
+            // LOOK marked are the words that open the note — including in a
+            // block that carries only part of a longer passage.
+            quoteRangeIn(plainText, a.quote)?.let { it to a }
         }
     }
     var textLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
@@ -3638,8 +3644,7 @@ private fun ParagraphBlock(
         var lastY = Float.NEGATIVE_INFINITY
         annotations
             .map { a ->
-                val needle = firstLineOf(a.quote.trim())
-                val start = if (needle.isBlank()) -1 else plainText.indexOf(needle)
+                val start = quoteRangeIn(plainText, a.quote)?.first ?: -1
                 val line = if (start < 0 || layout == null) 0 else layout.getLineForOffset(start)
                 // The glyph's own box sits [markerLead] below wherever this
                 // offset puts it — the paddings between the Row and the text.
@@ -4712,16 +4717,8 @@ private fun renderInlinesWithUnderlines(
             val trimmed = q.trim()
             if (trimmed.isBlank()) return@forEach
             // Exact first, so a one-word note still lands exactly where it
-            // was made. Only fall back to the shared run when the quote is
-            // not findable whole — which is what a passage marked across
-            // several blocks always looks like from inside one of them.
-            val needle = firstLineOf(trimmed)
-            val exact = if (needle.isBlank()) -1 else flat.indexOf(needle)
-            val range = if (exact >= 0) {
-                exact until (exact + needle.length)
-            } else {
-                longestQuoteRun(flat, trimmed)?.first
-            } ?: return@forEach
+            // was made; this block's share of the passage otherwise.
+            val range = quoteRangeIn(flat, trimmed) ?: return@forEach
             addStyle(
                 SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
                 range.first,
@@ -4818,6 +4815,43 @@ internal fun touchesEdge(plain: String, range: IntRange): Boolean {
 }
 
 /**
+ * Where [quote] lies inside this block's plain text: the whole quote where it
+ * is findable, else the share this block claims of a passage marked across
+ * several blocks.
+ *
+ * ONE RULE, ONE PLACE. What gets UNDERLINED, what a tap on the underline
+ * opens, and which line the margin glyph sits on are the same question asked
+ * three times, and only the underline knew the answer. On a three-paragraph
+ * mark the words underlined, but tapping them opened nothing in any of the
+ * three, and the glyph hung at the top of its paragraph rather than beside
+ * the sentence it was about. (2026-11-09)
+ */
+internal fun quoteRangeIn(plain: String, quote: String): IntRange? {
+    val trimmed = quote.trim()
+    val needle = firstLineOf(trimmed)
+    val exact = if (needle.isBlank()) -1 else plain.indexOf(needle)
+    if (exact >= 0) return exact until (exact + needle.length)
+    // Not findable whole — which is what a passage marked across several
+    // blocks always looks like from inside one of them. This block's share
+    // of it, then.
+    return longestQuoteRun(plain, trimmed)?.first
+}
+
+/**
+ * Does this block hold a share of [quote] that a coincidence could not?
+ *
+ * THE SAME RULE, ASKED OF THE ANCHOR TOO. Which blocks UNDERLINE a
+ * cross-block passage and which block it ANCHORS to were answered by
+ * different code that disagreed: the anchor fell back to the page's first
+ * block, which this rule rejects, so a three-paragraph note underlined in
+ * all three and printed its one glyph in none of them. (2026-11-09)
+ */
+internal fun claimsPassage(plain: String, quote: String): Boolean {
+    val (range, words) = longestQuoteRun(plain, quote) ?: return false
+    return words >= MIN_SPAN_WORDS && touchesEdge(plain, range)
+}
+
+/**
  * Which of [annotations] belong to the block at [globalIdx]. An annotation
  * "belongs" only if its stored blockIndex matches this block AND the quote
  * substring is still findable in the block's plain text (defensive against
@@ -4849,8 +4883,7 @@ private fun annotationsForBlock(
         // now, but only on terms a coincidence cannot meet: a long run, and
         // flush against this block's own edge, because a contiguous passage
         // always meets its neighbours at an edge.
-        val (range, words) = longestQuoteRun(plain, quote) ?: return@filter false
-        words >= MIN_SPAN_WORDS && touchesEdge(plain, range)
+        claimsPassage(plain, quote)
     }
 }
 
@@ -5471,10 +5504,22 @@ private fun wordsUnderStroke(
  * at the passage's actual block rather than the page's top block. Null if
  * no block matches (e.g., a multi-block selection).
  */
-private fun findBlockContainingQuote(blocks: List<Block>, quote: String): Int? {
-    val needle = firstLineOf(quote.trim())
+internal fun findBlockContainingQuote(blocks: List<Block>, quote: String): Int? {
+    val trimmed = quote.trim()
+    val needle = firstLineOf(trimmed)
     if (needle.isBlank()) return null
-    return blocks.indexOfFirst { extractAskableText(it)?.contains(needle) == true }
+    val whole = blocks.indexOfFirst { extractAskableText(it)?.contains(needle) == true }
+    if (whole >= 0) return whole
+    // A PASSAGE MARKED ACROSS PARAGRAPHS HAS NO CONTAINING BLOCK.
+    //
+    // Its quote is the fragments joined, and nothing holds that string: a
+    // margin bar joins its parts with spaces, a finger selection butts one
+    // paragraph's tail against the next one's head. The anchor is then the
+    // first block that CLAIMS a share of the passage, by the same rule that
+    // decides which blocks underline it — because the one margin glyph is
+    // printed by the anchor, and a block that claims nothing prints nothing.
+    return blocks
+        .indexOfFirst { b -> extractAskableText(b)?.let { claimsPassage(it, trimmed) } == true }
         .takeIf { it >= 0 }
 }
 
