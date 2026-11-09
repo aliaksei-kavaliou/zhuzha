@@ -26,7 +26,7 @@ That is genuinely how it comes back.
 **Search** looks across the book and finds the passage. Not a vague relevance
 ranking — the words you typed, in the chapters they appear in.
 
-```figure alt="SCREENSHOT: the search screen with a query typed and results listed beneath it. Cropped so the query and two or three results are readable."
+```figure alt="SCREENSHOT: the search screen with a query typed and results listed beneath it. Cropped so the query and two or three results are readable." src="05-keeping-what-you-make-1.png"
 ```
 
 ## When a chapter does not land

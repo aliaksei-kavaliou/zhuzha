@@ -26,7 +26,7 @@ E-ink is paper's nearest relative. It is slow to change and perfectly happy to
 sit still. So the book sits still, and you turn pages, and your eye gets to do
 the thing it is good at.
 
-```figure alt="SCREENSHOT: a full chapter page in the reader, showing the text block, the chapter title running head at the top and the page folio at the bottom. Whole screen, no crop."
+```figure alt="SCREENSHOT: a full chapter page in the reader, showing the text block, the chapter title running head at the top and the page folio at the bottom. Whole screen, no crop." src="01-the-page-does-not-move-1.png"
 ```
 
 ## Turning a page
@@ -98,7 +98,7 @@ page-turn bands, because the bottom corner is exactly where a thumb lands when
 someone holds a seven-inch device in one hand and wants the next page. A corner
 belongs to the band it is in the corner of.
 
-```figure alt="SCREENSHOT: the reader with the bottom menu open, showing the menu row above the footer. Cropped to the lower third of the screen so the menu items are readable."
+```figure alt="SCREENSHOT: the reader with the bottom menu open, showing the menu row above the footer. Cropped to the lower third of the screen so the menu items are readable." src="01-the-page-does-not-move-2.png"
 ```
 
 ```exercise space="none"

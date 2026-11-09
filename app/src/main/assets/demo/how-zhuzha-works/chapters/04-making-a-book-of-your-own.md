@@ -20,7 +20,7 @@ Three things worth knowing about that key:
 - It is **your** key and **your** quota. Nothing is resold to you, and nobody takes a cut.
 - Without it you can still **read**. The books already on your shelf work perfectly well with no key at all. You just cannot make new ones.
 
-```figure alt="SCREENSHOT: the Settings screen showing the Gemini API key row with a key already entered and masked, and the explanatory line beneath it. Cropped to that section."
+```figure alt="SCREENSHOT: the Settings screen showing the Gemini API key row with a key already entered and masked, and the explanatory line beneath it. Cropped to that section." src="04-making-a-book-of-your-own-1.png"
 ```
 
 ```exercise space="none"
@@ -76,7 +76,7 @@ tools, code, anything where you learn by using it.
 Whatever you write gets expanded once into a full instruction and then stored
 with the book, so every chapter is written the same way.
 
-```figure alt="SCREENSHOT: the new course screen showing the teaching style dropdown open with the four options visible. Cropped to the dropdown."
+```figure alt="SCREENSHOT: the new course screen showing the teaching style dropdown open with the four options visible. Cropped to the dropdown." src="04-making-a-book-of-your-own-2.png"
 ```
 
 ## Language and units

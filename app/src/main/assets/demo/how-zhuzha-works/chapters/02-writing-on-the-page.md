@@ -24,7 +24,7 @@ You will notice two kinds of blank:
 
 The book picks which one based on what it just asked you for.
 
-```figure alt="SCREENSHOT: an exercise block in the reader showing the task text and the dot-grid working room beneath it. Cropped to the exercise block only, so the dots are clearly visible."
+```figure alt="SCREENSHOT: an exercise block in the reader showing the task text and the dot-grid working room beneath it. Cropped to the exercise block only, so the dots are clearly visible." src="02-writing-on-the-page-1.png"
 ```
 
 ## So write something
@@ -65,7 +65,7 @@ your working room.
 Tap it and the answer appears. Not instead of your work — underneath it, so
 you can hold the two side by side and see where you differ.
 
-```figure alt="SCREENSHOT: an exercise after the answer has been revealed, showing handwritten ink in the working room above and the revealed answer below it. Cropped to the exercise and answer."
+```figure alt="SCREENSHOT: an exercise after the answer has been revealed, showing handwritten ink in the working room above and the revealed answer below it. Cropped to the exercise and answer." src="02-writing-on-the-page-2.png"
 ```
 
 That ordering is the point. The reason the room comes first and the answer
@@ -95,7 +95,7 @@ You can still turn pages. **Taps still work** — the edges behave exactly as
 they did in the last chapter — and so do the side buttons if your device has
 them. It is only the drag that changes hands.
 
-```figure alt="SCREENSHOT: the Settings screen showing the Finger draws ink switch and the explanatory text beneath it. Cropped to that row."
+```figure alt="SCREENSHOT: the Settings screen showing the Finger draws ink switch and the explanatory text beneath it. Cropped to that row." src="02-writing-on-the-page-3.png"
 ```
 
 ```exercise room="20%"

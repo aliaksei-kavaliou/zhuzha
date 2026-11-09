@@ -14,7 +14,7 @@ it.
 
 One of those things is **Ask**.
 
-```figure alt="SCREENSHOT: a passage of chapter text selected, with the selection chip showing above or below it. Cropped tightly so the selected text and the chip are both readable."
+```figure alt="SCREENSHOT: a passage of chapter text selected, with the selection chip showing above or below it. Cropped tightly so the selected text and the chip are both readable." src="03-asking-the-book-questions-1.png"
 ```
 
 The question you type goes off with more context than you might expect. The
@@ -54,7 +54,7 @@ The stroke does not stay as a stroke. It is read as a mark, and the book turns
 it into two things: an **underline** under the passage, and a small **glyph in
 the margin** so you can find it again.
 
-```figure alt="SCREENSHOT: a marked passage in the reader, showing the underline under the text and the marker glyph in the margin beside it. Cropped to that paragraph and its margin."
+```figure alt="SCREENSHOT: a marked passage in the reader, showing the underline under the text and the marker glyph in the margin beside it. Cropped to that paragraph and its margin." src="03-asking-the-book-questions-2.png"
 ```
 
 Here is why it is converted rather than kept as your raw line. An underline and
