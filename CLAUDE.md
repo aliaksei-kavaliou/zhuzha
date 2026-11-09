@@ -71,13 +71,26 @@ accounts/sync/backend (never, unless this becomes a product).
 - Keep `docs/design.md` updated when architecture actually changes; keep this file updated when *decisions* change.
 - Dogfooding is the success metric: "Aliaksei reads a generated chapter on the Boox in the evening" beats any feature. Bias toward getting the read-loop working end-to-end early, even ugly.
 
-## Where things stand (2026-10-21)
+## Where things stand (2026-11-09)
 
 The app is **built and in daily use on the Boox Go 7**. MVP items 1–7 all ship, and a long
 run of post-MVP slices ship on top: figures, badges, chapter covers, Onyx handwriting with
 erase, selection precision, reader signals, search, rewrite, backup/restore, themed palette,
 figure budgets, described styles, EPUB export, request screening, in-app reporting, and a
 reader typography pass that occupied most of October.
+
+**The CLOSED testing track is APPROVED and live** (2026-11-08), serving versionCode 3.
+The Console counter reads ONE tester; twelve, opted in for fourteen continuous days, is
+the only thing between this and a production application. **The order is settled and it
+is not the obvious one: finish → upload → send ONE review → wait for approval → THEN
+invite.** Recruiting is not free and parallel: inviting people and THEN attaching a
+tester group put the attachment into review while they were tapping the link, and they
+met "not available" and went quiet. Never change the track while people are opting in.
+
+**A second bundled book ships: `how-zhuzha-works`, the manual** — five hand-written
+chapters, five drawn covers, a portrait book cover, ten real Boox screenshots. It is
+written rather than generated on purpose: a model that has never seen this app invents
+gestures, and the one book meant to be authoritative is the worst place for that.
 
 **The closed record moved to `docs/worklog.md` on 2026-10-20** — 95 entries, verbatim, with
 the measurements kept. It had grown to ~146 KB of this ~153 KB file, and this file is loaded
@@ -217,6 +230,28 @@ given; what follows is only the rule.
 - `keepUsable` REPAIRS homoglyphs rather than rejecting, and runs on READ: `ensureLabels` only
   asks for MISSING strings, so a label already on disk is never re-examined.
 
+**Hand-authored books.** A book can be written by hand and bundled — see
+`assets/demo/how-zhuzha-works`. Doing it is also a TESTING TECHNIQUE: it found five
+defects in a day, none about the manual, all on paths a generated book never takes,
+because a generated book draws its pictures during compilation before anyone has the
+chapter open. (2026-11-09)
+
+- **Every fence paragraph and every bullet is ONE source line.** `Markdown.kt` joins
+  prose paragraphs but keeps a custom fence body's newlines verbatim, and treats a
+  bullet's indented continuation as a PARAGRAPH — so it renders flush left and breaks
+  the hanging indent mid-item. Hard-wrapped source is hard-wrapped output.
+- **A `space="lines"` exercise with no `answer:` gets ZERO room**, deliberately — lines
+  with nothing to write toward are noise. A written task with no answer therefore wants
+  the dot grid, which is sized from the TASK. `space="none"` and `room=` together are
+  contradictory: the percentage is converted first and the `space="none"` branch never
+  fires.
+- **A figure slot is filled by `src=` on the fence**, by position
+  (`<chapter-slug>-<N>.<ext>`). Never ship a bundled book with an EMPTY slot: it prints
+  its brief, and "Draw N figures" will cheerfully fill a screenshot slot with a cartoon.
+- **A generated book cover carries NO lettering; a hand-made one may.** A cover's words
+  would be the book's own title — arbitrary, often long, handed to a model that mangles
+  lettering. The app sets the title in real type beside the picture.
+
 **Files and data.**
 
 - **One rule, one place.** `kebabOf` and `Block.plainText()` both exist because the same rule
@@ -270,6 +305,30 @@ given; what follows is only the rule.
 
 ## Open items
 
+- [ ] **A mark spanning several paragraphs prints NO margin glyph (2026-11-09).** One
+      paragraph gets `✎` correctly. Three get an underline in all three and nothing in
+      any margin — where `ReaderScreen.kt:3740` says only the ANCHORED block should
+      print a glyph, but one of them should. Reproduced on the Boox, both cases, within
+      a minute of each other. Same family as two already-fixed defects, both
+      cross-paragraph marks losing their furniture: the marker gutter coming out of the
+      text column (`f1968b5`) and a cross-paragraph mark underlining in none of them
+      (`107adeb`). Chapter 3 of the manual now PROMISES a glyph, so the book and the app
+      disagree until this is fixed. Possibly relevant: the font size had been changed a
+      few minutes earlier, and the glyph is positioned against the text by a measured
+      `markerYs` offset drawn into the margin at zero width — a reflow is exactly where
+      that could land off-page.
+- [ ] **The Play age restriction is to be UNTICKED, bundled into the next submission.**
+      App content → Target audience and content (nested under *Monitoring and
+      improvement* → Policy and programmes). Keep the 18+ target-audience declaration;
+      drop only the optional "prevent access for users who declared they are minors"
+      box, which is what puts the red line on the listing and is blocking installs. The
+      app's own content rated PEGI 3; the 18+ is purely an overlay from Gemini's terms,
+      and Gemini gates itself — nobody under 18 can legitimately obtain a key, and
+      without a key the app is a reader with two pre-written books and no API exposure.
+      **Unresolved and worth settling first: whether INTERNAL and CLOSED apply the gate
+      differently.** A Boox installed from INTERNAL; an emulator was blocked from
+      CLOSED. The decisive test is the CLOSED opt-in link on a real phone — the two
+      links are not interchangeable and the internal one proves nothing.
 - [ ] **Chip ghost: diagnosed, the first cure REVERTED (2026-10-05)** — Aliaksei, after a
       weekend of reading: "now you block the whole space where it can appear... but when there
       is no chip I still can't draw. Only some lines first appeared but on page back and force
