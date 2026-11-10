@@ -185,12 +185,21 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(end = 12.dp),
                 )
+                // HELD UNTIL SAVE, like every other field on this screen.
+                //
+                // It used to write the moment you touched it, which is what a
+                // switch normally does — and that was fine while the second
+                // button said "Done". It stopped being fine the moment it
+                // said CANCEL: a reader who flips the switch and cancels has
+                // said, in as many words, that they did not mean it, and the
+                // setting stayed on anyway. Reported 2026-11-10: "settings
+                // cancel still save the change. at least ink switcher."
+                //
+                // One screen, one bargain: nothing here takes effect until
+                // Save, and Cancel leaves with none of it.
                 androidx.compose.material3.Switch(
                     checked = fingerDraws,
-                    onCheckedChange = {
-                        fingerDraws = it
-                        readerPrefs.setFingerDraws(it)
-                    },
+                    onCheckedChange = { fingerDraws = it },
                 )
             }
             Text(
@@ -233,9 +242,13 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Button(
-                // Enable if we're either setting a new key OR one is already stored
-                // (so the model field alone can be updated without re-entering the key).
-                enabled = apiKeyDraft.isNotBlank() || !storedKey.isNullOrBlank(),
+                // ALWAYS ENABLED. It used to want a key — typed or already
+                // stored — which made sense when a key was the only thing
+                // here. It is not: the model names, the language and the
+                // finger switch are all saved by this button, and the reader
+                // most likely to change the finger switch is the one reading
+                // the two bundled books with no key at all. For them the
+                // button was greyed out and the setting could not be saved.
                 onClick = {
                     focusManager.clearFocus()
                     if (apiKeyDraft.isNotBlank()) {
@@ -244,6 +257,7 @@ fun SettingsScreen(
                     store.setModelName(modelDraft)
                     store.setImageModelName(imageModelDraft)
                     store.setPreferredLanguage(languageDraft)
+                    readerPrefs.setFingerDraws(fingerDraws)
                     storedKey = store.getApiKey()
                     showKey = false
                     apiKeyDraft = ""
@@ -259,7 +273,15 @@ fun SettingsScreen(
                 },
             ) { Text("Save") }
 
-            TextButton(onClick = onDone) { Text("Done") }
+            // CANCEL, NOT DONE. Once Save started closing the screen, the
+            // two buttons did the same visible thing and one of them was a
+            // lie: "Done" sat next to "Save" meaning "leave WITHOUT saving",
+            // which is the one reading nobody takes from that word. The
+            // toggles above are not part of the bargain — a switch applies
+            // when you touch it, as switches do — so this discards what is
+            // TYPED and nothing else. Reported 2026-11-10: "both do the same
+            // and there is no option to close without saving."
+            TextButton(onClick = onDone) { Text("Cancel") }
         }
     }
 }

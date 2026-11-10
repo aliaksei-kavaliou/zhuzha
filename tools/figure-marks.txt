@@ -15,7 +15,9 @@
 01-the-page-does-not-move-1.png | band | 0.752 0.012 0.988 0.988
 
 # "Go to Settings and turn on Finger draws ink" — the switch itself.
-02-writing-on-the-page-3.png | ring | 0.258 0.09 0.358 0.42
+# Re-shot 2026-11-10 after the row's description was rewritten twice in a
+# morning: the old file was a photograph of text the app no longer has.
+02-writing-on-the-page-3.png | ring | 0.252 0.035 0.356 0.305
 
 # "Select this sentence, tap Ask" — the first button on the selection chip.
 # Inside the pill, not around it: the chip is black, so this one is drawn in

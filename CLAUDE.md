@@ -248,6 +248,13 @@ chapter open. (2026-11-09)
 - **A figure slot is filled by `src=` on the fence**, by position
   (`<chapter-slug>-<N>.<ext>`). Never ship a bundled book with an EMPTY slot: it prints
   its brief, and "Draw N figures" will cheerfully fill a screenshot slot with a cartoon.
+- **One screen, one bargain: nothing on Settings takes effect until Save.** The finger
+  switch used to write the moment it was touched, which is what a switch normally does and
+  was fine while the other button said "Done". It stopped being fine when that button
+  became CANCEL — a reader who flips a switch and cancels has said they did not mean it.
+  Save is also ALWAYS ENABLED now: it used to require a key, and the reader most likely to
+  change the finger switch is the one reading the bundled books with no key at all.
+  (2026-11-10)
 - **A SCREENSHOT carries a frame; a sketch does not** — `frame="true"` on the figure
   fence, set by the book and never inferred from the alt text, which is the illustrator's
   brief and not a type tag. The frame hugs the PICTURE, not the 4:3 slot: a wide crop drawn
@@ -335,21 +342,6 @@ chapter open. (2026-11-09)
 
 ## Open items
 
-- [ ] **Finger drawing on the Boox: FIXED by standing the raw pen down, unseen on the
-      device (2026-11-10).** It was never wired — `fingerDraws` goes to `InkOverlay`,
-      and `OnyxInkOverlay.emitStroke` drops anything whose tool type is not a stylus or
-      an eraser. A finger left no line on the Boox at all. The fix is the branch, not
-      the overlay: with the switch ON the Onyx overlay is not mounted and the ordinary
-      one takes the page, where finger drawing has worked for months. A BOOX PEN IS SOLD
-      SEPARATELY, so the reader who turns this on is the reader who has no pen to keep a
-      low-latency path for — Aliaksei, who has both: "with a stylus I do not need this
-      feature on Boox at all." To check on the device: switch on → a finger drag draws,
-      taps and side buttons still turn pages, the eraser and the tap-a-stroke chip still
-      work; switch off → the raw pen is back. Settings and chapter 2 both now say the
-      stylus lags while it is on.
-- [ ] **`02-writing-on-the-page-3.png` is stale (2026-11-10)** — it photographs the
-      Settings text that was rewritten the same morning. Re-take on the Boox, drop it in
-      `tools/figures-raw/`, run `java tools/AnnotateFigures.java`.
 - [ ] **The Play age restriction is to be UNTICKED, bundled into the next submission.**
       App content → Target audience and content (nested under *Monitoring and
       improvement* → Policy and programmes). Keep the 18+ target-audience declaration;

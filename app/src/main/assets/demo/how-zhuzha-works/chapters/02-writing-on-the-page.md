@@ -92,7 +92,7 @@ one. But a pen is not required, and on plenty of e-ink readers it is sold
 separately. One setting covers both cases — a phone, and a reader whose pen
 you did not buy.
 
-Go to **Settings** and turn on **Finger draws ink**.
+Go to **Settings**, turn on **Finger draws ink**, and tap **Save**.
 
 With it off, your finger turns pages and a stylus draws. With it on, **your
 finger draws instead of turning pages.** That is the trade, and it is worth
@@ -112,7 +112,7 @@ if you have one, leave it off.
 ```
 
 ```exercise room="20%"
-Turn Finger draws ink on in Settings, come back here, and draw something in the space below with your finger — a line, a squiggle, your initials.
+Turn Finger draws ink on in Settings, tap Save, come back here, and draw something in the space below with your finger — a line, a squiggle, your initials.
 
 Then try tapping the right edge of the page. It still turns, doesn't it. Turn the setting off again afterwards if you have a stylus.
 ```
