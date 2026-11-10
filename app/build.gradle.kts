@@ -16,8 +16,9 @@ android {
         targetSdk = 36
         // Rises on EVERY upload, including one Play rejects or you
         // replace — a number Play has seen is spent for good. 1 and 2 both
-        // went to the internal track, on 2026-10-27 and 2026-10-29.
-        versionCode = 3
+        // went to the internal track, on 2026-10-27 and 2026-10-29; 3 is the
+        // closed track's first approved release, live since 2026-11-08.
+        versionCode = 4
         versionName = "0.1.0"
         // Whether Application installs Onyx's hidden-API exemption at all.
         // Default true. Build with -Pzhuzha.hiddenApiBypass=false to find out
