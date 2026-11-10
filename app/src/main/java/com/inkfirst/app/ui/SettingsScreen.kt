@@ -205,7 +205,9 @@ fun SettingsScreen(
                     "On: dragging a finger across the page draws instead of " +
                     "turning it. Taps and the side buttons still turn pages. " +
                     "Turn this on to write in the space under an exercise on " +
-                    "a device with no stylus.",
+                    "a device with no stylus — on a reader with a low-latency " +
+                    "pen, it stands that down, so a stylus would draw with a " +
+                    "slight lag while this is on.",
                 style = MaterialTheme.typography.bodySmall,
             )
 

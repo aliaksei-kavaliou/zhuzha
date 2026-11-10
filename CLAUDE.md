@@ -335,15 +335,18 @@ chapter open. (2026-11-09)
 
 ## Open items
 
-- [ ] **Finger drawing does nothing on the Boox — never wired, not broken (2026-11-10).**
-      `fingerDraws` reaches `InkOverlay`, which is the overlay the EMULATOR uses; the
-      `PenSupport.useRawPen` branch hands `OnyxInkOverlay` no such parameter. So the
-      setting is a no-op on the one device the book ships for, and chapter 2 of the
-      manual asks the reader to turn it on and draw with a finger. Wiring it means
-      rendering a finger stroke live into the overlay's own Surface — `OnyxInkOverlay`,
-      §T7–§T10, and `lockCanvas` against a copy — and it cannot be verified anywhere but
-      on the glass. Decide first whether the Boox wants it at all: it has a stylus, and
-      the setting exists for devices that do not.
+- [ ] **Finger drawing on the Boox: FIXED by standing the raw pen down, unseen on the
+      device (2026-11-10).** It was never wired — `fingerDraws` goes to `InkOverlay`,
+      and `OnyxInkOverlay.emitStroke` drops anything whose tool type is not a stylus or
+      an eraser. A finger left no line on the Boox at all. The fix is the branch, not
+      the overlay: with the switch ON the Onyx overlay is not mounted and the ordinary
+      one takes the page, where finger drawing has worked for months. A BOOX PEN IS SOLD
+      SEPARATELY, so the reader who turns this on is the reader who has no pen to keep a
+      low-latency path for — Aliaksei, who has both: "with a stylus I do not need this
+      feature on Boox at all." To check on the device: switch on → a finger drag draws,
+      taps and side buttons still turn pages, the eraser and the tap-a-stroke chip still
+      work; switch off → the raw pen is back. Settings and chapter 2 both now say the
+      stylus lags while it is on.
 - [ ] **`02-writing-on-the-page-3.png` is stale (2026-11-10)** — it photographs the
       Settings text that was rewritten the same morning. Re-take on the Boox, drop it in
       `tools/figures-raw/`, run `java tools/AnnotateFigures.java`.

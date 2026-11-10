@@ -88,7 +88,9 @@ Exercises leave room sized to the task — dots for drawing, lines for writing. 
 ## If you do not have a stylus
 
 Most of this book assumes a pen, because it was built for readers that have
-one. But a phone works too, with one setting.
+one. But a pen is not required, and on plenty of e-ink readers it is sold
+separately. One setting covers both cases — a phone, and a reader whose pen
+you did not buy.
 
 Go to **Settings** and turn on **Finger draws ink**.
 
@@ -100,6 +102,11 @@ your finger across the page makes a line, it does not turn the page.
 You can still turn pages. **Taps still work** — the edges behave exactly as
 they did in the last chapter — and so do the side buttons if your device has
 them. It is only the drag that changes hands.
+
+One thing to know if you have a pen as well. On a reader with a fast pen, this
+setting puts the pen back on the ordinary path while it is on, so a stylus
+draws with a little lag. The setting is there for when there is no pen at all;
+if you have one, leave it off.
 
 ```figure frame="true" alt="SCREENSHOT: the Settings screen showing the Finger draws ink switch and the explanatory text beneath it. Cropped to that row." src="02-writing-on-the-page-3.png"
 ```

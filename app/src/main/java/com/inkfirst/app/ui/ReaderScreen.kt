@@ -387,9 +387,10 @@ fun ReaderScreen(
     // Chapter-scoped freehand strokes. Load in the same effect that pulls
     // the chapter markdown so both are ready by the time PagedContent runs.
     var strokes by remember(chapterSlug) { mutableStateOf<List<InkStroke>>(emptyList()) }
-    // Dev toggle read once per session; the Settings screen writes it and it
-    // takes effect on next chapter open (no live rebinding — a chapter's
-    // gestures are re-keyed on chapter change so this is fine).
+    // Read when the reader opens. Settings is its own destination, so
+    // coming back from it builds this screen again and the new value is
+    // picked up — which matters more now than it did, because this decides
+    // WHICH OVERLAY mounts rather than a flag inside one.
     val fingerDraws = remember { readerPrefs.getFingerDraws() }
     // Hoisted here so both the header (bookmark ribbon indicator) and the
     // format menu (Bookmark this page row) can read/toggle without prop-drilling.
@@ -2553,7 +2554,32 @@ private fun PagedContent(
                         overlayTopInRoot = coords.positionInRoot().y
                         overlayLeftInRoot = coords.positionInRoot().x
                     }
-                    if (PenSupport.useRawPen) {
+                    // FINGER DRAWING STANDS THE RAW PEN DOWN, AND THAT IS
+                    // THE WHOLE FIX.
+                    //
+                    // The setting did nothing at all on a Boox: it is handed
+                    // to [InkOverlay], and the Onyx overlay below takes no
+                    // such parameter — its `emitStroke` drops anything whose
+                    // tool type is not a stylus or an eraser, because the SDK
+                    // owns the touch stream and `enableFingerTouch(false)`
+                    // disables the whole reader on this firmware. Reported
+                    // 2026-11-10: a finger left no line on the Boox at all,
+                    // while the same drag drew on the emulator.
+                    //
+                    // Rendering a finger stroke into the Onyx overlay's own
+                    // Surface was the other way to fix it, and it is the
+                    // wrong one. A BOOX PEN IS SOLD SEPARATELY — the reader
+                    // who turns this on is the reader who did not buy one, so
+                    // there is no pen to keep a low-latency path for.
+                    // Aliaksei, who has both: "with a stylus I do not need
+                    // this feature on Boox at all."
+                    //
+                    // So the ordinary overlay takes the page, where finger
+                    // drawing has worked for months and every gesture around
+                    // a stroke is already right. The cost is the raw path and
+                    // EPD control, which is exactly what a device with no pen
+                    // was not using.
+                    if (PenSupport.useRawPen && !fingerDraws) {
                         OnyxInkOverlay(
                             textInsetPx = textInsetPx,
                             pageStrokes = pageStrokes,
