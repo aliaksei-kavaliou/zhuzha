@@ -4212,14 +4212,33 @@ private fun FigureBlock(
     val picture = f.params["src"]?.let(loadFigure)
 
     if (picture != null) {
-        Image(
-            bitmap = picture,
-            contentDescription = alt,
-            contentScale = ContentScale.Fit,
-            // Force greyscale. Unlike our UI chrome — which stays pure black
-            // and white to dodge dither patterns — a sketch is *meant* to
-            // dither, but a stray colour cast from the model would muddy it.
-            colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
+        // A FRAME IS ASKED FOR BY THE BOOK, NOT GUESSED FROM THE PICTURE.
+        //
+        // A sketch wants no frame — the house style is line art on white and
+        // a box around a drawing reads as a box. A SCREENSHOT does: it is a
+        // picture of a screen, sitting on a screen, and without an edge it
+        // reads as part of the page it is printed on. Reported on the manual,
+        // 2026-11-10: "they look quite lost and unclear that it's an
+        // illustration."
+        //
+        // `frame="true"` on the fence, which only a hand-written book sets.
+        // Nothing infers it from the alt text: that would be a rule written in
+        // English, and the alt text is the illustrator's brief, not a type tag.
+        val framed = f.params["frame"].equals("true", ignoreCase = true)
+        // THE FRAME HUGS THE PICTURE, NOT THE SLOT.
+        //
+        // The slot is a fixed 4:3 whatever the picture's shape, and these
+        // screenshots are wide crops — a 1264x270 strip drawn Fit inside a
+        // 4:3 box occupies a third of its height and floats in white. A
+        // border on the slot would frame the white; a border on the picture
+        // is what was asked for. Same outer box either way, so the height the
+        // paginator reserved is untouched.
+        val pictureAspect = if (picture.height > 0) {
+            picture.width.toFloat() / picture.height.toFloat()
+        } else {
+            FIGURE_ASPECT
+        }
+        Box(
             // padding BEFORE aspectRatio: the ratio then governs the picture
             // itself and the 16dp is breathing room around it, so total height
             // is (width / ratio) + 32dp — exactly what the paginator reserves.
@@ -4227,7 +4246,25 @@ private fun FigureBlock(
                 .fillMaxWidth()
                 .padding(vertical = 16.dp)
                 .aspectRatio(FIGURE_ASPECT),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                bitmap = picture,
+                contentDescription = alt,
+                contentScale = ContentScale.Fit,
+                // Force greyscale. Unlike our UI chrome — which stays pure
+                // black and white to dodge dither patterns — a sketch is
+                // *meant* to dither, but a stray colour cast from the model
+                // would muddy it.
+                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
+                modifier = Modifier
+                    // A picture TALLER than the slot has to take its size
+                    // from the height instead, or the ratio asks for a width
+                    // the slot cannot give and the picture is cropped.
+                    .aspectRatio(pictureAspect, matchHeightConstraintsFirst = pictureAspect < FIGURE_ASPECT)
+                    .then(if (framed) Modifier.border(1.dp, Ink) else Modifier),
+            )
+        }
         return
     }
 

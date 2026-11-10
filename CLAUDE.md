@@ -248,6 +248,20 @@ chapter open. (2026-11-09)
 - **A figure slot is filled by `src=` on the fence**, by position
   (`<chapter-slug>-<N>.<ext>`). Never ship a bundled book with an EMPTY slot: it prints
   its brief, and "Draw N figures" will cheerfully fill a screenshot slot with a cartoon.
+- **A SCREENSHOT carries a frame; a sketch does not** — `frame="true"` on the figure
+  fence, set by the book and never inferred from the alt text, which is the illustrator's
+  brief and not a type tag. The frame hugs the PICTURE, not the 4:3 slot: a wide crop drawn
+  Fit inside the slot floats in white, and a border on the slot frames the white. Same outer
+  box, so the paginator's reserved height is untouched. (2026-11-10)
+- **A pointer goes where the prose names a place to touch**, and nowhere else — a page of
+  ink rings reads as a warning. `tools/AnnotateFigures.java` draws them from
+  `tools/figure-marks.txt` (fractions, so a re-taken shot still lands them) over raws in
+  `tools/figures-raw/`, so it is idempotent and a new screenshot is one run. The ink is
+  picked from the mean of what it covers — black on a black chip is an invisible mark — so a
+  mark must sit INSIDE one ground or the other. (2026-11-10)
+- **A screenshot of the app is a HOSTAGE to the app.** Changing a string that appears in one
+  makes it a photograph of something that no longer exists, and only the device it was shot
+  on can fix it. (2026-11-10)
 - **A generated book cover carries NO lettering; a hand-made one may.** A cover's words
   would be the book's own title — arbitrary, often long, handed to a model that mangles
   lettering. The app sets the title in real type beside the picture.
@@ -266,6 +280,15 @@ chapter open. (2026-11-09)
   the run says it worked. A timestamp cannot see a run interrupted mid-book. The loose-copy
   sweep is the ONLY place the app deletes at the far end: it re-reads the folder rather than
   trusting the screen, and deletes a group only when the archive holds every path in it.
+- **A bundled book is refreshed from the APK, and the two bundled books differ.** The
+  MANUAL is documentation of this app: its chapters, pictures and badges are brought up to
+  the APK's, because it has to match the version it describes. The DEMO is a reader's book
+  whose chapters are theirs to rewrite: only missing files are added. NEITHER touches
+  `course.json`, where the reader's marks and their place in the book live — so a new
+  chapter in a bundled book does not appear by itself, which is the price of never standing
+  on an annotation. Keyed on the install TIME, not the versionCode: a debug build is
+  installed over itself all afternoon carrying the same version. The marker still stops a
+  DELETED book coming back; it stopped an UPDATED one arriving for three days. (2026-11-10)
 - **Stored indices are never rewritten to heal — but one may be resolved for DISPLAY.**
   Silently editing a saved position on a font change is worse than the bug. Reading a stale
   one charitably is not the same act: an annotation whose stored anchor holds no part of its
@@ -312,6 +335,18 @@ chapter open. (2026-11-09)
 
 ## Open items
 
+- [ ] **Finger drawing does nothing on the Boox — never wired, not broken (2026-11-10).**
+      `fingerDraws` reaches `InkOverlay`, which is the overlay the EMULATOR uses; the
+      `PenSupport.useRawPen` branch hands `OnyxInkOverlay` no such parameter. So the
+      setting is a no-op on the one device the book ships for, and chapter 2 of the
+      manual asks the reader to turn it on and draw with a finger. Wiring it means
+      rendering a finger stroke live into the overlay's own Surface — `OnyxInkOverlay`,
+      §T7–§T10, and `lockCanvas` against a copy — and it cannot be verified anywhere but
+      on the glass. Decide first whether the Boox wants it at all: it has a stylus, and
+      the setting exists for devices that do not.
+- [ ] **`02-writing-on-the-page-3.png` is stale (2026-11-10)** — it photographs the
+      Settings text that was rewritten the same morning. Re-take on the Boox, drop it in
+      `tools/figures-raw/`, run `java tools/AnnotateFigures.java`.
 - [ ] **The Play age restriction is to be UNTICKED, bundled into the next submission.**
       App content → Target audience and content (nested under *Monitoring and
       improvement* → Policy and programmes). Keep the 18+ target-audience declaration;

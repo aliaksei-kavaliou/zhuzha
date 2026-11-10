@@ -255,6 +255,7 @@ p.byline { margin: 0 0 1.5em; font-style: italic; }
 p { margin: 0 0 0.8em; text-align: justify; }
 figure { margin: 1.4em 0; text-align: center; page-break-inside: avoid; }
 figure img { max-width: 100%; height: auto; }
+figure.framed img { border: 1px solid currentColor; }
 p.undrawn { font-style: italic; text-align: center; margin: 1.4em 2em; }
 hr { border: 0; border-top: 1px solid currentColor; opacity: 0.25; margin: 1.6em 20%; }
 pre { white-space: pre-wrap; font-size: 0.85em; padding: 0.6em 0; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; }

@@ -60,17 +60,54 @@ object DemoBook {
 
     private fun installOne(context: Context, root: File, slug: String): Boolean {
         val marker = File(root, markerFor(slug))
-        if (marker.exists()) return false
+        val stamp = installStamp(context)
+        // A BUNDLED BOOK SHIPS WITH THE APP, AND THE COPY ON DISK HAD NO WAY
+        // TO HEAR ABOUT A NEW ONE.
+        //
+        // The install ran once and never again, so a device that took the
+        // manual before its screenshots existed kept a manual with ten empty
+        // figure slots printing their briefs. Upgrading the app did not fix
+        // it and nothing the reader could do would — the marker that stops a
+        // deleted book coming back also stopped the book being updated.
+        // Found on the emulator 2026-11-10, three days after the screenshots
+        // were added, with the ten files sitting unread inside the APK.
+        //
+        // Two books, two policies, because they are two different kinds of
+        // thing:
+        //
+        //   THE MANUAL is documentation of this app. It has to match the
+        //   version it describes, it is written by hand rather than
+        //   generated, and nobody is expected to rewrite it — so its
+        //   chapters, pictures and badges are brought up to the APK's.
+        //
+        //   THE DEMO is a reader's book, and its chapters are theirs to
+        //   rewrite. Only files it does not have are added.
+        //
+        // NEITHER TOUCHES course.json, which is where the reader's own marks
+        // and their place in the book live. A new chapter in a bundled book
+        // therefore will not appear by itself; that is the price of never
+        // standing on a reader's annotations, and it is the right way round.
+        if (marker.exists()) {
+            val book = File(root, slug)
+            // Deleted on purpose. The marker's first job still stands.
+            if (!book.isDirectory) return false
+            // The compare is skipped entirely until the APK itself changes,
+            // so an ordinary launch reads one small file and stops.
+            if (marker.readText().contains(stampLine(stamp))) return false
+            val changed = sync(context, "demo/$slug", book, "", overwrite = slug == MANUAL_SLUG)
+            writeMarker(marker, if (changed) "updated" else "checked", stamp)
+            return changed
+        }
         // Already there — a restored backup, or a copy made by hand. Record
         // the decision anyway so this never runs again.
         if (File(root, slug).exists()) {
-            writeMarker(marker, "already present")
+            writeMarker(marker, "already present", stamp)
             return false
         }
         return try {
             root.mkdirs()
             copyAsset(context, "demo/$slug", File(root, slug))
-            writeMarker(marker, "installed")
+            writeMarker(marker, "installed", stamp)
             true
         } catch (e: Exception) {
             // A shelf with no demo is a working app; a crash on first launch
@@ -81,11 +118,76 @@ object DemoBook {
         }
     }
 
-    private fun writeMarker(marker: File, what: String) {
+    /**
+     * What identifies "this build" for the purpose of re-checking the books.
+     *
+     * The install TIME, not the versionCode: a debug build is installed over
+     * itself a dozen times an afternoon carrying the same version, and a
+     * manual that only refreshed on a version bump would not update once
+     * during the session that changed it. lastUpdateTime moves on every
+     * install, which is exactly the event that can bring new assets.
+     */
+    private fun installStamp(context: Context): Long = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+    } catch (e: Exception) {
+        // Unknown build: check every time rather than never.
+        0L
+    }
+
+    private fun stampLine(stamp: Long): String = "apk=$stamp"
+
+    /**
+     * Brings the book on disk in line with the one in the APK.
+     *
+     * [overwrite] false adds only what is missing; true also replaces a file
+     * whose bytes differ. `course.json` is never written either way — see the
+     * note in [installOne]. Returns true if anything was written.
+     *
+     * Walks the asset tree the same way [copyAsset] does and makes the same
+     * leaf/directory call, so the two cannot disagree about what a file is.
+     */
+    private fun sync(
+        context: Context,
+        assetPath: String,
+        target: File,
+        relative: String,
+        overwrite: Boolean,
+    ): Boolean {
+        val children = context.assets.list(assetPath).orEmpty()
+        if (children.isEmpty()) {
+            if (relative == "course.json") return false
+            return try {
+                val bytes = context.assets.open(assetPath).use { it.readBytes() }
+                if (target.isFile && (!overwrite || target.readBytes().contentEquals(bytes))) {
+                    return false
+                }
+                target.parentFile?.mkdirs()
+                target.writeBytes(bytes)
+                true
+            } catch (e: Exception) {
+                // One file that will not copy is not a reason to stop: the
+                // book on disk is intact and readable either way.
+                Log.w("Zhuzha", "bundled file $assetPath not written: ${e.message}")
+                false
+            }
+        }
+        target.mkdirs()
+        var wrote = false
+        for (child in children) {
+            val rel = if (relative.isEmpty()) child else "$relative/$child"
+            if (sync(context, "$assetPath/$child", File(target, child), rel, overwrite)) {
+                wrote = true
+            }
+        }
+        return wrote
+    }
+
+    private fun writeMarker(marker: File, what: String, stamp: Long) {
         marker.writeText(
-            "Zhuzha wrote the demo book here once ($what).\n" +
+            "Zhuzha wrote the demo book here ($what).\n" +
                 "This file stops it coming back if you delete the book.\n" +
-                "Remove this file to have it offered again.\n",
+                "Remove this file to have it offered again.\n" +
+                stampLine(stamp) + "\n",
         )
     }
 

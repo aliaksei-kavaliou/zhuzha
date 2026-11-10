@@ -252,8 +252,20 @@ internal fun renderChapter(
                         // fails to load. The reader screen made this same
                         // call when pictures were added; the export never
                         // followed it.
+                        // A SCREENSHOT CARRIES ITS EDGE INTO THE EXPORT.
+                        // `frame="true"` is the book saying this picture is a
+                        // picture of a screen, which without an edge reads as
+                        // part of the page it is printed on. The rule against
+                        // side borders is about boxes a reader can FRAGMENT —
+                        // an <img> cannot, so it is painted once, at its own
+                        // four edges, which is the whole point of it.
+                        val cls = if (block.params["frame"].equals("true", ignoreCase = true)) {
+                            " class=\"framed\""
+                        } else {
+                            ""
+                        }
                         body.append(
-                            "<figure><img src=\"${esc(images.getValue(src))}\" " +
+                            "<figure$cls><img src=\"${esc(images.getValue(src))}\" " +
                                 "alt=\"${esc(alt)}\"/></figure>\n",
                         )
                     } else if (alt.isNotBlank()) {

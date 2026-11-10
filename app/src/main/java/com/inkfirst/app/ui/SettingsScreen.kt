@@ -54,7 +54,6 @@ fun SettingsScreen(
     var fingerDraws by remember { mutableStateOf(readerPrefs.getFingerDraws()) }
     var showKey by remember { mutableStateOf(false) }
     var storedKey by remember { mutableStateOf(store.getApiKey()) }
-    var savedNote by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(showKey) {
         if (showKey) apiKeyDraft = storedKey.orEmpty()
@@ -195,10 +194,18 @@ fun SettingsScreen(
                 )
             }
             Text(
+                // TAPS NAVIGATE, DRAGS DRAW — the rule since 2026-10-20,
+                // which this text predates. It said the volume buttons were
+                // the way to turn a page with this on; they are not the only
+                // one, because a tap still turns the page and only a DRAG
+                // becomes a line. Saying otherwise sends a phone reader, who
+                // has no volume-button page turn to fall back on, looking for
+                // a way out of a trap that is not there.
                 text = "Off: your finger turns pages; a stylus draws. " +
-                    "On: your finger draws instead of turning pages — use the " +
-                    "volume buttons to turn. Turn this on to write in the space " +
-                    "under an exercise on a device with no stylus.",
+                    "On: dragging a finger across the page draws instead of " +
+                    "turning it. Taps and the side buttons still turn pages. " +
+                    "Turn this on to write in the space under an exercise on " +
+                    "a device with no stylus.",
                 style = MaterialTheme.typography.bodySmall,
             )
 
@@ -214,10 +221,6 @@ fun SettingsScreen(
                 onClick = onBackup,
                 contentPadding = PaddingValues(0.dp),
             ) { Text("Backup and restore") }
-
-            savedNote?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            }
 
         }
 
@@ -242,7 +245,15 @@ fun SettingsScreen(
                     storedKey = store.getApiKey()
                     showKey = false
                     apiKeyDraft = ""
-                    savedNote = "Saved."
+                    // SAVING LEAVES. There was a "Saved." line, and it was
+                    // printed at the BOTTOM of the scrolling half while this
+                    // row is pinned outside it — so the one place it could be
+                    // read from is the one place you are not looking when you
+                    // press the button under your thumb. A screen that closes
+                    // is feedback a toast cannot beat, costs no animation, and
+                    // on e-ink an animation is a cost. Reported 2026-11-10:
+                    // "It's unclear was it pressed or not."
+                    onDone()
                 },
             ) { Text("Save") }
 

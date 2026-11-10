@@ -17,7 +17,7 @@ takes a moment to get used to. It is there because it is always there — the
 same place every time, never under your hand, never covering the words you
 were pointing at.
 
-```figure alt="SCREENSHOT: a passage of chapter text selected, with the selection chip showing above or below it. Cropped tightly so the selected text and the chip are both readable." src="03-asking-the-book-questions-1.png"
+```figure frame="true" alt="SCREENSHOT: a passage of chapter text selected, with the selection chip showing above or below it. Cropped tightly so the selected text and the chip are both readable." src="03-asking-the-book-questions-1.png"
 ```
 
 The question you type goes off with more context than you might expect. The
@@ -62,7 +62,7 @@ pencil for something you wrote, a question mark for something you asked.
 The stroke only stays a stroke if you cancel. Marking is an act with an
 outcome, not a decoration.
 
-```figure alt="SCREENSHOT: a marked passage in the reader, showing the underline under the text and the marker glyph in the margin beside it. Cropped to that paragraph and its margin." src="03-asking-the-book-questions-2.png"
+```figure frame="true" alt="SCREENSHOT: a marked passage in the reader, showing the underline under the text and the marker glyph in the margin beside it. Cropped to that paragraph and its margin." src="03-asking-the-book-questions-2.png"
 ```
 
 Here is why it is converted rather than kept as your raw line. An underline and

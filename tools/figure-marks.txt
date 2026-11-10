@@ -1,0 +1,23 @@
+# Pointer marks on the manual's screenshots. See tools/AnnotateFigures.java.
+#
+#   <file> | <shape> | <x1> <y1> <x2> <y2>
+#
+# The box is in FRACTIONS of the image, so a re-taken shot at another size
+# still lands the mark in the right place. Shapes: `ring` (a loop round one
+# control) and `band` (a tall loop round a strip of the screen).
+#
+# Only a figure whose prose names a PLACE TO TOUCH gets a mark. A screenshot
+# that merely shows what something looks like does not need one, and a page
+# full of ink rings reads as a warning rather than an illustration.
+
+# "Tap the right edge of the page to go forward" — the outer quarter of the
+# width, running the full height, which is a strip and not a spot.
+01-the-page-does-not-move-1.png | band | 0.752 0.012 0.988 0.988
+
+# "Go to Settings and turn on Finger draws ink" — the switch itself.
+02-writing-on-the-page-3.png | ring | 0.258 0.09 0.358 0.42
+
+# "Select this sentence, tap Ask" — the first button on the selection chip.
+# Inside the pill, not around it: the chip is black, so this one is drawn in
+# white, and a ring that crossed the pill's edge would lose half of itself.
+03-asking-the-book-questions-1.png | ring | 0.250 0.848 0.482 0.928
