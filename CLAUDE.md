@@ -71,7 +71,7 @@ accounts/sync/backend (never, unless this becomes a product).
 - Keep `docs/design.md` updated when architecture actually changes; keep this file updated when *decisions* change.
 - Dogfooding is the success metric: "Aliaksei reads a generated chapter on the Boox in the evening" beats any feature. Bias toward getting the read-loop working end-to-end early, even ugly.
 
-## Where things stand (2026-11-09)
+## Where things stand (2026-11-10)
 
 The app is **built and in daily use on the Boox Go 7**. MVP items 1–7 all ship, and a long
 run of post-MVP slices ship on top: figures, badges, chapter covers, Onyx handwriting with
@@ -87,10 +87,19 @@ invite.** Recruiting is not free and parallel: inviting people and THEN attachin
 tester group put the attachment into review while they were tapping the link, and they
 met "not available" and went quiet. Never change the track while people are opting in.
 
+**versionCode 4 is BUILT and waiting to be uploaded** (2026-11-10) —
+`app/build/outputs/bundle/release/app-release.aab`, signed with the upload key, carrying
+this session's work. The age restriction has been removed in App content and that change
+is with review. Next, in order: add the release, send, wait for approval, open the CLOSED
+opt-in link on a REAL PHONE and watch it install, and only then recruit. The Reddit post
+is deliberately not written yet — it is the step after approval, not beside it.
+
 **A second bundled book ships: `how-zhuzha-works`, the manual** — five hand-written
 chapters, five drawn covers, a portrait book cover, ten real Boox screenshots. It is
 written rather than generated on purpose: a model that has never seen this app invents
-gestures, and the one book meant to be authoritative is the worst place for that.
+gestures, and the one book meant to be authoritative is the worst place for that. Its
+screenshots are FRAMED and three of them are MARKED, and the book now follows the APK
+rather than being frozen at whatever shipped the day a reader installed.
 
 **The closed record moved to `docs/worklog.md` on 2026-10-20** — 95 entries, verbatim, with
 the measurements kept. It had grown to ~146 KB of this ~153 KB file, and this file is loaded
@@ -342,18 +351,16 @@ chapter open. (2026-11-09)
 
 ## Open items
 
-- [ ] **The Play age restriction is to be UNTICKED, bundled into the next submission.**
-      App content → Target audience and content (nested under *Monitoring and
-      improvement* → Policy and programmes). Keep the 18+ target-audience declaration;
-      drop only the optional "prevent access for users who declared they are minors"
-      box, which is what puts the red line on the listing and is blocking installs. The
-      app's own content rated PEGI 3; the 18+ is purely an overlay from Gemini's terms,
-      and Gemini gates itself — nobody under 18 can legitimately obtain a key, and
-      without a key the app is a reader with two pre-written books and no API exposure.
-      **Unresolved and worth settling first: whether INTERNAL and CLOSED apply the gate
-      differently.** A Boox installed from INTERNAL; an emulator was blocked from
-      CLOSED. The decisive test is the CLOSED opt-in link on a real phone — the two
-      links are not interchangeable and the internal one proves nothing.
+- [ ] **The Play age restriction is REMOVED and the change is with review
+      (2026-11-10).** The optional "prevent access for users who declared they are
+      minors" box is what put the red line on the listing and blocked installs; the 18+
+      target-audience declaration stays, because it is an overlay from Gemini's terms
+      and Gemini gates itself. **Still unsettled, and the thing to watch when approval
+      lands: whether INTERNAL and CLOSED apply the gate differently.** A Boox installed
+      from INTERNAL while an emulator was blocked from CLOSED, so a successful internal
+      install proves nothing. The decisive test is the CLOSED opt-in link on a real
+      phone, and it has to pass BEFORE anyone is recruited — a tester who taps a link
+      and meets "not available" goes quiet and does not come back.
 - [ ] **Chip ghost: diagnosed, the first cure REVERTED (2026-10-05)** — Aliaksei, after a
       weekend of reading: "now you block the whole space where it can appear... but when there
       is no chip I still can't draw. Only some lines first appeared but on page back and force
