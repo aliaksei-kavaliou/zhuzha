@@ -87,10 +87,13 @@ invite.** Recruiting is not free and parallel: inviting people and THEN attachin
 tester group put the attachment into review while they were tapping the link, and they
 met "not available" and went quiet. Never change the track while people are opting in.
 
-**versionCode 4 is BUILT and waiting to be uploaded** (2026-11-10) —
-`app/build/outputs/bundle/release/app-release.aab`, signed with the upload key, carrying
-this session's work. The age restriction has been removed in App content and that change
-is with review. Next, in order: add the release, send, wait for approval, open the CLOSED
+**versionCode 4 is BUILT and waiting to be uploaded** (rebuilt 2026-11-11) —
+`app/build/outputs/bundle/release/app-release.aab`, signed with the upload key. It carries
+2026-11-10's work plus 2026-11-11's five: the one-row margin bar, the Contents page that
+stopped slicing its last row, a Gemini failure that says a sentence instead of a 404
+payload, and two corrections to the manual. **The number stays 4 because 4 was never
+uploaded** — a versionCode is only spent once Play has seen it. The age restriction has
+been removed in App content and that change is with review. Next, in order: add the release, send, wait for approval, open the CLOSED
 opt-in link on a REAL PHONE and watch it install, and only then recruit. The Reddit post
 is deliberately not written yet — it is the step after approval, not beside it.
 
