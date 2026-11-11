@@ -110,7 +110,22 @@ interface GeminiClient {
     ): GeneratedImage
 }
 
-class GeminiHttpException(message: String, val status: Int? = null) : RuntimeException(message)
+/**
+ * A call to Gemini that did not come back with an answer.
+ *
+ * THE RESPONSE BODY IS NOT IN THE MESSAGE. It is here, in [body], where code
+ * that wants it has to ask. A body is a page of JSON written for whoever
+ * wrote the request, and the one time it reached a reader — a model name
+ * mistyped in Settings, 2026-11-11 — the Ask panel answered a question about
+ * a book with a 404 payload. Nothing is lost by moving it: the full body is
+ * printed unabridged to stderr at the throw site, which is where a developer
+ * reads it anyway.
+ */
+class GeminiHttpException(
+    message: String,
+    val status: Int? = null,
+    val body: String? = null,
+) : RuntimeException(message)
 
 /**
  * Real Gemini REST client. Talks to generativelanguage.googleapis.com.
@@ -321,8 +336,9 @@ class KtorGeminiClient(
             // when running on device, so `adb logcat -s System.err:E` shows the full body.
             System.err.println("Gemini HTTP ${response.status.value} url=$url body=$fullBody")
             throw GeminiHttpException(
-                "Gemini request failed: HTTP ${response.status.value} — ${fullBody.take(3000)}",
+                "Gemini request failed: HTTP ${response.status.value}",
                 status = response.status.value,
+                body = fullBody.take(3000),
             )
         }
 

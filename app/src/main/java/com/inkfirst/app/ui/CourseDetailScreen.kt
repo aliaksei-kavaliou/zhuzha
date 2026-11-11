@@ -873,6 +873,62 @@ private fun ChapterEntryBlock(entry: TocBlock.ChapterEntry, onTap: (PersistedCha
     }
 }
 
+/**
+ * What a mark row PRINTS — glyph, capped quote, capped body, chapter.
+ *
+ * One place, read by the renderer and by the height estimate, because the two
+ * disagreeing is how the Cover row came to be sliced in half by the page foot:
+ * the estimate budgeted two lines for this row while the renderer wrapped an
+ * 80-character quote across four of them. The caps are characters and the
+ * column is pixels, so no constant can relate them — the only honest answer is
+ * to measure the same string the renderer is handed. (2026-11-11)
+ */
+internal data class MarkRowText(
+    val glyph: String,
+    val quote: String,
+    val body: String,
+    val bodyIsPlaceholder: Boolean,
+    val chapterLabel: String,
+)
+
+/** Caps a preview, keeping the ellipsis inside the budget. */
+private fun capped(text: String, max: Int): String =
+    if (text.length > max) text.take(max - 3) + "…" else text
+
+private const val MARK_QUOTE_CHARS = 80
+private const val MARK_BODY_CHARS = 100
+
+internal fun markRowText(block: TocBlock): MarkRowText? = when (block) {
+    is TocBlock.NoteEntry -> MarkRowText(
+        // The same glyph the margin draws for a note, so the index and the
+        // page agree about what a mark is.
+        glyph = "✎",
+        quote = capped(block.annotation.quote, MARK_QUOTE_CHARS),
+        body = capped(block.annotation.note.trim().replace('\n', ' '), MARK_BODY_CHARS),
+        bodyIsPlaceholder = false,
+        chapterLabel = block.chapterLabel,
+    )
+    is TocBlock.QuestionEntry -> {
+        val asked = block.question?.trim()?.replace('\n', ' ').orEmpty()
+        MarkRowText(
+            glyph = "?",
+            // A passage marked with no question typed is a real state, not an
+            // empty one — ReaderSignals reads it as "stopped here but could
+            // not put the difficulty into words". Say so plainly, and say it
+            // in a way that leaves the door open: they can still ask.
+            //
+            // These are historical since 2026-10-27: a mark is written when a
+            // question is answered, so no new one arrives unasked. The row
+            // stays because the marks already in people's books do.
+            body = capped(asked.ifEmpty { "no question yet" }, MARK_BODY_CHARS),
+            quote = capped(block.annotation.quote, MARK_QUOTE_CHARS),
+            bodyIsPlaceholder = asked.isEmpty(),
+            chapterLabel = block.chapterLabel,
+        )
+    }
+    else -> null
+}
+
 @Composable
 private fun NoteEntryBlock(
     entry: TocBlock.NoteEntry,
@@ -881,13 +937,7 @@ private fun NoteEntryBlock(
 ) {
     val a = entry.annotation
     MarkEntryRow(
-        // The same glyph the margin draws for a note, so the index and the
-        // page agree about what a mark is.
-        glyph = "✎",
-        quote = a.quote,
-        body = a.note.trim().replace('\n', ' '),
-        bodyIsPlaceholder = false,
-        chapterLabel = entry.chapterLabel,
+        text = markRowText(entry)!!,
         onTap = { onTap(a) },
         onDelete = { onDelete(a) },
     )
@@ -900,21 +950,8 @@ private fun QuestionEntryBlock(
     onDelete: (Annotation) -> Unit,
 ) {
     val a = entry.annotation
-    val asked = entry.question?.trim()?.replace('\n', ' ').orEmpty()
     MarkEntryRow(
-        glyph = "?",
-        quote = a.quote,
-        // A passage marked with no question typed is a real state, not an
-        // empty one — ReaderSignals reads it as "stopped here but could not
-        // put the difficulty into words". Say so plainly, and say it in a way
-        // that leaves the door open: they can still ask.
-        //
-        // These are historical since 2026-10-27: a mark is written when a
-        // question is answered, so no new one arrives unasked. The row stays
-        // because the marks already in people's books do.
-        body = asked.ifEmpty { "no question yet" },
-        bodyIsPlaceholder = asked.isEmpty(),
-        chapterLabel = entry.chapterLabel,
+        text = markRowText(entry)!!,
         onTap = { onTap(a) },
         onDelete = { onDelete(a) },
     )
@@ -930,19 +967,13 @@ private fun QuestionEntryBlock(
  */
 @Composable
 private fun MarkEntryRow(
-    glyph: String,
-    quote: String,
-    body: String,
-    bodyIsPlaceholder: Boolean,
-    chapterLabel: String,
+    text: MarkRowText,
     onTap: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    // Both previews are capped: estimateTocBlockHeight budgets two lines for
-    // this row, and an uncapped note would wrap past that and overflow the
-    // page it was paginated onto.
-    val quotePreview = if (quote.length > 80) quote.take(77) + "…" else quote
-    val bodyPreview = if (body.length > 100) body.take(97) + "…" else body
+    // Capped in [markRowText], where the estimate reads the same strings.
+    val quotePreview = text.quote
+    val bodyPreview = text.body
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -951,7 +982,7 @@ private fun MarkEntryRow(
         verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = "$glyph ",
+            text = "${text.glyph} ",
             fontFamily = FontFamily.Serif,
             fontSize = 14.sp,
             color = Ink,
@@ -970,7 +1001,11 @@ private fun MarkEntryRow(
                 Text(
                     text = bodyPreview,
                     fontFamily = FontFamily.Serif,
-                    fontStyle = if (bodyIsPlaceholder) FontStyle.Italic else FontStyle.Normal,
+                    fontStyle = if (text.bodyIsPlaceholder) {
+                        FontStyle.Italic
+                    } else {
+                        FontStyle.Normal
+                    },
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     color = Muted,
@@ -979,7 +1014,7 @@ private fun MarkEntryRow(
             }
         }
         Text(
-            text = chapterLabel,
+            text = text.chapterLabel,
             fontFamily = FontFamily.Serif,
             fontStyle = FontStyle.Italic,
             fontSize = 12.sp,
@@ -1159,11 +1194,70 @@ private fun estimateTocBlockHeight(
             (14.sp.toPx() * 1.3f).toInt() + 4.dp.toPx().toInt() * 2
         }
         is TocBlock.NoteEntry, is TocBlock.QuestionEntry -> {
-            // Approx: two lines (quote + note preview), each ~20sp line-height,
-            // plus vertical padding. We don't measure exact wrap here — the
-            // preview strings are capped and the 15% budget shave in
-            // paginateToc absorbs modest overflow.
-            (20.sp.toPx() * 2).toInt() + 6.dp.toPx().toInt() * 2 + 4.dp.toPx().toInt()
+            // MEASURED, like a chapter title, and for the same reason it had
+            // to be. This said "two lines, the caps and the 15% shave absorb
+            // the rest" — but a cap is in CHARACTERS and a column is in
+            // pixels, and 80 characters of quote wrapped to FOUR lines in the
+            // column this row actually gets. Two lines under, every mark row,
+            // and the page it overfilled sliced the Cover entry's subtitle in
+            // half at the foot. Reported from the emulator 2026-11-11.
+            //
+            // The column is what the Row's other three children leave it: the
+            // glyph and its 4dp gap, the chapter label with 8dp before and
+            // 6dp after, and the bin at 18dp between two 8dp paddings.
+            val text = markRowText(block)!!
+            val serif = FontFamily.Serif
+            val glyphWidth = measurer.measure(
+                text = AnnotatedString("${text.glyph} "),
+                style = TextStyle(fontSize = 14.sp, fontFamily = serif),
+            ).size.width
+            val labelWidth = measurer.measure(
+                text = AnnotatedString(text.chapterLabel),
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    fontFamily = serif,
+                    fontStyle = FontStyle.Italic,
+                ),
+            ).size.width
+            val taken = glyphWidth + labelWidth +
+                (4.dp.toPx() + 8.dp.toPx() + 6.dp.toPx() + 18.dp.toPx() + 16.dp.toPx())
+            val columnWidth = (contentWidthPx - taken).toInt().coerceAtLeast(1)
+            val quoteHeight = measurer.measure(
+                // The quotation marks are added by the renderer, so they are
+                // added here too — two glyphs are a whole line when the last
+                // one lands at the column's edge.
+                text = AnnotatedString("\"${text.quote}\""),
+                style = TextStyle(
+                    fontSize = 14.sp, lineHeight = 20.sp,
+                    fontFamily = serif, fontStyle = FontStyle.Italic,
+                ),
+                constraints = Constraints(maxWidth = columnWidth),
+            ).size.height
+            val bodyHeight = if (text.body.isEmpty()) 0 else {
+                val bodyWidth = (columnWidth - 8.dp.toPx()).toInt().coerceAtLeast(1)
+                2.dp.toPx().toInt() + measurer.measure(
+                    text = AnnotatedString(text.body),
+                    style = TextStyle(
+                        fontSize = 13.sp, lineHeight = 18.sp, fontFamily = serif,
+                        fontStyle = if (text.bodyIsPlaceholder) {
+                            FontStyle.Italic
+                        } else {
+                            FontStyle.Normal
+                        },
+                    ),
+                    constraints = Constraints(maxWidth = bodyWidth),
+                ).size.height
+            }
+            // The Row is as tall as its tallest child. The column wins in
+            // every real case, but a one-word quote with no body does not,
+            // and the bin is 18dp whatever the text does.
+            val tallest = maxOf(
+                quoteHeight + bodyHeight,
+                (2.dp.toPx() + 14.sp.toPx() * 1.3f).toInt(),
+                (2.dp.toPx() + 12.sp.toPx() * 1.3f).toInt(),
+                18.dp.toPx().toInt(),
+            )
+            tallest + 6.dp.toPx().toInt() * 2
         }
     }
 }

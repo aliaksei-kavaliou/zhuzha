@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -62,6 +63,10 @@ class KtorGeminiClientTest {
             }
         }
         assertEquals(400, ex.status)
+        // The body is carried, not narrated: a reader of the message must not
+        // be handed the payload. See GeminiHttpException.
+        assertTrue(ex.body!!.contains("nope"))
+        assertFalse(ex.message!!.contains("nope"))
     }
 
     @Test

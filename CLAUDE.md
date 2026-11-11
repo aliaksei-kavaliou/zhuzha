@@ -129,6 +129,12 @@ given; what follows is only the rule.
   Any value that affects height is defined ONCE and honoured by both — `FENCE_SPACE_ROWS`,
   `FENCE_PLAIN_ANSWER`, `FLOW_INDENT_DP`, the answer-space line count. A piece's explicit row
   count outranks `showsReveal` in the estimate AND the renderer. (2026-09-29, 2026-10-06)
+- **The CONTENTS screen has its own paginator, and every rule above binds it too.**
+  `paginateToc` / `estimateTocBlockHeight` in `CourseDetailScreen.kt` — easy to miss when
+  reading these rules as being about the reader. A mark row estimated at a flat two lines
+  while the renderer wrapped an 80-character quote across four, and the overfilled page
+  sliced the Cover row's subtitle at the foot. A CAP IS IN CHARACTERS AND A COLUMN IS IN
+  PIXELS: no constant relates them, so measure. (2026-11-11)
 - **The ladder of courtesies.** When a block will not fit, what yields is what the reader
   loses least by: working room first (to `MIN_WORKING_ROWS`), then the answer's mascot; the
   task and the answer never yield. A room the MODEL asked for is never taken by the polite
@@ -203,6 +209,13 @@ given; what follows is only the rule.
 - A mark whose vertical CENTRE is in an exercise's working room is the reader answering, not
   selecting. Decided at the dispatch site, geometrically, whatever shape the stroke had.
   (2026-10-02)
+- **A mark rule is measured in LINES, never in pixels, and "is this a bar?" is asked ONCE.**
+  `isMarginBar` answers it for the chip gate and for the extractor that chooses whole lines
+  over words; they used to be two rules with two numbers and a one-row bar fell between them
+  — too tall for an underline, too short for a bar, so it got no chip AND no text, and fixing
+  either half alone would still have shown nothing. A body line runs ~40px to ~100px across
+  the type and spacing settings, so no absolute floor can mean the same gesture twice.
+  (2026-11-11)
 
 **Generation and prompts.**
 
@@ -212,6 +225,11 @@ given; what follows is only the rule.
   request can be more obviously harmful and LESS specific at once, and a list inverts exactly
   that case. The same shape bit the `space="none"` criterion: a rule that silently asks two
   questions gets whichever answer the model likes.
+- **A response BODY is never shown to a reader.** `GeminiHttpException` carries it in
+  `body`, not in its message, and `geminiErrorLabel` — the one funnel every user-facing
+  Gemini failure goes through — answers from the STATUS CODE with a sentence that names
+  Settings or the clock. A mistyped model name put a 404 payload where the answer goes.
+  Never read the label out of the body: that wording is Google's to change. (2026-11-11)
 - **Three gates — request, outline, chapter — and all of them FAIL OPEN.** A gate that blocks
   on a dropped connection gets resented and routed around. The line is operational
   instructions, never subjects; it is not an age rating, a taste filter or a legality check.

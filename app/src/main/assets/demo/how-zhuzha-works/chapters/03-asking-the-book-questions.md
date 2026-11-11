@@ -75,9 +75,9 @@ a real limitation and it is worth knowing rather than discovering: **marks
 follow the words, drawings follow the page.**
 
 ```exercise space="none"
-Draw a line down the margin next to this paragraph. Watch it turn into an underline and a glyph.
+Draw a line down the margin next to this paragraph. The row of choices comes up — pick **Add note**, write a word, and tap Save.
 
-Then tap the glyph.
+Now your line is gone, and an underline and a pencil have taken its place. Tap the pencil.
 ```
 
 ## How the book tells writing from drawing
@@ -107,9 +107,13 @@ A stroke down the margin becomes an underline plus a glyph, and both reflow with
 It will, eventually. The chapters here are written by a machine, and machines
 are confidently wrong in a way that is easy to miss.
 
-There is a **report** option on a page and on an answer. It is not a
-complaints box that goes nowhere — it is how something that should not have
-been written gets looked at.
+There is a **report** option in two places. For a page it is in the menu: tap
+the middle of the strip along the bottom, then **Pictures, rewrite, report**,
+then **Report this page**. For an answer it is right under the answer itself,
+at the end of it in the Q&A panel.
+
+It is not a complaints box that goes nowhere — it is how something that
+should not have been written gets looked at.
 
 Use it. A study book that quietly prints something false is worse than one
 that occasionally gets reported.

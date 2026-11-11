@@ -2487,6 +2487,31 @@ private fun PagedContent(
                             // the whole paragraph. Locked at draw time so a
                             // later font-size change doesn't drift it.
                             val anchor = blocks.getOrNull(raw.blockIndex)
+                            // WHETHER THIS STROKE IS A BAR IS ASKED ONCE.
+                            //
+                            // It used to be asked twice and answered
+                            // differently: here against an absolute 90px,
+                            // and inside the extractor against the line the
+                            // stroke was drawn beside. A bar ONE ROW tall
+                            // satisfied neither — no chip, and no text to
+                            // put in one, because the extractor fell through
+                            // to picking words and the bar was out in the
+                            // margin over no words at all. Two rows passed
+                            // both. Reported from the emulator 2026-11-11,
+                            // and the log holds the pair: 58px silent,
+                            // 134px fine, same gesture.
+                            //
+                            // An absolute pixel floor could not have been
+                            // right in any case: on the Boox a line runs
+                            // from ~40px at the smallest type and tightest
+                            // spacing to ~100px at the largest, so one
+                            // number means anything from two and a bit rows
+                            // to less than one.
+                            val markLineHeight = bodyLineHeightOf(
+                                anchor, widthPx, density, measurer,
+                                fontScale, lineSpacing, badgeHeightPx,
+                            )
+                            val verticalMark = isVerticalMarkStroke(raw, markLineHeight)
                             val enriched = if (anchor != null) {
                                 // A margin bar marks a PASSAGE, and passages
                                 // cross paragraphs. Reading only the anchor
@@ -2496,7 +2521,7 @@ private fun PagedContent(
                                 // block whose text ended 218px short of it.
                                 // Underlines and circles stay single-block,
                                 // which is what they mean.
-                                val text = if (isVerticalMarkStroke(raw)) {
+                                val text = if (verticalMark) {
                                     extractMarkedPassage(
                                         raw, blocks, blockTopsInRoot,
                                         inkableIndices.toSet(), overlayTopInRoot,
@@ -2521,7 +2546,6 @@ private fun PagedContent(
                             // it, and "no chip appeared" gives no hint which
                             // of the two failed.
                             val enclosing = isEnclosingStroke(enriched)
-                            val verticalMark = isVerticalMarkStroke(enriched)
                             // A mark in the room the box offered you to work
                             // in is an ANSWER, not a selection. Decided here
                             // rather than inside the extractors because it
@@ -4996,14 +5020,14 @@ private fun annotationsForBlock(
  * marginalia — caller only auto-opens the chip when this returns true.
  */
 /**
- * A tall, narrow stroke spanning more than one line's worth of height: a
- * margin bar or bracket beside a passage.
+ * A margin bar or bracket beside a passage, measured in the lines it stands
+ * beside — [bodyLineHeightPx] is the height of one of them.
  *
  * This is a marking gesture like an enclosure, so it opens the chip. An
  * underline is not — underlines and free scribbles stay silent marginalia,
  * which is the whole point of only SOME strokes speaking up.
  */
-private fun isVerticalMarkStroke(stroke: InkStroke): Boolean {
+private fun isVerticalMarkStroke(stroke: InkStroke, bodyLineHeightPx: Float): Boolean {
     val points = stroke.points
     if (points.size < 4) return false
     var minX = Float.POSITIVE_INFINITY
@@ -5018,8 +5042,29 @@ private fun isVerticalMarkStroke(stroke: InkStroke): Boolean {
     }
     val w = maxX - minX
     val h = maxY - minY
-    return h >= VERTICAL_MARK_MIN_HEIGHT_PX && h > w * VERTICAL_STROKE_RATIO
+    return isMarginBar(h, w, bodyLineHeightPx)
 }
+
+/**
+ * THE question: is this stroke a mark BESIDE lines, or a mark ON one?
+ *
+ * Taller than it is wide says which of the two it could be; a full
+ * [THIN_STROKE_FRACTION] of a line says it is deliberate rather than a tick
+ * or a flick of the pen. Measured in lines, never in pixels, so the answer
+ * does not change with the panel's density or the reader's type size.
+ *
+ * Two callers and they must agree: the chip gate decides whether to SPEAK,
+ * the extractor decides whether to read whole lines or pick words. They
+ * disagreed for a one-row bar, which is a gesture that reached neither.
+ */
+private fun isMarginBar(
+    strokeHeight: Float,
+    strokeWidth: Float,
+    bodyLineHeightPx: Float,
+): Boolean =
+    bodyLineHeightPx > 0f &&
+        strokeHeight > strokeWidth * VERTICAL_STROKE_RATIO &&
+        strokeHeight >= bodyLineHeightPx * THIN_STROKE_FRACTION
 
 private fun isEnclosingStroke(stroke: InkStroke): Boolean {
     val points = stroke.points
@@ -5146,15 +5191,12 @@ private fun extractMarkedPassage(
 private const val VERTICAL_STROKE_RATIO = 1.5f
 
 /**
- * Minimum height for a stroke to read as a margin bar rather than a stray
- * tick — about two lines at default settings, so one deliberate drag beside a
- * passage qualifies and a flick of the pen does not.
- */
-private const val VERTICAL_MARK_MIN_HEIGHT_PX = 90f
-
-/**
- * Below this share of a line's height, a stroke is an underline or a
- * strikethrough — a mark on ONE line — rather than a shape drawn around text.
+ * The line between a mark ON one line and a mark BESIDE lines, as a share of
+ * a line's height. Below it a stroke is an underline or a strikethrough; at
+ * or above it, a stroke taller than it is wide is a margin bar. ONE number
+ * read from both sides, so no stroke can fall between the two rules the way
+ * a one-row bar did — it was too tall to be an underline and too short to be
+ * a bar, and so it was nothing.
  */
 private const val THIN_STROKE_FRACTION = 0.8f
 
@@ -5205,12 +5247,7 @@ private fun blockTextGeometry(
     lineSpacing: Float,
     badgeHeightPx: (String) -> Float,
 ): BlockTextGeometry? = with(density) {
-    val bodyStyle = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontSize = 18.sp * fontScale,
-        lineHeight = 30.sp * fontScale * lineSpacing,
-        hyphens = Hyphens.Auto,
-    )
+    val bodyStyle = bodyTextStyle(fontScale, lineSpacing)
     return@with when (block) {
         is Block.Paragraph -> BlockTextGeometry(
             plain = block.inlines.plainText(),
@@ -5278,6 +5315,50 @@ private fun blockTextGeometry(
         }
         is Block.Rule -> null
     }
+}
+
+/** How body text is set. The one place the reader's type size turns into a style. */
+private fun bodyTextStyle(fontScale: Float, lineSpacing: Float): TextStyle = TextStyle(
+    fontFamily = FontFamily.Serif,
+    fontSize = 18.sp * fontScale,
+    lineHeight = 30.sp * fontScale * lineSpacing,
+    hyphens = Hyphens.Auto,
+)
+
+/**
+ * The height of ONE line of [block] — the unit every mark rule is measured in.
+ *
+ * Taken from the block's own first line, because a fence sets smaller type
+ * than a paragraph and a bar drawn beside it is beside THAT line, not an
+ * average one.
+ *
+ * A block that sets no text of its own — a figure, a rule — falls back to the
+ * body line, rather than to zero: a bar that starts beside a picture and runs
+ * down into the prose under it is still a bar, and refusing to measure it
+ * would be a quieter version of the bug this exists to fix.
+ */
+private fun bodyLineHeightOf(
+    block: Block?,
+    widthPx: Int,
+    density: Density,
+    measurer: TextMeasurer,
+    fontScale: Float,
+    lineSpacing: Float,
+    badgeHeightPx: (String) -> Float,
+): Float {
+    val geometry = block
+        ?.let { blockTextGeometry(it, widthPx, density, measurer, fontScale, lineSpacing, badgeHeightPx) }
+        ?.takeIf { it.plain.isNotBlank() }
+    val layout = if (geometry != null) {
+        measurer.measure(
+            text = AnnotatedString(geometry.plain),
+            style = geometry.style,
+            constraints = Constraints(maxWidth = geometry.widthPx),
+        )
+    } else {
+        measurer.measure(text = AnnotatedString("M"), style = bodyTextStyle(fontScale, lineSpacing))
+    }
+    return if (layout.lineCount > 0) layout.getLineBottom(0) - layout.getLineTop(0) else 0f
 }
 
 /**
@@ -5394,11 +5475,12 @@ private fun extractStrokeText(
     val bodyLineHeight =
         if (layout.lineCount > 0) layout.getLineBottom(0) - layout.getLineTop(0) else 0f
 
-    // A tall stroke crossing lines is a margin bar or bracket: the reader is
-    // marking a PASSAGE, not picking words, and its X range is meaningless
-    // (often it is in the margin, touching no glyph at all).
-    val isVerticalMark = strokeHeight > strokeWidth * VERTICAL_STROKE_RATIO &&
-        bodyLineHeight > 0f && strokeHeight > bodyLineHeight * 1.2f
+    // A tall stroke standing beside lines is a margin bar or bracket: the
+    // reader is marking a PASSAGE, not picking words, and its X range is
+    // meaningless (often it is in the margin, touching no glyph at all).
+    // The chip gate asks this same question of the same stroke, so it is
+    // one function — see [isMarginBar].
+    val isVerticalMark = isMarginBar(strokeHeight, strokeWidth, bodyLineHeight)
 
     // A thin stroke is an underline or a strikethrough, and it marks exactly
     // ONE line. Letting the overlap test choose was the "returns the line
