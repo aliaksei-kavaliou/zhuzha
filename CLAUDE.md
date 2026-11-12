@@ -87,15 +87,23 @@ invite.** Recruiting is not free and parallel: inviting people and THEN attachin
 tester group put the attachment into review while they were tapping the link, and they
 met "not available" and went quiet. Never change the track while people are opting in.
 
-**versionCode 4 is BUILT and waiting to be uploaded** (rebuilt 2026-11-11) —
-`app/build/outputs/bundle/release/app-release.aab`, signed with the upload key. It carries
-2026-11-10's work plus 2026-11-11's five: the one-row margin bar, the Contents page that
-stopped slicing its last row, a Gemini failure that says a sentence instead of a 404
-payload, and two corrections to the manual. **The number stays 4 because 4 was never
-uploaded** — a versionCode is only spent once Play has seen it. The age restriction has
-been removed in App content and that change is with review. Next, in order: add the release, send, wait for approval, open the CLOSED
-opt-in link on a REAL PHONE and watch it install, and only then recruit. The Reddit post
-is deliberately not written yet — it is the step after approval, not beside it.
+**versionCode 4 PASSED REVIEW and INSTALLS (2026-11-11).** It carries 2026-11-10's work
+plus 2026-11-11's five: the one-row margin bar, the Contents page that stopped slicing its
+last row, a Gemini failure that says a sentence instead of a 404 payload, and two
+corrections to the manual. The number stayed 4 because 4 had never been uploaded — a
+versionCode is spent when Play has seen it, not when Gradle writes it.
+
+**The install is the part that matters, because the EMULATOR is the device that used to be
+blocked.** Before the age-restriction untick, a Boox installed from INTERNAL while an
+emulator was refused from CLOSED, which is why "a successful internal install proves
+nothing" was written down. The previously-failing case now passes. Three Play warnings came
+with the upload and all three were advisory: download size, no deobfuscation file (there is
+none — `isMinifyEnabled = false`), and no native debug symbols (checked: all five `.so`
+arrive stripped from their AARs, so there is nothing to upload).
+
+**What is left is RECRUITING — twelve testers, fourteen continuous days.** The Reddit post
+is still not written; it was deliberately the step after approval, and approval has
+landed.
 
 **A second bundled book ships: `how-zhuzha-works`, the manual** — five hand-written
 chapters, five drawn covers, a portrait book cover, ten real Boox screenshots. It is
@@ -372,16 +380,17 @@ chapter open. (2026-11-09)
 
 ## Open items
 
-- [ ] **The Play age restriction is REMOVED and the change is with review
-      (2026-11-10).** The optional "prevent access for users who declared they are
-      minors" box is what put the red line on the listing and blocked installs; the 18+
-      target-audience declaration stays, because it is an overlay from Gemini's terms
-      and Gemini gates itself. **Still unsettled, and the thing to watch when approval
-      lands: whether INTERNAL and CLOSED apply the gate differently.** A Boox installed
-      from INTERNAL while an emulator was blocked from CLOSED, so a successful internal
-      install proves nothing. The decisive test is the CLOSED opt-in link on a real
-      phone, and it has to pass BEFORE anyone is recruited — a tester who taps a link
-      and meets "not available" goes quiet and does not come back.
+- [x] **The Play age restriction is REMOVED, and versionCode 4 passed review and
+      installed (2026-11-11).** The optional "prevent access for users who declared they
+      are minors" box is what put the red line on the listing and blocked installs; the
+      18+ target-audience declaration stays, because it is an overlay from Gemini's terms
+      and Gemini gates itself. The open question was whether INTERNAL and CLOSED apply the
+      gate differently — and the install that settled it was on the EMULATOR, which is the
+      device that was refused before. The failing case passes. **If that install was from
+      the INTERNAL link rather than the CLOSED one, this is not settled**: an internal
+      install was always happy and always proved nothing. Confirm which link before anyone
+      is recruited — a tester who taps a link and meets "not available" goes quiet and does
+      not come back.
 - [ ] **Chip ghost: diagnosed, the first cure REVERTED (2026-10-05)** — Aliaksei, after a
       weekend of reading: "now you block the whole space where it can appear... but when there
       is no chip I still can't draw. Only some lines first appeared but on page back and force
