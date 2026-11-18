@@ -305,6 +305,20 @@ private fun Shelf(
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         val swipePx = with(LocalDensity.current) { SHELF_SWIPE.toPx() }
 
+        // The slack a page cannot turn into another board is SPREAD between
+        // the boards, not left in a heap at the foot.
+        //
+        // At four across the cover is constrained by the WIDTH — 137 dp — so
+        // a board block comes to 263 and two of them leave 116 dp over. A
+        // third needs 285, and buying one would mean covers around 96 dp,
+        // which MIN_FACE_WIDTH refuses because that is decoration again. So
+        // the leftover is real and unavoidable; all that is in question is
+        // where it sits, and piled at the bottom it reads as a page that ran
+        // short rather than a shelf with air in it.
+        val slack = (usable - (boardBlock * perPage + SHELF_SPACING * (perPage - 1)))
+            .coerceAtLeast(0.dp)
+        val boardGap = SHELF_SPACING + (if (perPage > 1) slack / (perPage - 1) else 0.dp)
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -333,7 +347,7 @@ private fun Shelf(
                     ) { _, amount -> travelled += amount }
                 },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(SHELF_SPACING)) {
+            Column(verticalArrangement = Arrangement.spacedBy(boardGap)) {
                 pages.getOrNull(current)?.forEach { board ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
