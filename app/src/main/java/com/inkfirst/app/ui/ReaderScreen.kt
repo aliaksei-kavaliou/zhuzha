@@ -3502,7 +3502,7 @@ private fun MenuRow(label: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SelectableChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun SelectableChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val border = if (selected) 1.dp else 0.dp
     Box(
         modifier = Modifier

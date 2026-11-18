@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.inkfirst.app.R
 import com.inkfirst.app.data.DemoBook
+import com.inkfirst.app.data.ReaderPrefs
 import com.inkfirst.app.data.coursesRootFor
 import com.inkfirst.app.data.rememberCourseStore
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,8 @@ fun LibraryScreen(
 ) {
     val context = LocalContext.current
     val store = rememberCourseStore()
+    val readerPrefs = remember(context) { ReaderPrefs(context) }
+    val columns = readerPrefs.getShelfColumns()
     var summaries by remember { mutableStateOf<List<CourseSummary>>(emptyList()) }
     // The book the reader has asked to remove, held until they confirm. Null
     // means no dialog is up.
@@ -162,6 +165,7 @@ fun LibraryScreen(
             summaries = shelfOrder(summaries, lastReadSlug),
             covers = covers,
             lastReadSlug = lastReadSlug,
+            columns = columns,
             onOpenCourse = onOpenCourse,
             onNewCourse = onNewCourse,
             onRemove = { pendingDelete = it },
@@ -209,7 +213,7 @@ fun LibraryScreen(
  *
  * COVER WIDTH IS DERIVED FROM THE PANEL, never chosen. Picking a size by eye
  * and left-aligning it is how the first draft left a third of every row
- * empty. [SHELF_COLUMNS] is the one number to change.
+ * empty. [columns] is the one number to change.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -218,6 +222,8 @@ private fun Shelf(
     covers: Map<String, ImageBitmap?>,
     /** The book the reader was last inside — it gets the dog-ear. */
     lastReadSlug: String?,
+    /** Books across a board. A device setting; see [ReaderPrefs.getShelfColumns]. */
+    columns: Int,
     onOpenCourse: (String) -> Unit,
     onNewCourse: () -> Unit,
     onRemove: (CourseSummary) -> Unit,
@@ -241,7 +247,7 @@ private fun Shelf(
         // and then the tallest row count whose cover still reads as a
         // picture wins — the shelf fills the page exactly, instead of
         // filling it by luck.
-        val widthFace = (maxWidth - SHELF_GAP * (SHELF_COLUMNS - 1)) / SHELF_COLUMNS
+        val widthFace = (maxWidth - SHELF_GAP * (columns - 1)) / columns
         val rows = (SHELF_MAX_ROWS downTo 2).firstOrNull { r ->
             val fh = (usable - SHELF_SPACING * (r - 1)) / r - chrome
             val fw = fh / FACE_RATIO
@@ -279,7 +285,7 @@ private fun Shelf(
         // covers, which carry ink, and reads the slot as the gap on the
         // shelf that it is.
         val cells: List<CourseSummary?> = listOf<CourseSummary?>(null) + summaries
-        val pages = cells.chunked(SHELF_COLUMNS).chunked(perPage)
+        val pages = cells.chunked(columns).chunked(perPage)
 
         var page by remember { mutableStateOf(0) }
         val lastPage = (pages.size - 1).coerceAtLeast(0)
@@ -485,8 +491,6 @@ private fun NewBookSlot(width: Dp, height: Dp, onClick: () -> Unit) {
     }
 }
 
-/** Books across a board. The one number to change when the shelf fills up. */
-private const val SHELF_COLUMNS = 3
 private val SHELF_GAP = 26.dp
 private val BOARD_EDGE = 2.dp
 private val BOARD_TOP_PAD = 7.dp

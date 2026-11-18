@@ -72,6 +72,9 @@ fun SettingsScreen(
     // half, the actions are pinned outside it. imePadding on the root keeps
     // that row above the keyboard, which matters on a screen that is mostly
     // text fields.
+    // HELD UNTIL SAVE, like the finger switch and every field above it.
+    var shelfColumns by remember { mutableStateOf(readerPrefs.getShelfColumns()) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -179,6 +182,34 @@ fun SettingsScreen(
             // verified). Letting a finger draw only inside the working room
             // would give a phone both, and is the real fix when there is time
             // to test it.
+            // BOOKS ON A SHELF. A device setting beside the other device
+            // settings: it is about this screen and this reader's eyesight,
+            // not about any book. The cover size derives from the count, so
+            // this is the only number the shelf needs.
+            //
+            // Here rather than on the shelf itself, which has no menu band
+            // and should not grow one for a choice made once — and here
+            // rather than applied on touch, because this screen has one
+            // bargain and Cancel has to mean it.
+            Text(
+                text = "Cover size",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReaderPrefs.SHELF_COLUMN_CHOICES.forEachIndexed { i, n ->
+                    SelectableChip(
+                        label = ReaderPrefs.SHELF_COLUMN_LABELS[i],
+                        selected = shelfColumns == n,
+                        onClick = { shelfColumns = n },
+                    )
+                }
+            }
+            Text(
+                text = "How large a book is drawn on the shelf, and so how " +
+                    "many stand across it.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Finger draws ink",
@@ -258,6 +289,7 @@ fun SettingsScreen(
                     store.setImageModelName(imageModelDraft)
                     store.setPreferredLanguage(languageDraft)
                     readerPrefs.setFingerDraws(fingerDraws)
+                    readerPrefs.setShelfColumns(shelfColumns)
                     storedKey = store.getApiKey()
                     showKey = false
                     apiKeyDraft = ""
