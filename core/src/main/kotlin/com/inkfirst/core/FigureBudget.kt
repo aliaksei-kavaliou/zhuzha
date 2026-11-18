@@ -136,16 +136,24 @@ fun pictureCost(count: Int): String {
  * part of what a book costs rather than a pair of optional extras. Two a
  * chapter, fixed, whatever the ceiling says: they come from the outline and
  * the model does not get to ask for more.
+ *
+ * THE BOOK'S OWN COVER is counted too, for the same reason and since the same
+ * change that made it automatic: it is drawn once when the book is made
+ * rather than waiting behind a row on the Contents, so it is part of the
+ * price. It is NOT counted under a policy that is not automatic, because
+ * nothing is drawn under those without being asked for — which is the whole
+ * promise "On request" and "None" make.
  */
 fun bookPictureEstimate(chapters: Int, policy: FigurePolicy): String = when {
     policy.maxPerChapter == 0 -> "No pictures, nothing to pay for."
     !policy.automatic ->
         "Nothing is drawn until you ask for it, chapter by chapter — ${pictureCost(1)} a picture."
     else -> {
-        val low = chapters * (TYPICAL_FIGURES_PER_CHAPTER + CHAPTER_PICTURES)
-        val high = chapters * (policy.maxPerChapter + CHAPTER_PICTURES)
+        val low = chapters * (TYPICAL_FIGURES_PER_CHAPTER + CHAPTER_PICTURES) + BOOK_COVER
+        val high = chapters * (policy.maxPerChapter + CHAPTER_PICTURES) + BOOK_COVER
         "About $low–$high pictures over $chapters chapters — ${pictureCost(low)} to " +
-            "${pictureCost(high)}, spent as each chapter is written."
+            "${pictureCost(high)}. The cover is drawn when the book is made; the rest " +
+            "as each chapter is written."
     }
 }
 
@@ -154,3 +162,6 @@ private const val TYPICAL_FIGURES_PER_CHAPTER = 2
 
 /** The opening picture and the closing one: every chapter gets both. */
 private const val CHAPTER_PICTURES = 2
+
+/** The book's own face, drawn once when the book is made. */
+private const val BOOK_COVER = 1

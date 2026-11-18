@@ -105,8 +105,6 @@
     <string name="type_your_note">Type your note…</string>
     <string name="which_picture">Which picture?</string>
     <string name="cover">Cover</string>
-    <string name="draw_a_face_for_the_shelf">draw a face for the shelf</string>
-    <string name="redraw_the_books_own_picture">redraw the book\'s own picture</string>
     <string name="drawing_the_cover">Drawing the cover…</string>
     <string name="could_not_draw_the_cover">Could not draw the cover. Tap to try again.</string>
     <string name="needs_a_key_in_settings">Needs a Gemini key in Settings.</string>

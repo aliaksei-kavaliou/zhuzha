@@ -58,10 +58,13 @@ class FigureBudgetTest {
     fun `a book's estimate is a range, because the count is the model's call`() {
         val estimate = bookPictureEstimate(chapters = 12, policy = figurePolicyFor("as-needed"))
 
-        // 12 chapters x (2..6 figures + an opening and a closing picture).
-        assertTrue(estimate.contains("48–96 pictures"), estimate)
-        assertTrue(estimate.contains("~$1.44"), estimate)
-        assertTrue(estimate.contains("~$2.88"), estimate)
+        // 12 chapters x (2..6 figures + an opening and a closing picture),
+        // plus ONE for the book's own cover, which is drawn automatically
+        // when the book is made and is therefore part of the price.
+        assertTrue(estimate.contains("49–97 pictures"), estimate)
+        assertTrue(estimate.contains("~$1.47"), estimate)
+        assertTrue(estimate.contains("~$2.91"), estimate)
+        assertTrue(estimate.contains("cover is drawn when the book is made"), estimate)
     }
 
     @Test

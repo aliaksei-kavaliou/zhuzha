@@ -1,9 +1,14 @@
 package com.inkfirst.app.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,13 +44,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.inkfirst.app.R
 import com.inkfirst.app.data.DemoBook
@@ -77,9 +88,16 @@ fun LibraryScreen(
     // The demo is installed before the first listing rather than after, so a
     // new reader never sees an empty shelf blink into a full one. Off the main
     // thread: it is ~1 MB of asset copy, once in the app's life.
+    // The slug of the book the reader was last inside, if any. There is no
+    // per-book timestamp to sort on — `last_read.json` is a single pointer —
+    // but one is enough for the question the shelf is actually asked, which
+    // is "where was I?".
+    var lastReadSlug by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { DemoBook.installIfAbsent(context, coursesRootFor(context)) }
         summaries = store.list()
+        lastReadSlug = store.readLastRead()?.courseSlug
     }
 
     LaunchedEffect(summaries) {
@@ -95,77 +113,54 @@ fun LibraryScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ZhuzhaMark(size = 40.dp)
-            Spacer(Modifier.width(10.dp))
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onSettings) { Text("Settings") }
-        }
-        Text("AI-generated study books.", style = MaterialTheme.typography.bodySmall)
-
-        Button(onClick = onNewCourse) { Text("New course") }
-
-        Spacer(Modifier.height(8.dp))
-        HorizontalDivider()
-        Spacer(Modifier.height(8.dp))
-
-        if (summaries.isEmpty()) {
-            Text(
-                text = "No courses yet. Tap New course to start.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        // ONE LINE of chrome: the app signs its name on the left, says what
+        // it is in the middle, and keeps Settings on the right. The tagline
+        // used to own a row of its own, which spent a whole line of an 896 dp
+        // page on six words.
+        //
+        // A Box rather than weighted Spacers, because the two ends are not
+        // the same width — the mark and wordmark are twice "Settings" — and
+        // weights would centre the tagline between THEM rather than on the
+        // page.
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.align(Alignment.CenterStart),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(summaries) { summary ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        BookFace(
-                            cover = covers[summary.slug],
-                            title = summary.title,
-                            modifier = Modifier
-                                .clickable { onOpenCourse(summary.slug) }
-                                .padding(vertical = 8.dp, horizontal = 2.dp),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { onOpenCourse(summary.slug) }
-                                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
-                        ) {
-                            Text(summary.title, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = shelfLine(summary),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        // Its own clickable, so aiming for the bin never
-                        // opens the book instead. Same shape as the note
-                        // delete in the Contents.
-                        //
-                        // A bin rather than the × this used to be: × is the
-                        // DISMISS glyph everywhere else in software, so on a
-                        // row it reads as "close this", which is the opposite
-                        // of what it does. Outlined rather than filled, to sit
-                        // with the rest of the line art.
-                        Icon(
-                            imageVector = Icons.Outlined.Delete,
-                            contentDescription = "Remove this book",
-                            tint = Ink,
-                            modifier = Modifier
-                                .clickable { pendingDelete = summary }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .size(22.dp),
-                        )
-                    }
-                }
+                ZhuzhaMark(size = 40.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineLarge,
+                    // The app signs its own name here, and Material's default
+                    // sans is the one typeface on this screen belonging to
+                    // nobody — the covers are drawn, the body is set, the
+                    // rules are a shelf, and the wordmark read like a
+                    // settings header. Serif with a little letterspacing
+                    // reads as an imprint instead.
+                    fontFamily = FontFamily.Serif,
+                    letterSpacing = 0.02.em,
+                )
             }
+            Text(
+                text = "AI-generated study books.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Muted,
+                modifier = Modifier.align(Alignment.Center),
+            )
+            TextButton(
+                onClick = onSettings,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            ) { Text("Settings") }
         }
+
+        Shelf(
+            summaries = shelfOrder(summaries, lastReadSlug),
+            covers = covers,
+            onOpenCourse = onOpenCourse,
+            onNewCourse = onNewCourse,
+            onRemove = { pendingDelete = it },
+        )
     }
 
     pendingDelete?.let { doomed ->
@@ -194,6 +189,378 @@ fun LibraryScreen(
                 lineHeight = 20.sp,
             )
         }
+    }
+}
+
+/**
+ * The shelf.
+ *
+ * Books stand side by side on a drawn board, the way they do on a shelf —
+ * not stacked in rows with a thumbnail beside a label, which is what a
+ * settings list looks like. The board is what the eye reads as "shelf", and
+ * it is drawn in LINE rather than as a filled plank: a grey fill would
+ * escalate every page turn to a full greyscale refresh. Two rules, the way a
+ * letterpress page draws one.
+ *
+ * COVER WIDTH IS DERIVED FROM THE PANEL, never chosen. Picking a size by eye
+ * and left-aligning it is how the first draft left a third of every row
+ * empty. [SHELF_COLUMNS] is the one number to change.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Shelf(
+    summaries: List<CourseSummary>,
+    covers: Map<String, ImageBitmap?>,
+    onOpenCourse: (String) -> Unit,
+    onNewCourse: () -> Unit,
+    onRemove: (CourseSummary) -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // The chrome under a cover: the board, and the caption box.
+        val chrome = BOARD_TOP_PAD + BOARD_EDGE + CAPTION_TOP_PAD + CAPTION_HEIGHT
+
+        // The page indicator is RESERVED whether or not it is drawn. Sizing
+        // the page against the full height and then adding a footer is how
+        // the "1 / 2" ended up sliced off the bottom on the first run — and
+        // making the reservation conditional on there BEING a second page is
+        // circular, since the page count is what is being computed.
+        val usable = maxHeight - PAGEFOOT_HEIGHT
+
+        // A cover is sized by BOTH axes, which is the whole fix.
+        //
+        // Sizing it from the width alone and then asking how many boards
+        // happened to fit left the page 12 dp short of a second board and
+        // 347 dp of white under the first. So: the width gives a ceiling,
+        // and then the tallest row count whose cover still reads as a
+        // picture wins — the shelf fills the page exactly, instead of
+        // filling it by luck.
+        val widthFace = (maxWidth - SHELF_GAP * (SHELF_COLUMNS - 1)) / SHELF_COLUMNS
+        val rows = (SHELF_MAX_ROWS downTo 2).firstOrNull { r ->
+            val fh = (usable - SHELF_SPACING * (r - 1)) / r - chrome
+            val fw = fh / FACE_RATIO
+            fw >= MIN_FACE_WIDTH && fw <= widthFace
+        } ?: 1
+        val faceWidth = minOf(
+            widthFace,
+            ((usable - SHELF_SPACING * (rows - 1)) / rows - chrome) / FACE_RATIO,
+        )
+        val faceHeight = faceWidth * FACE_RATIO
+
+        // ONE height, honoured by the paginator AND the renderer.
+        //
+        // The recurring bug in this project is an estimate that computes
+        // independently of what draws it. So a board block is measured here
+        // out of named constants, and the renderer is given the same numbers
+        // to lay out in — the caption box is FIXED at [CAPTION_HEIGHT]
+        // rather than sized by its text, which is also what keeps every
+        // progress line in a row on one baseline.
+        val boardBlock = faceHeight + BOARD_TOP_PAD + BOARD_EDGE +
+            CAPTION_TOP_PAD + CAPTION_HEIGHT
+
+        // A zero step is an infinite grid. boardBlock is a sum of positive
+        // constants so it cannot be zero, but maxHeight can be on the first
+        // pass, and a page holding no boards would never draw one.
+        val perPage = ((usable + SHELF_SPACING) / (boardBlock + SHELF_SPACING))
+            .toInt().coerceAtLeast(1)
+        android.util.Log.w("InkFirst", "SHELF maxH=$maxHeight maxW=$maxWidth face=$faceWidth x $faceHeight block=$boardBlock usable=$usable perPage=$perPage")
+
+        // The new-book slot is the FIRST cell, not the last. Last would mean
+        // hunting for it three pages in once the shelf fills; first means it
+        // is always the same cell on the first page, however many books pile
+        // up behind it. It can afford the best position because it is drawn
+        // as an outline rather than a filled button — the eye goes to the
+        // covers, which carry ink, and reads the slot as the gap on the
+        // shelf that it is.
+        val cells: List<CourseSummary?> = listOf<CourseSummary?>(null) + summaries
+        val pages = cells.chunked(SHELF_COLUMNS).chunked(perPage)
+
+        var page by remember { mutableStateOf(0) }
+        val lastPage = (pages.size - 1).coerceAtLeast(0)
+        val current = page.coerceIn(0, lastPage)
+        val turn: (Boolean) -> Unit = { forward ->
+            page = (current + if (forward) 1 else -1).coerceIn(0, lastPage)
+        }
+
+        // The side buttons. Every other paged screen claims them; the shelf
+        // was the one place they did nothing.
+        DisposableEffect(lastPage, current) {
+            val release = PageKeys.register { forward -> turn(forward) }
+            onDispose { release() }
+        }
+
+        val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
+        val swipePx = with(LocalDensity.current) { SHELF_SWIPE.toPx() }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                // The same band geometry the reader uses, from the same
+                // function: the outer quarter each side turns, the middle is
+                // inert. There is no menu band here, so it is passed as zero.
+                .pointerInput(lastPage, current) {
+                    detectTapGestures { offset ->
+                        when (tapZoneFor(offset.x, offset.y, widthPx, heightPx, 0f)) {
+                            TapZone.PREV -> turn(false)
+                            TapZone.NEXT -> turn(true)
+                            else -> Unit
+                        }
+                    }
+                }
+                .pointerInput(lastPage, current) {
+                    var travelled = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { travelled = 0f },
+                        onDragEnd = {
+                            // Drag left to go forward, following the page you
+                            // are pulling across, as a paper book does.
+                            if (travelled <= -swipePx) turn(true)
+                            if (travelled >= swipePx) turn(false)
+                        },
+                    ) { _, amount -> travelled += amount }
+                },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(SHELF_SPACING)) {
+                pages.getOrNull(current)?.forEach { board ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(SHELF_GAP),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            board.forEach { summary ->
+                                if (summary == null) {
+                                    NewBookSlot(faceWidth, faceHeight, onNewCourse)
+                                } else {
+                                    BookFace(
+                                        cover = covers[summary.slug],
+                                        title = summary.title,
+                                        width = faceWidth,
+                                        height = faceHeight,
+                                        // Long-press to remove. A bin beside
+                                        // every cover is a destructive target
+                                        // permanently on screen, on a device
+                                        // held with a stylus — and it was the
+                                        // ONLY way out of a book, so it moves
+                                        // rather than going.
+                                        modifier = Modifier.combinedClickable(
+                                            onClick = { onOpenCourse(summary.slug) },
+                                            onLongClick = { onRemove(summary) },
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        Board()
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(SHELF_GAP),
+                            modifier = Modifier.padding(top = CAPTION_TOP_PAD),
+                        ) {
+                            board.forEach { summary ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(faceWidth)
+                                        .height(CAPTION_HEIGHT),
+                                ) {
+                                    // PROGRESS ABOVE THE TITLE, which is the
+                                    // app's own block treatment turned on a
+                                    // book: a small label sitting on a rule
+                                    // with the body beneath it. It also puts
+                                    // the title last, so the eye finishes on
+                                    // the book's name rather than on its
+                                    // bookkeeping.
+                                    // The slot reserves this line too, or its
+                                    // words sit a line above every title
+                                    // beside it. A SPACE rather than a Spacer
+                                    // of some guessed height: the same style
+                                    // reserves exactly the same line, and
+                                    // stays right if the style changes.
+                                    val started = summary?.currentChapterN != null
+                                    Text(
+                                        text = summary?.let { shelfLine(it) } ?: " ",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (started) Ink else Muted,
+                                    )
+                                    Text(
+                                        text = summary?.let { shelfTitle(it.title) }
+                                            ?: "Start a new book",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        // Two lines ALLOWED, not reserved.
+                                        //
+                                        // Reserving them aligned every
+                                        // progress line across a row, and
+                                        // bought that with a visible hole
+                                        // between a one-line title and its
+                                        // own progress line — a gap INSIDE
+                                        // one book's caption, to tidy up a
+                                        // row nobody reads as a row. The
+                                        // slack belongs at the bottom of the
+                                        // fixed box instead, where it shows
+                                        // as space between books rather than
+                                        // as a break in one.
+                                        //
+                                        // Two of them still matter: a title
+                                        // the subtitle-cut could not shorten
+                                        // arrives whole rather than
+                                        // ellipsising to "Understanding
+                                        // Distributed C...", which names
+                                        // four different books.
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            // Hidden at one page, like the bookmark: a page count on a shelf
+            // with one page answers a question nobody asked.
+            Box(modifier = Modifier.fillMaxWidth().height(PAGEFOOT_HEIGHT)) {
+                if (pages.size > 1) {
+                    Text(
+                        text = "${current + 1} / ${pages.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().align(Alignment.Center),
+                    )
+                }
+            }
+        }
+    }
+}
+/**
+ * The board the books stand on: one rule, directly under the covers.
+ *
+ * Tried the other way round — a hairline here and the heavy rule below the
+ * caption, so the rule closed the whole unit instead of dividing a cover
+ * from its own title. Reverted on 2026-11-18 after seeing both on the panel:
+ * the heavy rule under the covers is what reads as a SHELF, and moving it
+ * under the caption turned it into a divider between rows.
+ */
+@Composable
+private fun Board() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = BOARD_TOP_PAD)
+            .height(BOARD_EDGE)
+            .background(Ink),
+    )
+}
+
+/**
+ * The gap on the shelf where another book would go.
+ *
+ * THE SAME CARD [BookFace] draws for a book with no picture yet, carrying a
+ * "+" where that one carries an initial. It was a DASHED box, which is a
+ * form-field idiom — "drop a file here" — and at a cover's size it was a few
+ * hundred little marks in the most prominent cell on the screen. A plain
+ * hairline is quieter, and it is already this app's way of drawing a book
+ * without a cover, which is exactly what a new book is.
+ *
+ * The glyph is sized like that card's letter for the same reason: at 48 sp
+ * the cell read as an empty frame rather than as an object.
+ */
+@Composable
+private fun NewBookSlot(width: Dp, height: Dp, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .width(width)
+            .height(height)
+            .border(width = 1.dp, color = Hairline)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("+", fontFamily = FontFamily.Serif, fontSize = 64.sp, color = Muted)
+    }
+}
+
+/** Books across a board. The one number to change when the shelf fills up. */
+private const val SHELF_COLUMNS = 3
+private val SHELF_GAP = 26.dp
+private val BOARD_EDGE = 2.dp
+private val BOARD_TOP_PAD = 7.dp
+private val CAPTION_TOP_PAD = 9.dp
+
+
+/**
+ * The caption box, FIXED rather than sized by its text.
+ *
+ * Two lines of title plus one of progress. Fixing it is what lets the
+ * paginator know a board block's height without measuring text, and what
+ * keeps every progress line in a row on the same baseline.
+ */
+private val CAPTION_HEIGHT = 58.dp
+
+/** Space between one board and the next. */
+private val SHELF_SPACING = 22.dp
+
+/** How far a finger must travel before it means "turn", not "wobble". */
+private val SHELF_SWIPE = 48.dp
+
+/**
+ * Reserved for the page count, drawn or not. See the paginator.
+ *
+ * Taller than the text it holds, because the number is centred in it and the
+ * slack becomes the air between the last board's edge and the page foot —
+ * at 20 dp the heavy rule sat almost touching "1 / 2".
+ */
+private val PAGEFOOT_HEIGHT = 40.dp
+
+/** Most boards worth stacking on one page before covers stop being pictures. */
+private const val SHELF_MAX_ROWS = 3
+
+/** Below this a cover is decoration, not a picture — take fewer rows instead. */
+private val MIN_FACE_WIDTH = 130.dp
+
+/**
+ * The name a book goes by on the shelf.
+ *
+ * A spine carries the TITLE; the subtitle lives on the cover and the title
+ * page. A generated book is usually given both in one string — "Pen and
+ * Paper Confidence: Drawing Real Life Without Looking for an Eraser" — and
+ * at a cover's width that wraps to two lines or ellipsises to "Pen and Paper
+ * Confi…", which identifies nothing.
+ *
+ * So the cut is made at the SUBTITLE, not at the column edge. Everything
+ * else on the screen — the Contents, the reader, the export — keeps the full
+ * title; this is the shelf's short name for it.
+ *
+ * The length guard is what stops the rule eating a title that simply
+ * contains a colon early ("C: A Modern Approach"): a head too short to stand
+ * on its own is not a title, so the whole string is kept and allowed to
+ * ellipsise.
+ */
+internal fun shelfTitle(title: String): String {
+    val head = title.split(':', '\u2014', '\u2013').first().trim()
+    return if (head.length >= SHELF_TITLE_MIN) head else title.trim()
+}
+
+/** Shorter than this, the part before the colon is not a title on its own. */
+private const val SHELF_TITLE_MIN = 10
+
+/**
+ * The order books stand in.
+ *
+ * NOT the order they were made in, which is what [CourseStore.list] hands
+ * back and what the shelf used to show. A shelf is asked one question — where
+ * was I? — and sorting by creation date answers a different one.
+ *
+ * Three ranks: the book last open, then anything started, then the rest; each
+ * group keeps the store's own newest-first order underneath. Only the first
+ * rank needs a pointer on disk, and that pointer already exists for cold
+ * starts.
+ */
+internal fun shelfOrder(
+    summaries: List<CourseSummary>,
+    lastReadSlug: String?,
+): List<CourseSummary> = summaries.sortedBy { summary ->
+    when {
+        summary.slug == lastReadSlug -> 0
+        summary.currentChapterN != null -> 1
+        else -> 2
     }
 }
 
@@ -240,10 +607,22 @@ private fun shelfLine(summary: CourseSummary): String {
  * card is what an unjacketed book looks like anyway.
  */
 @Composable
-private fun BookFace(cover: ImageBitmap?, title: String, modifier: Modifier = Modifier) {
+private fun BookFace(
+    cover: ImageBitmap?,
+    title: String,
+    width: Dp,
+    height: Dp,
+    modifier: Modifier = Modifier,
+) {
+    // Every face wears the same hairline. A heavier frame on the active book
+    // was tried and taken off: at a cover's size a 2 dp box reads as a
+    // SELECTION, which is a state the reader did not put it in, and it
+    // out-shouted the drawing inside it. What marks the book being read is
+    // quieter and already enough — it stands first, and its progress line is
+    // set in ink while the others stay muted.
     val face = modifier
-        .width(FACE_WIDTH)
-        .height(FACE_HEIGHT)
+        .width(width)
+        .height(height)
         .border(width = 1.dp, color = Hairline)
     if (cover != null) {
         Image(
@@ -257,7 +636,7 @@ private fun BookFace(cover: ImageBitmap?, title: String, modifier: Modifier = Mo
             Text(
                 text = title.trim().take(1).uppercase(),
                 fontFamily = FontFamily.Serif,
-                fontSize = 22.sp,
+                fontSize = 72.sp,
                 color = Muted,
                 textAlign = TextAlign.Center,
             )
@@ -265,9 +644,8 @@ private fun BookFace(cover: ImageBitmap?, title: String, modifier: Modifier = Mo
     }
 }
 
-/** A shelf-sized face. Portrait, in the proportions of a paperback. */
-private val FACE_WIDTH = 44.dp
-private val FACE_HEIGHT = 60.dp
+/** Portrait, in the proportions of a paperback. Height follows width. */
+private const val FACE_RATIO = 60f / 44f
 
 /**
  * Decodes a picture down to shelf size.
@@ -290,8 +668,9 @@ private fun thumbnail(file: File?): ImageBitmap? {
     }.getOrNull()
 }
 
-/** Roughly the widest a face is drawn on the densest screen we target. */
-private const val FACE_DECODE_PX = 160
+/** Roughly the widest a face is drawn on the densest screen we target.
+ *  A 191 dp cover on the Boox (300 dpi) is ~358 px, so 160 was a blur. */
+private const val FACE_DECODE_PX = 420
 
 /**
  * A plain-English inventory of what deleting a course destroys, for the
