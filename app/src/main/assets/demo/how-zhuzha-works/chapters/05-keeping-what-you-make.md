@@ -71,6 +71,19 @@ Run a backup now, to anywhere. Then open the folder and look at what came out.
 A backup you have never looked at is a belief, not a backup.
 ```
 
+## Letting one go
+
+A book you have finished with, or one you asked for and did not want, comes
+off the shelf with a **long press on its cover**.
+
+The app tells you what is about to go before it goes — the chapters that cost
+real money to write, the notes nobody can write again — and asks you once.
+There is no undo afterwards, because there is nothing to undo from: the files
+*are* the book.
+
+Which is why the backup section comes first. A book you have copied somewhere
+is a book you can throw away without thinking about it very hard.
+
 ## Taking a book somewhere else
 
 Any book here exports to **EPUB** — the ordinary e-book format that every

@@ -31,8 +31,9 @@ If you would rather not, that is a perfectly good answer and nothing in this cha
 
 ## Describing what you want to learn
 
-New book, and the app asks you a few things. None of them is a form you have
-to fill in perfectly — they are prompts for a sentence each.
+**Start a new book** — the empty card standing at the front of your shelf —
+and the app asks you a few things. None of them is a form you have to fill in
+perfectly; they are prompts for a sentence each.
 
 **Topic (what do you want to learn?)** Be specific if you can: "bread making"
 gets you a book, but "sourdough, from a starter I keep killing" gets you a
