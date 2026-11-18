@@ -1,6 +1,7 @@
 package com.inkfirst.app.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,6 +47,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -157,6 +161,7 @@ fun LibraryScreen(
         Shelf(
             summaries = shelfOrder(summaries, lastReadSlug),
             covers = covers,
+            lastReadSlug = lastReadSlug,
             onOpenCourse = onOpenCourse,
             onNewCourse = onNewCourse,
             onRemove = { pendingDelete = it },
@@ -211,6 +216,8 @@ fun LibraryScreen(
 private fun Shelf(
     summaries: List<CourseSummary>,
     covers: Map<String, ImageBitmap?>,
+    /** The book the reader was last inside — it gets the dog-ear. */
+    lastReadSlug: String?,
     onOpenCourse: (String) -> Unit,
     onNewCourse: () -> Unit,
     onRemove: (CourseSummary) -> Unit,
@@ -336,6 +343,7 @@ private fun Shelf(
                                         title = summary.title,
                                         width = faceWidth,
                                         height = faceHeight,
+                                        dogEared = summary.slug == lastReadSlug,
                                         // Long-press to remove. A bin beside
                                         // every cover is a destructive target
                                         // permanently on screen, on a device
@@ -612,6 +620,8 @@ private fun BookFace(
     title: String,
     width: Dp,
     height: Dp,
+    /** The book last open: its corner is turned down. */
+    dogEared: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // Every face wears the same hairline. A heavier frame on the active book
@@ -624,15 +634,16 @@ private fun BookFace(
         .width(width)
         .height(height)
         .border(width = 1.dp, color = Hairline)
-    if (cover != null) {
-        Image(
-            bitmap = cover,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = face,
-        )
-    } else {
-        Box(modifier = face, contentAlignment = Alignment.Center) {
+
+    Box(modifier = face, contentAlignment = Alignment.Center) {
+        if (cover != null) {
+            Image(
+                bitmap = cover,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        } else {
             Text(
                 text = title.trim().take(1).uppercase(),
                 fontFamily = FontFamily.Serif,
@@ -641,8 +652,55 @@ private fun BookFace(
                 textAlign = TextAlign.Center,
             )
         }
+        if (dogEared) {
+            DogEar(
+                size = width * DOG_EAR_FRACTION,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        }
     }
 }
+
+/**
+ * The turned-down corner on the book you were last reading.
+ *
+ * What a person does to a paper book to say "I am here", which is the same
+ * thing this shelf is being asked. It replaced a 2 dp frame around the whole
+ * cover: at a cover's size that read as a SELECTION the reader had not made,
+ * and it out-shouted the drawing inside it. A folded corner is a small mark
+ * on the object rather than a box around it.
+ *
+ * Drawn, not an asset: it is three straight lines and a white triangle, so it
+ * costs nothing and has no grey in it for e-ink to dither.
+ *
+ * The flap is the corner folded back along the diagonal — Paper over whatever
+ * the picture had there, then the fold line itself in ink.
+ */
+@Composable
+private fun DogEar(size: Dp, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(size)) {
+        val s = this.size.minDimension
+        val flap = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(s, 0f)
+            lineTo(s, s)
+            close()
+        }
+        // The page's own corner, hidden by the fold.
+        drawPath(flap, color = Paper)
+        // The underside of the folded paper, and the crease.
+        drawPath(flap, color = Hairline, style = Stroke(width = 1.dp.toPx()))
+        drawLine(
+            color = Ink,
+            start = Offset(0f, 0f),
+            end = Offset(s, s),
+            strokeWidth = 1.5.dp.toPx(),
+        )
+    }
+}
+
+/** How much of a cover's width the turned corner takes. */
+private const val DOG_EAR_FRACTION = 0.17f
 
 /** Portrait, in the proportions of a paperback. Height follows width. */
 private const val FACE_RATIO = 60f / 44f
