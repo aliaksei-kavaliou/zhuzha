@@ -58,21 +58,6 @@ class ReaderPrefs(context: Context) {
      * noise on a book page. Counts across courses on purpose: the gesture is
      * the same everywhere, so learning it once is enough.
      */
-    /**
-     * Books across a board on the shelf.
-     *
-     * A DEVICE setting, not a book one: it is about this screen and this
-     * reader's eyesight, which is the same line [getFontScale] sits on. The
-     * cover size derives from it, so this is the only number the shelf needs.
-     */
-    fun getShelfColumns(): Int =
-        prefs.getInt(KEY_SHELF_COLUMNS, DEFAULT_SHELF_COLUMNS)
-            .takeIf { it in SHELF_COLUMN_CHOICES } ?: DEFAULT_SHELF_COLUMNS
-
-    fun setShelfColumns(columns: Int) {
-        prefs.edit().putInt(KEY_SHELF_COLUMNS, columns).apply()
-    }
-
     fun getPageTurns(): Int = prefs.getInt(KEY_PAGE_TURNS, 0)
 
     fun notePageTurn() {
@@ -122,12 +107,6 @@ class ReaderPrefs(context: Context) {
         private const val KEY_FINGER_DRAWS = "finger_draws"
         private const val KEY_HPAD = "horizontal_padding"
         private const val KEY_PAGE_TURNS = "page_turns"
-        private const val KEY_SHELF_COLUMNS = "shelf_columns"
-
-        /** Books across a board. Three is the default the shelf was drawn for. */
-        val SHELF_COLUMN_CHOICES = listOf(2, 3, 4)
-        val SHELF_COLUMN_LABELS = listOf("Large", "Medium", "Small")
-        const val DEFAULT_SHELF_COLUMNS = 3
     }
 }
 
