@@ -380,6 +380,23 @@ chapter open. (2026-11-09)
 
 ## Open items
 
+- [ ] **THE SHELF HAS NEVER BEEN SEEN ON E-INK, and that is the gate before the next
+      upload.** Merged to `main` as `19dee06` and verified on two emulators — the
+      panel-geometry `boox_go7` AVD and a phone — but every remaining question is one
+      only the glass can answer. **Merging was not releasing; building a versionCode
+      is.** Five things to look at in one sitting, since they are all on the same
+      screen: the **2 dp board rule** (shelf, or a bar?); the **dog-ear crease** at
+      1.5 dp with a hairline flap, which is exactly the sub-pixel geometry the hairline
+      rule warns about; **ink vs muted** on the progress line, through dithering; the
+      **board gap at the bottom of a page**, where leftover space is spread between
+      boards and may read as two unrelated rows; and **long-press to delete with the
+      STYLUS**, which is where touch assumptions in this project go wrong. Separately,
+      **the automatic book cover has never actually drawn** — there is no API key on the
+      emulator, so only the silent no-key path has run.
+      **And the Play listing's two shelf screenshots are now stale**
+      (`phone/03-your-shelf.png`, `tablet-7in/04-your-shelf.png`) — reshoot them only
+      once this ships, or the listing describes a build no tester has.
+
 - [x] **The Play age restriction is REMOVED, and versionCode 4 passed review and
       installed (2026-11-11).** The optional "prevent access for users who declared they
       are minors" box is what put the red line on the listing and blocked installs; the
