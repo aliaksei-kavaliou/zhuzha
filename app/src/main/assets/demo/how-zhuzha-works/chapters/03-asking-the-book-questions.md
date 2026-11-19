@@ -10,12 +10,18 @@ This book lets you stop and ask.
 
 Press and hold on a word, then drag to cover the phrase you want to ask about.
 The passage highlights, and a row of choices appears along the bottom of the
-screen: **Ask about this**, **Add note**, **Cancel**.
+screen: **Ask about this** and **Add note**.
 
 It sits at the foot of the page rather than beside what you selected, which
 takes a moment to get used to. It is there because it is always there — the
 same place every time, never under your hand, never covering the words you
 were pointing at.
+
+Changed your mind? **Tap anywhere on the page.** The row goes away and the
+page stays where it is: a tap that puts something away does not also turn a
+leaf. There is no Cancel button because there does not need to be one — a tap
+already means *act on this page*, which is why it turns pages the rest of the
+time.
 
 ```figure frame="true" alt="SCREENSHOT: a passage of chapter text selected, with the selection chip showing above or below it. Cropped tightly so the selected text and the chip are both readable." src="03-asking-the-book-questions-1.png"
 ```
@@ -59,8 +65,8 @@ about this**, and your line is replaced by two things: an **underline** under
 the passage, and a small **glyph in the margin** so you can find it again. A
 pencil for something you wrote, a question mark for something you asked.
 
-The stroke only stays a stroke if you cancel. Marking is an act with an
-outcome, not a decoration.
+The stroke only stays a stroke if you tap the page and leave it alone.
+Marking is an act with an outcome, not a decoration.
 
 ```figure frame="true" alt="SCREENSHOT: a marked passage in the reader, showing the underline under the text and the marker glyph in the margin beside it. Cropped to that paragraph and its margin." src="03-asking-the-book-questions-2.png"
 ```

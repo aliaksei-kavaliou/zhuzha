@@ -393,6 +393,13 @@ chapter open. (2026-11-09)
       STYLUS**, which is where touch assumptions in this project go wrong. Separately,
       **the automatic book cover has never actually drawn** — there is no API key on the
       emulator, so only the silent no-key path has run.
+      **One MANUAL screenshot is also a hostage now:**
+      `03-asking-the-book-questions-1.png` shows the selection chip with a **Cancel**
+      button that no longer exists. Re-shoot the raw into `tools/figures-raw/` in the
+      same Boox sitting, then re-run `tools/AnnotateFigures.java` — and the ring in
+      `tools/figure-marks.txt` needs new fractions, because `0.250 0.848 0.482 0.928`
+      was measured around "Ask about this" in a THREE-button chip and the two-button
+      one is narrower and re-centred.
       **And the Play listing's two shelf screenshots are now stale**
       (`phone/03-your-shelf.png`, `tablet-7in/04-your-shelf.png`) — reshoot them only
       once this ships, or the listing describes a build no tester has.

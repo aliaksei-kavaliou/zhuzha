@@ -1150,9 +1150,6 @@ fun ReaderScreen(
                 TextButton(onClick = { askToolbar.addNote() }) {
                     Text(stringResource(R.string.add_note), color = Paper)
                 }
-                TextButton(onClick = clearSelection) {
-                    Text(stringResource(R.string.cancel), color = Paper)
-                }
             }
         }
 
@@ -1161,11 +1158,24 @@ fun ReaderScreen(
         // stroke's anchor block, so Ask/Add-note behave the same way they
         // would if the user had highlighted that block by hand.
         // Marking-gesture chip, for a freshly drawn enclosure or margin bar.
-        // Same 4 buttons as the tap chip so muscle memory transfers. One
-        // semantic difference: Cancel here discards the mark, because it is
-        // brand new and Cancel means "I did not mean that" — where Cancel on
-        // a tapped stroke only closes the chip. Ask and Add note both keep
-        // it; Delete is the explicit way to remove one.
+        // Same buttons as the tap chip so muscle memory transfers.
+        //
+        // CANCEL IS GONE, from all three chips. It was never the same thing
+        // as Delete — Delete removes the mark, Cancel only put the chip away
+        // and kept it — but it WAS the same thing as tapping anywhere else:
+        // `onDismissChip` does byte for byte what its handler did. The tap
+        // ladder has answered that since rung 2 existed, which was added
+        // precisely so a chip could be dismissed without leaving the page.
+        //
+        // A comment here used to claim Cancel DISCARDED a fresh mark, on the
+        // grounds that a brand-new one means "I did not mean that". The code
+        // never did it, and the comment read as intent for long enough to be
+        // worth saying so.
+        //
+        // What pays for the slot is that a tap already means ACT on this
+        // page — taps navigate, drags draw — so dismiss-by-tap is the verb
+        // the reader already has, not a new one. The manual teaches it,
+        // because the button that advertised it has gone.
         pendingGestureStroke?.let { stroke ->
             val text = stroke.annotatedText.orEmpty()
             Row(
@@ -1214,9 +1224,6 @@ fun ReaderScreen(
                 }) {
                     Text(stringResource(R.string.delete), color = Paper)
                 }
-                TextButton(onClick = { pendingGestureStroke = null }) {
-                    Text(stringResource(R.string.cancel), color = Paper)
-                }
             }
         }
 
@@ -1261,9 +1268,6 @@ fun ReaderScreen(
                     viewingStroke = null
                 }) {
                     Text(stringResource(R.string.delete), color = Paper)
-                }
-                TextButton(onClick = { viewingStroke = null }) {
-                    Text(stringResource(R.string.cancel), color = Paper)
                 }
             }
         }
