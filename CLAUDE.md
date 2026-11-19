@@ -394,11 +394,20 @@ chapter open. (2026-11-09)
       keep: `blk=31 REJECT strokeY=127.9..184.9 nearestLine=1 (43.0..96.0) distance=60.4`
       and `blk=30 ... distance=54.0`, against two strokes in the same session that found
       their line and raised the chip normally.
-      **The obvious fix — anchor to the nearest block TEXT rather than the nearest top —
-      is not safe to make casually.** A MARGIN BAR deliberately reaches past its anchor
-      (`extractMarkedPassage` reads across blocks), so changing what "anchor" means
-      changes two rules at once. Read `docs/onyx-pen-thread.md` §T7-§T10 first, and note
-      that `InkOverlay.kt` has its own copy of the same decision — one rule, two places.
+      **A VERTICAL LINE IN THE SAME PLACE WORKS FINE**, which Aliaksei spotted and which
+      names the fix. A margin bar extracts with `extractMarkedPassage`, which reads
+      ACROSS the page (`blocks`, `blockTopsInRoot`, `inkableIndices`); an enclosure uses
+      `extractStrokeText`, which reads its ONE anchor block. So the bar finds its text
+      whatever it anchored to, and the circle is a hostage to the anchor.
+      **So the fix is not to redefine the anchor** — which would be risky precisely
+      because bars rely on reaching past it — but to let the ENCLOSURE path ask its
+      neighbours when its own block says no. Margin bars are then untouched.
+      One thing to check while doing it: the stroke's stored `blockIndex` is also what
+      decides which block UNDERLINES the passage and prints the margin glyph, so text
+      coming from a neighbour must not leave the underline on the wrong paragraph. That
+      separation already exists — see `claimsPassage` — but it has to be wired, not
+      assumed. Read `docs/onyx-pen-thread.md` §T7-§T10 first, and note that
+      `InkOverlay.kt` carries its own copy of the anchor decision: one rule, two places.
       **The reader gets no feedback either way**, which is the half that makes it feel
       broken rather than ignored.
 
