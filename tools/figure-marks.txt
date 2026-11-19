@@ -22,4 +22,4 @@
 # "Select this sentence, tap Ask" — the first button on the selection chip.
 # Inside the pill, not around it: the chip is black, so this one is drawn in
 # white, and a ring that crossed the pill's edge would lose half of itself.
-03-asking-the-book-questions-1.png | ring | 0.250 0.848 0.482 0.928
+03-asking-the-book-questions-1.png | ring | 0.244 0.741 0.448 0.893

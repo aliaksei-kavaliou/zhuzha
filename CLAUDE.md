@@ -431,8 +431,19 @@ chapter open. (2026-11-09)
       documentation of the APK, and writing a chapter section for a feature that might be
       cut over its size is work spent twice.
 
-- [ ] **THE SHELF HAS NEVER BEEN SEEN ON E-INK, and that is the gate before the next
-      upload.** Merged to `main` as `19dee06` and verified on two emulators — the
+- [ ] **THE SHELF HAS NOW BEEN SEEN ON E-INK (2026-11-19) — three of five answered.**
+      The **2 dp board rule** reads as a shelf, the **dog-ear crease** survives at 1.5 dp,
+      and **ink vs muted** on the progress line is clean with no dithering. Still open: the
+      **board gap at the foot of a page** (five books plus the slot filled two rows exactly,
+      so there was no leftover space to judge) and **long-press to delete with the STYLUS**.
+      The **automatic book cover drew for the first time** — see worklog. Note that a
+      STARTED book now opens into the reader, so it does not get its cover until the reader
+      goes to Contents on purpose.
+      **To discuss: make the dog-ear BLACK** so it reads against busy artwork — risky where
+      the corner is already dark — or ask the cover prompt for quiet white bands top and
+      bottom the way real jackets have, which gives the ear somewhere to live. Or the
+      inverse. Aliaksei's idea, 2026-11-19, deliberately not acted on.
+      *Original entry:* Merged to `main` as `19dee06` and verified on two emulators — the
       panel-geometry `boox_go7` AVD and a phone — but every remaining question is one
       only the glass can answer. **Merging was not releasing; building a versionCode
       is.** Five things to look at in one sitting, since they are all on the same

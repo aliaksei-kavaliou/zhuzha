@@ -50,6 +50,10 @@ public final class AnnotateFigures {
     private static final double PEN = 0.0045;
 
     public static void main(String[] args) throws IOException {
+        // Or the AWT event thread keeps the JVM alive: every figure is
+        // written correctly and the command never returns, which reads as a
+        // failure that is not one. Same trap as FlattenShot.java.
+        System.setProperty("java.awt.headless", "true");
         List<String> lines = Files.readAllLines(SPEC, StandardCharsets.UTF_8);
         int drawn = 0;
         for (String raw : lines) {

@@ -66,6 +66,9 @@ Which language it goes *into* is yours to set, once, in **Settings** under
 **Translate into**. It starts as whatever language the device itself is in,
 so most people never open it.
 
+```figure frame="true" alt="SCREENSHOT: the Settings screen's Translate into row, showing a language chosen, with the explanatory line beneath it. Cropped to that row." src="03-asking-the-book-questions-3.png"
+```
+
 The button is only there when it has something to do. If the book is already
 in your language the row has two choices and not three — and that is why you
 will not see it in THIS book until you change Translate into to something
@@ -82,6 +85,9 @@ quietly.
 After that it is yours. On a plane, in a tunnel, with the key removed from
 Settings entirely — a translation still comes back, in less than the time the
 page takes to redraw.
+
+```figure frame="true" alt="SCREENSHOT: the translation panel over a dimmed page — the language, the marked words quoted, and the translation beneath them. Cropped to the panel." src="03-asking-the-book-questions-4.png"
+```
 
 ```recap
 Translate sits on the row beside Ask when the book is in another language, and it runs on the device: no key, no connection, nothing sent anywhere. Set your own language once in Settings, under Translate into. The first use of a language asks before downloading its pack, about 30 MB, and after that it works offline forever.
