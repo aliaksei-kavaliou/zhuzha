@@ -380,6 +380,28 @@ chapter open. (2026-11-09)
 
 ## Open items
 
+- [ ] **A DEAD BAND FOR MARKS IN THE WHITESPACE BETWEEN BLOCKS (found 2026-11-19,
+      PRE-EXISTING).** Three strokes drawn round words near a heading produced no chip
+      at all; strokes above and below the band worked. Not a chip bug and not caused by
+      the Cancel removal.
+      **`findAnchorBlockOnyx` (`OnyxInkOverlay.kt:1670`) picks the last block whose TOP
+      is at or above the stroke's vertical centre.** That is right when blocks are flush
+      and wrong in the gap between them: a stroke in the whitespace anchors to the block
+      ABOVE it, whose text ended well before. `extractStrokeText` then correctly refuses
+      — *"stroke is not over this block's text, likely mis-anchored"* — and no text means
+      no gesture means no chip.
+      Measured from the `InkGesture` log, which exists for exactly this and earned its
+      keep: `blk=31 REJECT strokeY=127.9..184.9 nearestLine=1 (43.0..96.0) distance=60.4`
+      and `blk=30 ... distance=54.0`, against two strokes in the same session that found
+      their line and raised the chip normally.
+      **The obvious fix — anchor to the nearest block TEXT rather than the nearest top —
+      is not safe to make casually.** A MARGIN BAR deliberately reaches past its anchor
+      (`extractMarkedPassage` reads across blocks), so changing what "anchor" means
+      changes two rules at once. Read `docs/onyx-pen-thread.md` §T7-§T10 first, and note
+      that `InkOverlay.kt` has its own copy of the same decision — one rule, two places.
+      **The reader gets no feedback either way**, which is the half that makes it feel
+      broken rather than ignored.
+
 - [ ] **THE SHELF HAS NEVER BEEN SEEN ON E-INK, and that is the gate before the next
       upload.** Merged to `main` as `19dee06` and verified on two emulators — the
       panel-geometry `boox_go7` AVD and a phone — but every remaining question is one
