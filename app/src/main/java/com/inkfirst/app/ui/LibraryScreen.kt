@@ -117,45 +117,58 @@ fun LibraryScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ONE LINE of chrome: the app signs its name on the left, says what
-        // it is in the middle, and keeps Settings on the right. The tagline
-        // used to own a row of its own, which spent a whole line of an 896 dp
-        // page on six words.
+        // ONE LINE of chrome where there is room for one: the app signs its
+        // name on the left, says what it is in the middle, and keeps
+        // Settings on the right.
         //
-        // A Box rather than weighted Spacers, because the two ends are not
-        // the same width — the mark and wordmark are twice "Settings" — and
-        // weights would centre the tagline between THEM rather than on the
-        // page.
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.align(Alignment.CenterStart),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ZhuzhaMark(size = 40.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineLarge,
-                    // The app signs its own name here, and Material's default
-                    // sans is the one typeface on this screen belonging to
-                    // nobody — the covers are drawn, the body is set, the
-                    // rules are a shelf, and the wordmark read like a
-                    // settings header. Serif with a little letterspacing
-                    // reads as an imprint instead.
-                    fontFamily = FontFamily.Serif,
-                    letterSpacing = 0.02.em,
-                )
+        // A Box centres the tagline on the PAGE rather than between its
+        // neighbours, which is right because the two ends are not the same
+        // width — the mark and wordmark are twice "Settings". But a Box does
+        // not reserve space, so on a narrow screen the tagline printed
+        // straight THROUGH the wordmark: "Zhuzha" over "...ed study books."
+        // on a phone, which is where the testers are.
+        //
+        // So the row only holds all three when it can. Below that the
+        // tagline takes a line of its own, as it did before, which costs a
+        // line on the one device that has lines to spare.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val roomForOneLine = maxWidth >= HEADER_ONE_LINE_MIN
+            Column {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ZhuzhaMark(size = 40.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontFamily = FontFamily.Serif,
+                            letterSpacing = 0.02.em,
+                        )
+                    }
+                    if (roomForOneLine) {
+                        Text(
+                            text = "AI-generated study books.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Muted,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+                    TextButton(
+                        onClick = onSettings,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    ) { Text("Settings") }
+                }
+                if (!roomForOneLine) {
+                    Text(
+                        text = "AI-generated study books.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                    )
+                }
             }
-            Text(
-                text = "AI-generated study books.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Muted,
-                modifier = Modifier.align(Alignment.Center),
-            )
-            TextButton(
-                onClick = onSettings,
-                modifier = Modifier.align(Alignment.CenterEnd),
-            ) { Text("Settings") }
         }
 
         Shelf(
@@ -209,7 +222,7 @@ fun LibraryScreen(
  *
  * COVER WIDTH IS DERIVED FROM THE PANEL, never chosen. Picking a size by eye
  * and left-aligning it is how the first draft left a third of every row
- * empty. [SHELF_COLUMNS] is the one number to change.
+ * empty. [SHELF_MAX_COLUMNS] caps how dense it may get.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -241,11 +254,31 @@ private fun Shelf(
         // and then the tallest row count whose cover still reads as a
         // picture wins — the shelf fills the page exactly, instead of
         // filling it by luck.
-        val widthFace = (maxWidth - SHELF_GAP * (SHELF_COLUMNS - 1)) / SHELF_COLUMNS
+        // COLUMNS DERIVE FROM THE WIDTH. They were a constant 3, which is
+        // right on a 674 dp panel and wrong on a phone: at 363 dp three
+        // covers come to 104 each, under MIN_FACE_WIDTH, so no row count
+        // qualified and the whole shelf fell to a single row of stamps with
+        // the titles cut to "How Zhuzha W...". Twelve testers are on phones.
+        //
+        // So: as many columns as the width can give a real cover, capped —
+        // past three the covers stop being pictures long before the width
+        // runs out, which is the measurement behind the rejected cover-size
+        // setting.
+        val columns = ((maxWidth + SHELF_GAP) / (MIN_FACE_WIDTH + SHELF_GAP))
+            .toInt().coerceIn(1, SHELF_MAX_COLUMNS)
+        val widthFace = (maxWidth - SHELF_GAP * (columns - 1)) / columns
+        // The most rows whose cover is still a picture.
+        //
+        // The test is on the cover the reader would ACTUALLY get — the
+        // smaller of what the width allows and what the height allows —
+        // because that is the one drawn. Testing the height-derived figure
+        // alone and demanding it also fit the width rejected every row count
+        // whenever the WIDTH was the binding constraint, which is exactly a
+        // phone: the shelf fell to one row of stamps with the titles cut to
+        // "How Zhuzha W...".
         val rows = (SHELF_MAX_ROWS downTo 2).firstOrNull { r ->
             val fh = (usable - SHELF_SPACING * (r - 1)) / r - chrome
-            val fw = fh / FACE_RATIO
-            fw >= MIN_FACE_WIDTH && fw <= widthFace
+            minOf(widthFace, fh / FACE_RATIO) >= MIN_FACE_WIDTH
         } ?: 1
         val faceWidth = minOf(
             widthFace,
@@ -279,7 +312,7 @@ private fun Shelf(
         // covers, which carry ink, and reads the slot as the gap on the
         // shelf that it is.
         val cells: List<CourseSummary?> = listOf<CourseSummary?>(null) + summaries
-        val pages = cells.chunked(SHELF_COLUMNS).chunked(perPage)
+        val pages = cells.chunked(columns).chunked(perPage)
 
         var page by remember { mutableStateOf(0) }
         val lastPage = (pages.size - 1).coerceAtLeast(0)
@@ -499,8 +532,18 @@ private fun NewBookSlot(width: Dp, height: Dp, onClick: () -> Unit) {
     }
 }
 
-/** Books across a board. The one number to change when the shelf fills up. */
-private const val SHELF_COLUMNS = 3
+/**
+ * The most books a board may hold, however wide the screen.
+ *
+ * A ceiling on DENSITY, not on width. [MIN_FACE_WIDTH] already stops covers
+ * shrinking; this stops a very wide screen turning into a contact sheet.
+ *
+ * Four rather than three because the 7" panel never reaches it — 626 dp of
+ * usable width gives three — while a 10" one would otherwise sit at three
+ * enormous covers and waste the screen. COMPUTED, not measured: there is no
+ * 10" device here. See the shelf notes before trusting the number.
+ */
+private const val SHELF_MAX_COLUMNS = 4
 private val SHELF_GAP = 26.dp
 private val BOARD_EDGE = 2.dp
 private val BOARD_TOP_PAD = 7.dp
@@ -515,6 +558,9 @@ private val CAPTION_TOP_PAD = 9.dp
  * keeps every progress line in a row on the same baseline.
  */
 private val CAPTION_HEIGHT = 58.dp
+
+/** Below this the header cannot hold mark, tagline and Settings on one line. */
+private val HEADER_ONE_LINE_MIN = 520.dp
 
 /** Space between one board and the next. */
 private val SHELF_SPACING = 22.dp
@@ -534,8 +580,16 @@ private val PAGEFOOT_HEIGHT = 40.dp
 /** Most boards worth stacking on one page before covers stop being pictures. */
 private const val SHELF_MAX_ROWS = 3
 
-/** Below this a cover is decoration, not a picture — take fewer rows instead. */
-private val MIN_FACE_WIDTH = 130.dp
+/**
+ * Below this a cover is decoration, not a picture — take fewer rows, or
+ * fewer columns, instead.
+ *
+ * This is the ONLY number that decides how a shelf lays out, which is what
+ * lets it travel: a phone takes two columns of 168 dp, the 7" Boox three of
+ * 187, and a 10" panel four of about 202. Nothing is tuned per device,
+ * because a constant tuned on one screen is a bug on every other one.
+ */
+private val MIN_FACE_WIDTH = 150.dp
 
 /**
  * The name a book goes by on the shelf.
