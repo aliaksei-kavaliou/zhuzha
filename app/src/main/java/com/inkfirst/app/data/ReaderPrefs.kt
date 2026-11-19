@@ -2,6 +2,7 @@ package com.inkfirst.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.Locale
 
 /**
  * Non-secret user preferences for the reader.
@@ -49,6 +50,28 @@ class ReaderPrefs(context: Context) {
 
     fun setHorizontalPadding(padding: Float) {
         prefs.edit().putFloat(KEY_HPAD, padding).apply()
+    }
+
+    /**
+     * The language a marked phrase is translated INTO.
+     *
+     * Device-wide, not per course, and that is the same line the rest of the
+     * app draws: the book's own language lives in course.json because it is
+     * a property of the book, and this is a property of the person holding
+     * it. A reader does not become a different reader when they open a
+     * different book.
+     *
+     * Defaults to the device's own language, written as its ENGLISH name so
+     * it lands in the table `langCodeOrNull` reads. Nothing needs setting for
+     * most people: a Russian phone reading a Russian book offers no
+     * translation at all, because the source and target come out equal.
+     */
+    fun getTranslateInto(): String =
+        prefs.getString(KEY_TRANSLATE_INTO, null)
+            ?: Locale.getDefault().getDisplayLanguage(Locale.ENGLISH)
+
+    fun setTranslateInto(language: String) {
+        prefs.edit().putString(KEY_TRANSLATE_INTO, language).apply()
     }
 
     /**
@@ -107,6 +130,7 @@ class ReaderPrefs(context: Context) {
         private const val KEY_FINGER_DRAWS = "finger_draws"
         private const val KEY_HPAD = "horizontal_padding"
         private const val KEY_PAGE_TURNS = "page_turns"
+        private const val KEY_TRANSLATE_INTO = "translate_into"
     }
 }
 

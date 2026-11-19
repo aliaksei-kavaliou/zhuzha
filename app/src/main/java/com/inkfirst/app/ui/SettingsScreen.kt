@@ -30,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.inkfirst.app.R
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +54,7 @@ fun SettingsScreen(
     var imageModelDraft by remember { mutableStateOf(store.getImageModelName()) }
     var languageDraft by remember { mutableStateOf(store.getPreferredLanguage()) }
     var fingerDraws by remember { mutableStateOf(readerPrefs.getFingerDraws()) }
+    var translateIntoDraft by remember { mutableStateOf(readerPrefs.getTranslateInto()) }
     var showKey by remember { mutableStateOf(false) }
     var storedKey by remember { mutableStateOf(store.getApiKey()) }
 
@@ -161,6 +164,21 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
 
+            // A DIFFERENT QUESTION FROM THE ONE ABOVE IT, which is why the
+            // wording works hard to separate them. "Preferred language" is
+            // what the next book will be WRITTEN in; this is the language the
+            // reader themselves reads, and it only ever applies to a book
+            // written in some other one.
+            LanguagePicker(
+                label = stringResource(R.string.translate_into),
+                value = translateIntoDraft,
+                onValueChange = { translateIntoDraft = it },
+            )
+            Text(
+                text = stringResource(R.string.translate_into_hint),
+                style = MaterialTheme.typography.bodySmall,
+            )
+
             // NOT a dev toggle, though it was labelled one until 2026-10-19.
             // On a phone there is no stylus, so this switch is the ONLY way
             // to use the working room under an exercise — and a reader who
@@ -258,6 +276,7 @@ fun SettingsScreen(
                     store.setImageModelName(imageModelDraft)
                     store.setPreferredLanguage(languageDraft)
                     readerPrefs.setFingerDraws(fingerDraws)
+                    readerPrefs.setTranslateInto(translateIntoDraft)
                     storedKey = store.getApiKey()
                     showKey = false
                     apiKeyDraft = ""

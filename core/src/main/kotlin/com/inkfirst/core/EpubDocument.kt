@@ -445,40 +445,13 @@ $body</body>
 """.trimStart()
 
 /**
- * A BCP-47 code for the handful of languages a book is likely to be in.
+ * The EPUB's BCP-47 code: [langCodeOrNull], with a fallback.
  *
- * `language` in course.json is a human-readable NAME, free text, so exotic
- * choices work — which means there is no code to look up for most of them.
- * Unknown names fall back to "en" rather than being passed through: a
- * `xml:lang` of "Belarusian" is invalid and some readers reject the file
- * outright, where a wrong-but-valid code only costs hyphenation.
+ * A code is not optional in an OPF or an XHTML root element, and a
+ * wrong-but-valid one only costs hyphenation — where an invalid one gets the
+ * whole file rejected by some readers. So an unrecognised language is
+ * written as English rather than passed through. The table itself lives in
+ * Languages.kt, because the translator reads it too and must NOT take this
+ * fallback.
  */
-internal fun langCode(language: String): String = when (language.trim().lowercase()) {
-    "english" -> "en"
-    "russian", "русский" -> "ru"
-    "belarusian", "беларуская" -> "be"
-    "ukrainian" -> "uk"
-    "polish", "polski" -> "pl"
-    "german", "deutsch" -> "de"
-    "french", "français" -> "fr"
-    "spanish", "español" -> "es"
-    "italian", "italiano" -> "it"
-    "portuguese", "português" -> "pt"
-    "dutch", "nederlands" -> "nl"
-    "czech" -> "cs"
-    "lithuanian" -> "lt"
-    "latvian" -> "lv"
-    "estonian" -> "et"
-    "swedish" -> "sv"
-    "norwegian" -> "no"
-    "finnish" -> "fi"
-    "danish" -> "da"
-    "turkish" -> "tr"
-    "japanese" -> "ja"
-    "korean" -> "ko"
-    "chinese", "chinese (simplified)" -> "zh"
-    "arabic" -> "ar"
-    "hebrew" -> "he"
-    "hindi" -> "hi"
-    else -> "en"
-}
+internal fun langCode(language: String): String = langCodeOrNull(language) ?: "en"

@@ -50,6 +50,16 @@
     <string name="closing_picture">closing picture</string>
     <string name="compile_chapter">Compile chapter</string>
     <string name="delete">Delete</string>
+    <!-- Translation. A control, so it follows the DEVICE, not the book. -->
+    <string name="translate">Translate</string>
+    <string name="translating">Translating…</string>
+    <string name="translation_downloading">Downloading the language pack…</string>
+    <string name="translation_pack_needed">%1$s needs a one-time language pack, about 30 MB. After that it works offline.</string>
+    <string name="translation_download">Download</string>
+    <string name="translation_failed">Could not translate that. The language pack may still be downloading.</string>
+    <string name="translation_pack_failed">Could not download the language pack. Check the connection and try again.</string>
+    <string name="translate_into">Translate into</string>
+    <string name="translate_into_hint">Marked text in a book written in another language can be translated into this one, on the device, with no key and no connection once the pack is here.</string>
     <string name="done">Done</string>
     <string name="draw_n">Draw %1$s</string>
     <string name="draw_closing_picture">Draw closing picture</string>

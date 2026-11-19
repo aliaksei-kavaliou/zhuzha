@@ -25,6 +25,7 @@ class AskTextToolbar(
     private val clipboard: ClipboardManager,
     private val onAsk: (String) -> Unit,
     private val onAddNote: (String) -> Unit,
+    private val onTranslate: (String) -> Unit,
 ) : TextToolbar {
 
     /** When non-null, a selection is active and the Reader should show the selection chips. */
@@ -97,6 +98,9 @@ class AskTextToolbar(
 
     /** User tapped Add note — same selection-fetch trick as ask(). */
     fun addNote() = dispatch(onAddNote)
+
+    /** User tapped Translate — same selection-fetch trick again. */
+    fun translate() = dispatch(onTranslate)
 
     private fun dispatch(action: (String) -> Unit) {
         val copy = copyCallback ?: return

@@ -125,6 +125,7 @@ import androidx.compose.ui.unit.sp
 import com.inkfirst.app.data.ApiKeyStore
 import com.inkfirst.app.data.ReaderPrefs
 import com.inkfirst.app.data.TextAlignPref
+import com.inkfirst.app.data.Translator
 import com.inkfirst.app.data.geminiErrorLabel
 import com.inkfirst.app.data.rememberCourseStore
 import com.inkfirst.core.ArithmeticCheck
@@ -146,6 +147,7 @@ import com.inkfirst.core.FIGURE_ASPECT
 import com.inkfirst.core.figurePolicy
 import com.inkfirst.core.pictureCost
 import com.inkfirst.core.Inline
+import com.inkfirst.core.langCodeOrNull
 import com.inkfirst.core.GeminiClient
 import com.inkfirst.core.KtorGeminiClient
 import com.inkfirst.core.MemoryUpdater
@@ -490,6 +492,39 @@ fun ReaderScreen(
     // one is brand new and Cancel discards it, where Cancel on a tapped
     // stroke only closes the chip.
     var pendingGestureStroke by remember(chapterSlug) { mutableStateOf<InkStroke?>(null) }
+    // A phrase the reader asked to have translated, and how far the answer
+    // has got. It counts as a chip for the tap ladder, so dismissing it
+    // needed no new rung — see [TranslationOverlay].
+    var gloss by remember(chapterSlug) { mutableStateOf<Gloss?>(null) }
+    // ML Kit holds native memory and one loaded language pair. Remembered
+    // for the screen and closed when the reader leaves the book.
+    val translator = remember { Translator() }
+    DisposableEffect(Unit) { onDispose { translator.close() } }
+    // WHERE A TRANSLATION WOULD GO, or null when there is nothing to offer.
+    //
+    // The source is the BOOK's language, which lives in course.json and is
+    // fixed for the life of the book; the target is the READER's, which is a
+    // device setting. That is the same line the rest of the app draws — the
+    // shelf is the shelf and the book is the book.
+    //
+    // Null means the Translate button does not appear at all, and the three
+    // ways to get there are all honest: the two languages are the same (an
+    // English reader with an English book needs nothing), one of them is a
+    // name the table does not know, or ML Kit does not carry it. No setting
+    // turns this off, because for almost everyone one of those already has.
+    val translateInto = remember { readerPrefs.getTranslateInto() }
+    val translateRoute: Pair<String, String>? = run {
+        val from = course?.language?.let { langCodeOrNull(it) }
+        val to = langCodeOrNull(translateInto)
+        when {
+            from == null || to == null || from == to -> null
+            !translator.supports(from) || !translator.supports(to) -> null
+            else -> from to to
+        }
+    }
+    // Reassigned each composition so the remembered toolbar below calls the
+    // live one — same stale-closure trap as [askRef], same way out.
+    val translateRef = remember { mutableStateOf<(String) -> Unit>({ }) }
     // The Ask toolbar for the paged content — intercepts text-selection UI.
     // Hoisted to ReaderScreen scope so the floating chip can live in the outer
     // Box (which is what supports Alignment.BottomCenter).
@@ -505,6 +540,7 @@ fun ReaderScreen(
             clipboard = clipboard,
             onAsk = { selectedText -> askRef.value(selectedText, null) },
             onAddNote = { selectedText -> pendingNoteQuote = selectedText },
+            onTranslate = { selectedText -> translateRef.value(selectedText) },
         )
     }
 
@@ -837,6 +873,61 @@ fun ReaderScreen(
     }
     askRef.value = askAbout
 
+    /**
+     * Put a translation on the screen, or say why there is not one.
+     *
+     * Every step re-checks that the gloss on screen is still the one it was
+     * started for. A reader who marks a second phrase while the first is
+     * still being fetched must not have the first one's answer land under
+     * the second one's words.
+     */
+    val finishTranslation: suspend (Gloss) -> Unit = { g ->
+        val result = translator.translate(g.source, g.from, g.to)
+        if (gloss?.source == g.source) {
+            gloss = g.copy(
+                state = result.fold(
+                    { GlossState.Done(it) },
+                    { GlossState.Failed(context.getString(R.string.translation_failed)) },
+                ),
+            )
+        }
+    }
+    val translate: (String) -> Unit = { text ->
+        val route = translateRoute
+        val phrase = text.trim()
+        if (route != null && phrase.isNotEmpty()) {
+            val (from, to) = route
+            val fresh = Gloss(phrase, from, to, translateInto, GlossState.Working)
+            gloss = fresh
+            scope.launch {
+                // ASKED BEFORE FETCHED. A language pack is tens of megabytes
+                // and someone is paying for the connection it comes down.
+                if (translator.needsDownload(from, to)) {
+                    if (gloss?.source == phrase) gloss = fresh.copy(state = GlossState.NeedsPack)
+                } else {
+                    finishTranslation(fresh)
+                }
+            }
+        }
+    }
+    translateRef.value = translate
+    val downloadPack: () -> Unit = {
+        gloss?.let { g ->
+            gloss = g.copy(state = GlossState.Downloading)
+            scope.launch {
+                if (translator.download(g.from, g.to).isSuccess) {
+                    finishTranslation(g)
+                } else if (gloss?.source == g.source) {
+                    gloss = g.copy(
+                        state = GlossState.Failed(
+                            context.getString(R.string.translation_pack_failed),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     /** The held passage becomes a mark on the page. See [askAbout]. */
     val commitAsk: () -> Unit = {
         val c = course
@@ -1077,8 +1168,10 @@ fun ReaderScreen(
                     onPageChanged = {
                         viewingStroke = null
                         pendingGestureStroke = null
+                        gloss = null
                     },
-                    chipOpen = viewingStroke != null || pendingGestureStroke != null,
+                    chipOpen = viewingStroke != null || pendingGestureStroke != null ||
+                        gloss != null,
                     chipBoundsInRoot = lastChipBounds,
                     selectionEpoch = selectionEpoch,
                     selectionActive = askToolbar.selectionRect != null,
@@ -1086,6 +1179,7 @@ fun ReaderScreen(
                     onDismissChip = {
                         viewingStroke = null
                         pendingGestureStroke = null
+                        gloss = null
                     },
                     onFirstBlockChange = { headerFirstBlock = it },
                     status = readerStatus,
@@ -1118,7 +1212,13 @@ fun ReaderScreen(
                     penEnabled = !showFormatMenu &&
                         chatSelection == null &&
                         pendingNoteQuote == null &&
-                        viewingAnnotation == null,
+                        viewingAnnotation == null &&
+                        // Unlike the chips, the gloss can carry a BUTTON
+                        // (Download), and a Compose `clickable` under the
+                        // Onyx overlay never runs. Standing the pen down
+                        // hands the taps back to Compose, which is the same
+                        // bargain the menu and the dialogs make.
+                        gloss == null,
                     onAnchorChange = {
                         anchorBlockIndex = it
                         anchorMoved = true
@@ -1149,6 +1249,11 @@ fun ReaderScreen(
                 }
                 TextButton(onClick = { askToolbar.addNote() }) {
                     Text(stringResource(R.string.add_note), color = Paper)
+                }
+                if (translateRoute != null) {
+                    TextButton(onClick = { askToolbar.translate() }) {
+                        Text(stringResource(R.string.translate), color = Paper)
+                    }
                 }
             }
         }
@@ -1216,6 +1321,20 @@ fun ReaderScreen(
                 }) {
                     Text(stringResource(R.string.add_note), color = Paper)
                 }
+                if (translateRoute != null) {
+                    // THE MARK IS NOT SPENT. A translation is a reading aid,
+                    // not something the book records: nothing is written to
+                    // the chapter, so there is no second copy of it for the
+                    // ink to duplicate. Ask and Add note consume their stroke
+                    // because they each leave an underline and a margin glyph
+                    // behind; this leaves the page exactly as it was.
+                    TextButton(onClick = {
+                        translate(text)
+                        pendingGestureStroke = null
+                    }) {
+                        Text(stringResource(R.string.translate), color = Paper)
+                    }
+                }
                 TextButton(onClick = {
                     val updated = strokes - stroke
                     strokes = updated
@@ -1260,6 +1379,14 @@ fun ReaderScreen(
                     }) {
                         Text(stringResource(R.string.add_note), color = Paper)
                     }
+                    if (translateRoute != null) {
+                        TextButton(onClick = {
+                            translate(blockText)
+                            viewingStroke = null
+                        }) {
+                            Text(stringResource(R.string.translate), color = Paper)
+                        }
+                    }
                 }
                 TextButton(onClick = {
                     val updated = strokes - stroke
@@ -1270,6 +1397,19 @@ fun ReaderScreen(
                     Text(stringResource(R.string.delete), color = Paper)
                 }
             }
+        }
+
+        // The translation itself, in the place the chip that asked for it
+        // was standing. See [TranslationOverlay] for why it is not a modal
+        // and not a block.
+        gloss?.let { g ->
+            TranslationOverlay(
+                gloss = g,
+                onDownload = downloadPack,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onGloballyPositioned { lastChipBounds = it.boundsInRoot() },
+            )
         }
 
         // Chat panel sits on top of everything when open.
@@ -2260,7 +2400,23 @@ private fun PagedContent(
                                 else -> false
                             }
                         }
-                        .pointerInput(pageIndex, pages.size, menuOpen) {
+                        // chipOpen IS A KEY, and it has to be. A
+                        // `pointerInput` block captures the values it reads
+                        // when it starts and does not see them change — so
+                        // `chipOpen` below is whatever it was when this
+                        // detector last restarted.
+                        //
+                        // That was invisible while every chip left the ink
+                        // overlay drawing: the overlay owned the taps, and
+                        // IT is recomposed with the live value. The gloss
+                        // panel is the first thing over a page that stands
+                        // the overlay down — it carries a button, and a
+                        // Compose `clickable` under the raw-drawing overlay
+                        // never runs — so its taps arrive HERE, against a
+                        // stale `false`, and tapping the page did nothing at
+                        // all. `menuOpen` is already a key for exactly this
+                        // reason; the menu simply got here first.
+                        .pointerInput(pageIndex, pages.size, menuOpen, chipOpen) {
                             val dragThresholdPx = DRAG_TURN_THRESHOLD.toPx()
                             val vDragThresholdPx = DRAG_CHAPTER_THRESHOLD.toPx()
                             val dragStartPx = 10.dp.toPx()

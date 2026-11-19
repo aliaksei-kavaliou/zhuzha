@@ -172,4 +172,16 @@ dependencies {
     // runtime; the proof is that the Boox still inks, not that this compiles.
     implementation("com.tencent:mmkv:1.3.17")
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+
+    // ML Kit on-device translation. The engine ships in the APK; the
+    // LANGUAGE PACKS are downloaded once, on demand, and then it is offline
+    // and free forever — which is the whole reason it is here rather than a
+    // Gemini call. The bundled books have no API key behind them, and a
+    // reader who cannot afford a key is exactly the reader who needs a word
+    // glossed.
+    //
+    // It needs Google Play Services to fetch a pack. The Boox Go 7 ships
+    // GMS, every ordinary phone has it, and a de-Googled device does not —
+    // so the failure has to be a sentence, not a stack trace.
+    implementation(libs.mlkit.translate)
 }
