@@ -444,9 +444,13 @@ chapter open. (2026-11-09)
       STYLUS**, which is where touch assumptions in this project go wrong. Separately,
       **the automatic book cover has never actually drawn** — there is no API key on the
       emulator, so only the silent no-key path has run.
-      **THE MANUAL'S SCREENSHOT DEBT, all of it needing the BOOX** — settled 2026-11-19
-      that these are shot on the device and not on the panel-geometry AVD, whatever the
-      AVD can technically produce:
+      **THE MANUAL'S SCREENSHOT DEBT, all of it needing the BOOX** — settled 2026-11-19,
+      and scoped: a MANUAL figure is shot on the device, whatever the panel-geometry AVD
+      can technically produce. That is not a rule about screenshots in general, and the
+      two classes must not be conflated — the Play listing's PHONE set is shot on the
+      emulator by recipe (`docs/play/screenshots.md`, "Regenerating the phone set"), and
+      only its `tablet-7in` set is Boox-native. Three asset classes, three rules, which is
+      a sentence that file already had to write once.
       1. `03-asking-the-book-questions-1.png` is stale TWICE over. It shows a **Cancel**
          button that no longer exists AND is missing **Translate**, which chapter 3 now
          describes. Re-shoot the raw into `tools/figures-raw/`, then re-run
