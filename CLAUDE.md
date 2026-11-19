@@ -423,6 +423,24 @@ chapter open. (2026-11-09)
       already raised an advisory download-size warning on at versionCode 4. Three ways:
       ship it as is; put it behind on-demand Play Feature Delivery so only readers who
       translate pay; or drop the feature. Nothing else in the slice depends on which.
+      **MEASURED 2026-11-19, so the options are now known rather than guessed.**
+      *It cannot be made smaller.* `libtranslate_jni.so` is a neural translation ENGINE —
+      a decoder plus tokenizers for ~60 languages — not a dictionary lookup; only the
+      per-language weights are downloaded. And there is no Play-Services-hosted variant:
+      `com.google.android.gms:play-services-mlkit-translate` is **404** on Google's Maven
+      while `play-services-mlkit-text-recognition` is 200. Translation is bundled-only.
+      *The device's own dictionary is reachable, and it is NOT device-agnostic.*
+      `PROCESS_TEXT` on the Boox offers `com.onyx.dict` with BOTH a translation and an
+      explanation (dictionary) activity — exactly the idea — but on a stock phone
+      emulator it offers only TalkBack. **`ACTION_TRANSLATE` resolves on BOTH**, to
+      `com.google.android.googlequicksearchbox`. So the zero-byte route exists, and it
+      costs a full app switch into an animated colour UI, with no way to quote the source
+      beside the answer or to keep the reader's place on screen.
+      *And Play Feature Delivery has a catch worth knowing before choosing it:* a module
+      is fetched by `SplitInstallManager` from PLAY, so a sideloaded build — which is how
+      this app reaches the Boox during development, and how anyone building from source
+      would get it — would have no translation at all. That argues for the intent route as
+      the FALLBACK rather than as the alternative.
       **Also still unseen on e-ink** — the gloss is the same modal as the note viewer
       (scrim, centred card, Close), so it carries `Scrim`, and what a full-page dim costs
       in repaints on the real panel is not a question the emulator answers. Nor is whether
