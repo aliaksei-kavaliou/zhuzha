@@ -68,6 +68,7 @@ import com.inkfirst.app.data.rememberCourseStore
 import com.inkfirst.core.Annotation
 import com.inkfirst.core.Bookmark
 import com.inkfirst.core.ChapterStatus
+import com.inkfirst.core.figurePolicy
 import com.inkfirst.core.Course
 import com.inkfirst.core.UiLabels
 import com.inkfirst.core.currentChapter
@@ -191,12 +192,15 @@ fun CourseDetailScreen(
     val coverScope = rememberCoroutineScope()
     var coverVersion by remember { mutableStateOf(0) }
     var coverStatus by remember { mutableStateOf<String?>(null) }
-    val onDrawCover: () -> Unit = {
+    val drawCover: () -> Unit = {
         val c = course
         val key = apiKeyStore.getApiKey().orEmpty()
         when {
             c == null -> Unit
-            key.isBlank() -> coverStatus = context.getString(R.string.needs_a_key_in_settings)
+            // Silent when there is no key. This is no longer something the
+            // reader pressed, so it has nothing to report to them — a book
+            // made without a key simply keeps the fallback face.
+            key.isBlank() -> Unit
             else -> {
                 coverStatus = context.getString(R.string.drawing_the_cover)
                 coverScope.launch {
@@ -217,6 +221,30 @@ fun CourseDetailScreen(
                 }
             }
         }
+    }
+
+    // THE COVER DRAWS ITSELF, once, the first time a book without one is
+    // opened — it used to be a row on this screen that the reader had to find
+    // and press, which meant the common state of a new book was the FALLBACK
+    // face: its first chapter's opening picture, shouting that chapter's joke
+    // across the shelf under a different book's name. Invisible at a 44 dp
+    // thumbnail; the loudest thing on the screen now the shelf draws covers
+    // properly.
+    //
+    // It obeys the FIGURE POLICY, which is the whole point of those labels:
+    // "On request" promises nothing is drawn until you ask, and "None"
+    // promises nothing is drawn at all. Automatic policies pay for the cover
+    // in the estimate on the commission page — see [bookPictureEstimate].
+    //
+    // Once per book per session, tracked in [coverAttempts]: a failure that
+    // retried on every open would spend an image call each time, and the
+    // whole point of a price in this app is that it is asked for.
+    LaunchedEffect(course?.slug, coverVersion) {
+        val c = course ?: return@LaunchedEffect
+        if (!c.figurePolicy.automatic) return@LaunchedEffect
+        if (courseStore.bookOwnCoverExists(c.slug)) return@LaunchedEffect
+        if (!coverAttempts.add(c.slug)) return@LaunchedEffect
+        drawCover()
     }
 
     // In-place remove that also updates local state so the TOC re-renders
@@ -331,7 +359,6 @@ fun CourseDetailScreen(
                 onReaderNotesTap = onOpenReaderNotes,
                 onSearchTap = onSearch,
                 onExportTap = onExport,
-                onCoverTap = onDrawCover,
             )
         }
     }
@@ -460,10 +487,21 @@ internal fun buildTocBlocks(
     // want it — mid-paragraph, thinking "where did it say that".
     blocks += TocBlock.SearchEntry
     blocks += TocBlock.ReaderNotesEntry(readerNoteCount)
-    blocks += TocBlock.CoverEntry(hasOwnCover, coverStatus)
+    // Only while it has something to SAY. The cover draws itself now, so a
+    // permanent row offering to do it is a control for a thing that already
+    // happened; what is left worth printing is "drawing it" and "it failed".
+    if (coverStatus != null) blocks += TocBlock.CoverEntry(hasOwnCover, coverStatus)
     blocks += TocBlock.ExportEntry
     return blocks
 }
+
+/**
+ * Books whose cover has already been attempted this session.
+ *
+ * Process-scoped on purpose: a failure should not re-spend an image call on
+ * every open, but relaunching the app is a fair second try.
+ */
+private val coverAttempts = mutableSetOf<String>()
 
 private val TocEdgeTapWidth = 44.dp
 
@@ -477,7 +515,6 @@ private fun PagedContents(
     onReaderNotesTap: () -> Unit,
     onSearchTap: () -> Unit,
     onExportTap: () -> Unit,
-    onCoverTap: () -> Unit,
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -619,7 +656,6 @@ private fun PagedContents(
                             onReaderNotesTap = onReaderNotesTap,
                             onSearchTap = onSearchTap,
                             onExportTap = onExportTap,
-                            onCoverTap = onCoverTap,
                         )
                     }
                 }
@@ -665,7 +701,6 @@ private fun RenderTocBlock(
     onReaderNotesTap: () -> Unit,
     onSearchTap: () -> Unit,
     onExportTap: () -> Unit,
-    onCoverTap: () -> Unit,
 ) {
     when (block) {
         is TocBlock.BookTitle -> BookTitleBlock(block)
@@ -677,19 +712,21 @@ private fun RenderTocBlock(
         is TocBlock.ReaderNotesEntry -> ReaderNotesEntryBlock(block, onReaderNotesTap)
         is TocBlock.SearchEntry -> SearchEntryBlock(onSearchTap)
         is TocBlock.ExportEntry -> ExportEntryBlock(onExportTap)
-        is TocBlock.CoverEntry -> CoverEntryBlock(block, onCoverTap)
+        is TocBlock.CoverEntry -> CoverEntryBlock(block)
     }
 }
 
+/**
+ * Not a control any more — a status line. The row exists only while a cover
+ * is being drawn or has just failed, so [TocBlock.CoverEntry.status] is
+ * always the thing worth printing.
+ */
 @Composable
-private fun CoverEntryBlock(block: TocBlock.CoverEntry, onTap: () -> Unit) {
+private fun CoverEntryBlock(block: TocBlock.CoverEntry) {
     EntryRow(
         title = stringResource(R.string.cover),
-        subtitle = block.status ?: stringResource(
-            if (block.hasOwnCover) R.string.redraw_the_books_own_picture
-            else R.string.draw_a_face_for_the_shelf,
-        ),
-        onTap = { if (block.status == null) onTap() },
+        subtitle = block.status.orEmpty(),
+        onTap = null,
     )
 }
 
@@ -707,12 +744,15 @@ private fun ExportEntryBlock(onTap: () -> Unit) {
  * three copies of the same Row until Export would have made a fourth.
  */
 @Composable
-private fun EntryRow(title: String, subtitle: String, onTap: () -> Unit) {
+private fun EntryRow(title: String, subtitle: String, onTap: (() -> Unit)? = null) {
+    // A null [onTap] makes this a STATUS line rather than a control, and the
+    // chevron goes with it: "\u203a" promises somewhere to go, and a row
+    // reporting "Drawing the cover..." has nowhere.
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onTap() }
+            .then(if (onTap != null) Modifier.clickable { onTap() } else Modifier)
             .padding(vertical = 10.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -725,7 +765,9 @@ private fun EntryRow(title: String, subtitle: String, onTap: () -> Unit) {
                 color = Muted,
             )
         }
-        Text(text = "\u203a", fontFamily = FontFamily.Serif, fontSize = 18.sp, color = Muted)
+        if (onTap != null) {
+            Text(text = "\u203a", fontFamily = FontFamily.Serif, fontSize = 18.sp, color = Muted)
+        }
     }
 }
 

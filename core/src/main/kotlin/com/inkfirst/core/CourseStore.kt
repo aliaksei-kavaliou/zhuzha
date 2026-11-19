@@ -671,9 +671,16 @@ class CourseStore(private val root: File) {
      */
     fun bookCoverFile(courseSlug: String): File? {
         // A FACE OF ITS OWN, if the book has been given one: `cover.jpg` (or
-        // .png/.webp) at the book's root, beside course.json. Nothing draws
-        // this — it is put there by hand, which is why the fallback below
-        // stays exactly as it was for every generated book.
+        // .png/.webp) at the book's root, beside course.json. Two things put
+        // it there — a hand, for a bundled book, and [ChapterIllustrator
+        // .drawBookCover], which the Contents screen offers as a BUTTON. It
+        // is not drawn at creation, so the fallback below is the state every
+        // new book starts in, not a rare one.
+        //
+        // The two differ in one visible way: a hand-made cover may letter the
+        // book's title, because a person checked it; a generated one is told
+        // NO WORDS AT ALL. Neither carries the title reliably, which is why
+        // the shelf prints it in real type underneath.
         //
         // The shelf wants a PORTRAIT thumbnail and a chapter's opening picture
         // is 4:3, so a cover of its own also fits the frame better. It never
