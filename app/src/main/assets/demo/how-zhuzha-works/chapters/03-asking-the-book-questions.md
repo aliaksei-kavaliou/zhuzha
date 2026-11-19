@@ -10,7 +10,8 @@ This book lets you stop and ask.
 
 Press and hold on a word, then drag to cover the phrase you want to ask about.
 The passage highlights, and a row of choices appears along the bottom of the
-screen: **Ask about this** and **Add note**.
+screen: **Ask about this** and **Add note** — and, when the book is written
+in a language that is not yours, **Translate**.
 
 It sits at the foot of the page rather than beside what you selected, which
 takes a moment to get used to. It is there because it is always there — the
@@ -51,6 +52,39 @@ when you get stuck again.
 
 ```recap
 Press and hold, drag to select, tap Ask. The passage, the chapter and the course all travel with your question, so you can ask it carelessly. The answer stays with the chapter.
+```
+
+## A word in a language that is not yours
+
+**Translate** is on that row whenever the book is in one language and you
+read another. It is not a smaller version of Ask. Ask sends your passage away
+to a model and comes back with an explanation; Translate never leaves the
+device at all. No key, no connection, nothing sent anywhere. Mark a word or a
+sentence, tap it, and the page dims and tells you what it says.
+
+Which language it goes *into* is yours to set, once, in **Settings** under
+**Translate into**. It starts as whatever language the device itself is in,
+so most people never open it.
+
+The button is only there when it has something to do. If the book is already
+in your language the row has two choices and not three — and that is why you
+will not see it in THIS book until you change Translate into to something
+other than English. Do that and come back to this page: the row grows a third
+button.
+
+## The first time costs thirty megabytes
+
+A language has to be fetched before it can be used — about 30 MB, once, ever.
+You are asked before anything is downloaded, and told the size, because tens
+of megabytes of somebody's mobile data is not a thing an app should take
+quietly.
+
+After that it is yours. On a plane, in a tunnel, with the key removed from
+Settings entirely — a translation still comes back, in less than the time the
+page takes to redraw.
+
+```recap
+Translate sits on the row beside Ask when the book is in another language, and it runs on the device: no key, no connection, nothing sent anywhere. Set your own language once in Settings, under Translate into. The first use of a language asks before downloading its pack, about 30 MB, and after that it works offline forever.
 ```
 
 ## Marking a passage without asking anything

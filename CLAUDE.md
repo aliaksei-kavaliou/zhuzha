@@ -444,13 +444,23 @@ chapter open. (2026-11-09)
       STYLUS**, which is where touch assumptions in this project go wrong. Separately,
       **the automatic book cover has never actually drawn** — there is no API key on the
       emulator, so only the silent no-key path has run.
-      **One MANUAL screenshot is also a hostage now:**
-      `03-asking-the-book-questions-1.png` shows the selection chip with a **Cancel**
-      button that no longer exists. Re-shoot the raw into `tools/figures-raw/` in the
-      same Boox sitting, then re-run `tools/AnnotateFigures.java` — and the ring in
-      `tools/figure-marks.txt` needs new fractions, because `0.250 0.848 0.482 0.928`
-      was measured around "Ask about this" in a THREE-button chip and the two-button
-      one is narrower and re-centred.
+      **THE MANUAL'S SCREENSHOT DEBT, all of it needing the BOOX** — settled 2026-11-19
+      that these are shot on the device and not on the panel-geometry AVD, whatever the
+      AVD can technically produce:
+      1. `03-asking-the-book-questions-1.png` is stale TWICE over. It shows a **Cancel**
+         button that no longer exists AND is missing **Translate**, which chapter 3 now
+         describes. Re-shoot the raw into `tools/figures-raw/`, then re-run
+         `tools/AnnotateFigures.java` — and the ring in `tools/figure-marks.txt` needs new
+         fractions, because `0.250 0.848 0.482 0.928` was measured around "Ask about this"
+         in a chip of a different width.
+      2. **A shot of Settings' "Translate into" row** is wanted, cropped like
+         `02-writing-on-the-page-3.png`. Chapter 3's new section names the control and has
+         no picture of it.
+      3. **A shot of the translation panel itself** — the dimmed page with the modal over
+         it — which is the one picture that shows what the feature actually gives you.
+      Chapter 3's prose for (2) and (3) is written and deliberately carries NO figure
+      fence: a bundled book must never ship an empty slot, because it prints its brief and
+      "Draw N figures" will fill a screenshot slot with a cartoon.
       **And the Play listing's two shelf screenshots are now stale**
       (`phone/03-your-shelf.png`, `tablet-7in/04-your-shelf.png`) — reshoot them only
       once this ships, or the listing describes a build no tester has.

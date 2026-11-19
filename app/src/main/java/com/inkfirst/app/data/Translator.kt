@@ -29,6 +29,18 @@ import com.google.mlkit.nl.translate.Translator as MlKitTranslator
  * without asking is not something a reading app gets to do, so the first use
  * of a pair asks.
  *
+ * THERE IS NO TRANSLATION CACHE, AND THAT IS A MEASUREMENT RATHER THAN AN
+ * OMISSION. One was built, on the reasonable guess that re-asking the same
+ * word should not re-run a model. Then the timings came in: 1373ms for the
+ * FIRST phrase of a session and 10-23ms for every one after it. The second
+ * number is what a cache competes with, and nobody can feel it — the e-ink
+ * repaint of the panel the answer appears in costs more. The first number is
+ * the pack being loaded into memory, which a cache cannot help with at all
+ * because it is the call nobody has made yet. So the cache was deleted and
+ * [warm] was written instead. The log line stays so the same question can be
+ * answered on the Boox, which is a far slower processor than these numbers
+ * came off.
+ *
  * ONE TRANSLATOR IS CACHED, not a pool. A reader translates out of the book
  * they are holding into the language they speak; the pair changes when they
  * open a book in another language, which is rare. Holding one and closing it
@@ -39,6 +51,8 @@ class Translator {
 
     private var open: Pair<String, String>? = null
     private var cached: MlKitTranslator? = null
+
+    private var warmed = false
 
     /**
      * Whether ML Kit can translate between these two at all.
@@ -58,6 +72,33 @@ class Translator {
         }
     }
 
+    /**
+     * Load the model before the reader asks for anything.
+     *
+     * ML Kit loads a pack into memory on the FIRST translate, not when the
+     * client is built, and that first call is where the time is: measured on
+     * the emulator, 1373ms for a six-letter word and then 11-23ms for every
+     * one after it. A cache does not help that — the slow call is the one
+     * nobody has made yet.
+     *
+     * So it is made early, when a chip appears. A reader looking at a chip is
+     * one tap from Translate and is reading three buttons to decide, which is
+     * exactly the window to spend. Costs nothing for a reader who never
+     * selects anything, and happens once.
+     *
+     * NEVER FETCHES. If the pack is not here this gives up and stays given
+     * up: tens of megabytes is a thing the reader is asked about, and a warm-
+     * up is not an asking.
+     */
+    suspend fun warm(from: String, to: String) {
+        if (warmed) return
+        warmed = true
+        if (needsDownload(from, to)) return
+        val started = System.nanoTime()
+        runCatching { translator(from, to).translate("a").awaitOrThrow() }
+        android.util.Log.d(TAG, "warmed $from->$to in ${(System.nanoTime() - started) / 1_000_000}ms")
+    }
+
     /** Fetches the packs for a pair. Safe to call when they are already here. */
     suspend fun download(from: String, to: String): Result<Unit> = runCatching {
         // No `requireWifi()`. The reader asked for this and is waiting for
@@ -69,8 +110,17 @@ class Translator {
         Unit
     }
 
-    suspend fun translate(text: String, from: String, to: String): Result<String> = runCatching {
-        translator(from, to).translate(text).awaitOrThrow()
+    suspend fun translate(text: String, from: String, to: String): Result<String> {
+        // Timed because the emulator is not the device. ML Kit runs the model
+        // locally, so this is CPU, and the Boox has a fraction of the one
+        // these numbers were taken on. It is also the evidence for there
+        // being no cache — see the note on this class.
+        val started = System.nanoTime()
+        return runCatching { translator(from, to).translate(text).awaitOrThrow() }
+            .onSuccess {
+                val ms = (System.nanoTime() - started) / 1_000_000
+                android.util.Log.d(TAG, "translated $from->$to ${text.length} chars in ${ms}ms")
+            }
     }
 
     /** Called when the reader leaves the book. ML Kit holds native memory. */
@@ -78,6 +128,7 @@ class Translator {
         cached?.close()
         cached = null
         open = null
+        warmed = false
     }
 
     private fun translator(from: String, to: String): MlKitTranslator {
@@ -116,3 +167,5 @@ private suspend fun <T> Task<T>.awaitOrThrow(): T = suspendCancellableCoroutine 
 
 private suspend fun <T> Task<T>.awaitOrNull(): T? =
     runCatching { awaitOrThrow() }.getOrNull()
+
+private const val TAG = "Translate"

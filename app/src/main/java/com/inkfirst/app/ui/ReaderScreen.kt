@@ -918,6 +918,17 @@ fun ReaderScreen(
         }
     }
     translateRef.value = translate
+    // THE SLOW CALL IS THE ONE NOBODY HAS MADE YET. Loading the language
+    // pack into memory costs over a second; every translation after it costs
+    // tens of milliseconds. So it is loaded while the reader is looking at a
+    // chip deciding which of its buttons to press — see [Translator.warm],
+    // which happens once and never fetches anything.
+    val chipShowing = askToolbar.selectionRect != null ||
+        pendingGestureStroke != null || viewingStroke != null
+    LaunchedEffect(chipShowing, translateRoute) {
+        val route = translateRoute
+        if (chipShowing && route != null) translator.warm(route.first, route.second)
+    }
     val downloadPack: () -> Unit = {
         gloss?.let { g ->
             gloss = g.copy(state = GlossState.Downloading)
