@@ -127,11 +127,33 @@ Two things remain, both of them tracks rather than forms:
       track. The only item here measured in weeks; everything else is an
       afternoon.
 
+## Where things live in the Console
+
+Written down because a path through someone else's UI is not derivable from
+anything in this repo, and it has been hunted for twice. Google reshuffles
+the Console, so if one of these has moved, the search box at the top of the
+page is the version-proof route — type the destination's name.
+
+- **Store listing** — the name, the descriptions, the screenshots:
+  **Grow → App page → Standard page → Setup**
+- **App content** — the declarations: target audience, ads, data safety,
+  content rating. **Policy and programmes → App content**
+- **Publishing overview** — where a draft change is actually SENT for
+  review. Nothing reaches the store until it is submitted from here, and a
+  closed track configured but unsent resolves its opt-in link and serves
+  nothing, which looks exactly like a broken link to a tester.
+
 ## Store listing
 
 Copy is in `listing.md`, counted against Play's limits. Assets are on
 Aliaksei's machine at `~/dev_pers/screenshots/play/` and deliberately not in
 this repo (see `screenshots.md`).
+
+**The two shelf screenshots go stale with the shelf redesign**
+(`phone/03-your-shelf.png`, `tablet-7in/04-your-shelf.png`) — they show the
+old list: 44 dp covers, the "New course" button, a bin on every row. Reshoot
+only once the new shelf SHIPS; replacing them sooner makes the listing
+describe a build no tester has.
 
 - [x] App name, short description, full description — `listing.md`
 - [x] App icon — `graphics/icon-512.png` (512x512, 32-bit PNG **with** alpha)
