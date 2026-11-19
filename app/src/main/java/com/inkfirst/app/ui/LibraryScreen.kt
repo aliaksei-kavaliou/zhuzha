@@ -302,7 +302,6 @@ private fun Shelf(
         // pass, and a page holding no boards would never draw one.
         val perPage = ((usable + SHELF_SPACING) / (boardBlock + SHELF_SPACING))
             .toInt().coerceAtLeast(1)
-        android.util.Log.w("InkFirst", "SHELF maxH=$maxHeight maxW=$maxWidth face=$faceWidth x $faceHeight block=$boardBlock usable=$usable perPage=$perPage")
 
         // The new-book slot is the FIRST cell, not the last. Last would mean
         // hunting for it three pages in once the shelf fills; first means it

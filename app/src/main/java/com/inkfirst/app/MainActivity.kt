@@ -26,6 +26,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.inkfirst.app.data.courseStoreFor
+import com.inkfirst.core.currentChapter
 import com.inkfirst.app.ui.BackupScreen
 import com.inkfirst.app.ui.ExportScreen
 import com.inkfirst.app.ui.CourseDetailScreen
@@ -193,7 +194,37 @@ private fun InkFirstApp() {
             LibraryScreen(
                 onNewCourse = { nav.navigate(Routes.NEW_COURSE) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
-                onOpenCourse = { slug -> nav.navigate(Routes.courseDetail(slug)) },
+                // A BOOK YOU ARE READING OPENS WHERE YOU LEFT IT; one you
+                // have never opened shows its Contents.
+                //
+                // Tapping a book on the shelf always landed on the Contents,
+                // which is the right page for a book you have not started —
+                // you want to see what is in it — and the wrong one for the
+                // book you were in last night, where it is a toll gate
+                // between you and the sentence you stopped at.
+                //
+                // Same resolution as the cold-start resume above, and the
+                // same resulting stack: [Library, Reader], with no Contents
+                // between them. That shape is already handled — the Contents
+                // header navigates to LIBRARY by name rather than popping,
+                // precisely because a pop from [Library, Reader, Contents]
+                // landed back in the chapter you were trying to leave.
+                onOpenCourse = { slug ->
+                    val store = courseStoreFor(context)
+                    val course = store.load(slug)
+                    val chapter = course?.currentChapter
+                    if (chapter == null) {
+                        nav.navigate(Routes.courseDetail(slug))
+                    } else {
+                        nav.navigate(
+                            Routes.reader(
+                                slug,
+                                chapter.slug,
+                                chapter.lastBlockIndex.coerceAtLeast(0),
+                            ),
+                        )
+                    }
+                },
             )
         }
         composable(Routes.SETTINGS) {
