@@ -444,6 +444,29 @@ fun ReaderScreen(
      */
     var pendingNoteStroke by remember(chapterSlug) { mutableStateOf<InkStroke?>(null) }
     /**
+     * Whether the last attempt to write this chapter's ink failed.
+     *
+     * Ink that cannot be written is ink the reader loses on the next page
+     * turn, and they have to be told — see the footer. Scoped to the chapter
+     * and always set from the LAST attempt, so a condition that clears
+     * (space freed, a card remounted) takes the message away with it.
+     */
+    var inkSaveFailed by remember(chapterSlug) { mutableStateOf(false) }
+
+    /**
+     * The one place this screen writes ink.
+     *
+     * Six call sites did `strokes = updated; store.saveStrokes(...)` by hand,
+     * which is this file's recurring shape — and the day `saveStrokes` grew a
+     * return value, six places would otherwise have had to learn about it
+     * separately.
+     */
+    val persistStrokes: (List<InkStroke>) -> Unit = { updated ->
+        strokes = updated
+        inkSaveFailed = !store.saveStrokes(courseSlug, chapterSlug, updated)
+    }
+
+    /**
      * Drop a stroke that has been turned into a question or a note.
      *
      * One function because the rule has to be the same wherever it is
@@ -452,11 +475,7 @@ fun ReaderScreen(
      * passage is underlined and marked in the margin, the pointing is done.
      */
     val consumeStroke: (InkStroke?) -> Unit = { stroke ->
-        if (stroke != null && stroke in strokes) {
-            val updated = strokes - stroke
-            strokes = updated
-            store.saveStrokes(courseSlug, chapterSlug, updated)
-        }
+        if (stroke != null && stroke in strokes) persistStrokes(strokes - stroke)
     }
     // When non-null, the NoteView overlay shows this annotation for read + delete.
     var viewingAnnotation by remember(chapterSlug) { mutableStateOf<Annotation?>(null) }
@@ -711,7 +730,11 @@ fun ReaderScreen(
     val picturesOutstanding =
         if (outstandingWords.isEmpty()) null
         else stringResource(R.string.still_to_draw, outstandingWords.joinToString(" · "))
-    val readerStatus = when (val state = compileState) {
+    // AN ERROR OUTRANKS A REMINDER, the same way "what the app is doing"
+    // already outranks the tap hint. A reader whose drawing is not being kept
+    // needs to know before they turn the page and lose it.
+    val inkFailedLabel = stringResource(R.string.ink_not_saved)
+    val readerStatus = if (inkSaveFailed) inkFailedLabel else when (val state = compileState) {
         CompileState.Running -> "Rewriting this chapter…"
         is CompileState.Illustrating ->
             // A one-shot pass has no meaningful count — "the chapter picture
@@ -1168,11 +1191,7 @@ fun ReaderScreen(
                     focusRequester = focusRequester,
                     strokes = strokes,
                     fingerDraws = fingerDraws,
-                    onStrokeAdded = { added ->
-                        val updated = strokes + added
-                        strokes = updated
-                        store.saveStrokes(courseSlug, chapterSlug, updated)
-                    },
+                    onStrokeAdded = { added -> persistStrokes(strokes + added) },
                     onStrokeErased = { hit ->
                         // An eraser contact always dismisses any open chip
                         // (so an eraser tap in empty space closes it) AND
@@ -1182,11 +1201,7 @@ fun ReaderScreen(
                         // stayed, which read as "erase does nothing".
                         pendingGestureStroke = null
                         viewingStroke = null
-                        if (hit != null) {
-                            val updated = strokes - hit
-                            strokes = updated
-                            store.saveStrokes(courseSlug, chapterSlug, updated)
-                        }
+                        if (hit != null) persistStrokes(strokes - hit)
                     },
                     onStrokeTapped = { s -> viewingStroke = s },
                     onStrokeGesture = { g -> pendingGestureStroke = g },
@@ -1361,9 +1376,7 @@ fun ReaderScreen(
                     }
                 }
                 TextButton(onClick = {
-                    val updated = strokes - stroke
-                    strokes = updated
-                    store.saveStrokes(courseSlug, chapterSlug, updated)
+                    persistStrokes(strokes - stroke)
                     pendingGestureStroke = null
                 }) {
                     Text(stringResource(R.string.delete), color = Paper)
@@ -1414,9 +1427,7 @@ fun ReaderScreen(
                     }
                 }
                 TextButton(onClick = {
-                    val updated = strokes - stroke
-                    strokes = updated
-                    store.saveStrokes(courseSlug, chapterSlug, updated)
+                    persistStrokes(strokes - stroke)
                     viewingStroke = null
                 }) {
                     Text(stringResource(R.string.delete), color = Paper)

@@ -83,19 +83,19 @@ texture at its own ~5mm rhythm. The lockup spans x 230-830, so it survives a
 **RGBA**, and Play rejects a PNG with an alpha channel. The alpha is fully opaque
 (255 everywhere), so flattening onto white is lossless — only the channel goes.
 
-```python
-from PIL import Image
-im = Image.open(src)
-flat = Image.new("RGB", im.size, (255, 255, 255))
-flat.paste(im, mask=im.getchannel("A"))
-flat.save(dst, "PNG", optimize=True)
+```
+java tools/FlattenShot.java <in.png> <out.png>
 ```
 
-Check what you have before uploading — PNG colour type 2 is RGB, 6 is RGBA:
+It flattens onto white and then CHECKS what it wrote — PNG colour type lives
+at byte 25 of the header, 2 is RGB and 6 is RGBA — so a file that comes out of
+it is a file Play will take.
 
-```python
-d = open(f, 'rb').read(33); print(d[25])   # 2 = OK, 6 = has alpha
-```
+This used to be written here as four lines of Python using Pillow, which is
+the obvious way and **does not run on this machine**: there is no PIL in the
+system Python. A recipe in a document is only a recipe if it runs, and the
+repo already needs a JDK, which is the same argument `AnnotateFigures.java`
+is written from. One toolchain, not two.
 
 ## Which slot the Boox shots go in
 

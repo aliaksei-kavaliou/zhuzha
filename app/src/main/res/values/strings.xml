@@ -51,6 +51,7 @@
     <string name="compile_chapter">Compile chapter</string>
     <string name="delete">Delete</string>
     <!-- Translation. A control, so it follows the DEVICE, not the book. -->
+    <string name="ink_not_saved">Your drawing could not be saved — the device may be out of space.</string>
     <string name="translate">Translate</string>
     <string name="translating">Translating…</string>
     <string name="translation_downloading">Downloading the language pack…</string>

@@ -6,6 +6,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -585,14 +586,37 @@ class CourseStore(private val root: File) {
      * ink/<chapterSlug>.ink.json. Overwrites — the reader keeps the working
      * set in memory and writes the complete list on close. An empty list
      * deletes the file so unused chapters don't leave stubs.
+     *
+     * RETURNS FALSE RATHER THAN THROWING, because every caller is a touch
+     * handler. This used to let the exception out, and an ink directory the
+     * app could not write to took the whole app down the instant a stroke was
+     * lifted — the reader loses the page, not just the drawing. Seen on the
+     * emulator 2026-11-19 with an `ink/` folder created by `adb push` and so
+     * owned by `shell`, which is an environment artefact; the realistic one on
+     * a real device is a full disk, and that is not a reason to crash either.
+     * The caller says so in the footer — see `inkSaveFailed` in ReaderScreen.
      */
-    fun saveStrokes(courseSlug: String, chapterSlug: String, strokes: List<Stroke>) {
+    fun saveStrokes(courseSlug: String, chapterSlug: String, strokes: List<Stroke>): Boolean {
         val dir = File(root, "$courseSlug/ink").apply { mkdirs() }
         val file = File(dir, "$chapterSlug.ink.json")
         if (strokes.isEmpty()) {
+            // A delete that finds nothing is not a failure — an unused
+            // chapter has no file and should not leave a stub.
             file.delete()
-        } else {
-            file.writeText(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Stroke.serializer()), strokes))
+            return true
+        }
+        return try {
+            file.writeText(
+                json.encodeToString(
+                    kotlinx.serialization.builtins.ListSerializer(Stroke.serializer()),
+                    strokes,
+                ),
+            )
+            true
+        } catch (e: IOException) {
+            false
+        } catch (e: SecurityException) {
+            false
         }
     }
 
