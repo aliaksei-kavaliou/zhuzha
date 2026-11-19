@@ -4,18 +4,24 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,84 +52,116 @@ internal sealed interface GlossState {
 }
 
 /**
- * The translation, shown where the chip that asked for it was.
+ * The translation, as the same modal the note viewer uses.
  *
- * NOT A MODAL, and that is a display decision rather than a style one. The
- * other overlays in this app dim the page behind them with [Scrim], which on
- * a reflective panel means the controller repaints the whole screen twice —
- * once to put the dimming up and once to take it away. For a single glossed
- * word that is an absurd price. This paints one box at the foot of the page
- * and leaves the rest of the paper alone.
+ * IT WAS A BAR AT THE FOOT OF THE PAGE FIRST, on the reasoning that a scrim
+ * costs a full repaint on this panel and one glossed word should not. The
+ * device disagreed, and the report names the cost exactly: *"it looks strange
+ * in the bottom and you don't know naturally where to click to hide it"*. A
+ * panel that floats over the page with the page still live underneath gives
+ * the reader nothing to aim at — and the one thing they did aim at, the right
+ * edge, is a page-turn band everywhere else in the book.
  *
- * NOT A BLOCK EITHER. Nothing a reader does may repaginate, and a gloss
- * inserted into the flow would move the very line they are looking at out
- * from under their finger. It floats in the outer Box with the chips.
+ * The dimmed page IS the affordance. It says the page is not listening, so
+ * anywhere is safe to tap, and it is a sentence the reader has already been
+ * taught by [NoteViewOverlay]. Close is here for the same reason it is there:
+ * on a modal an explicit way out is furniture, not the Cancel that came off
+ * the chips. A chip sits in the page's own tap ladder and dismiss-by-tap is a
+ * verb the reader already has; a modal is a different thing wearing a
+ * different shape.
  *
- * It is dismissed by tapping the page, which is the verb the chips already
- * taught when Cancel came off them — [Gloss] counts as `chipOpen` for the
- * tap ladder, so that rung was already there and needed nothing new.
+ * STILL NOT A BLOCK. Nothing a reader does may repaginate, and a gloss in the
+ * flow would move the line out from under their own finger.
  */
 @Composable
 internal fun TranslationOverlay(
     gloss: Gloss,
     onDownload: () -> Unit,
-    modifier: Modifier = Modifier,
+    onClose: () -> Unit,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            // Clear of the footer line, at the same height the
-            // chips stand at — this panel answers one of them.
-            .padding(start = 16.dp, end = 16.dp, bottom = 64.dp)
-            .background(Paper)
-            .border(1.dp, Ink)
-            // Swallow taps on the panel itself: dismissal is a tap on the
-            // PAGE, and a reader reaching for the Download button must not
-            // lose the panel by missing it by two pixels.
-            .pointerInput(Unit) { detectTapGestures { /* swallow */ } }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Scrim)
+            .pointerInput(Unit) { detectTapGestures { onClose() } },
+        contentAlignment = Alignment.Center,
     ) {
-        // What was asked about, set as a quotation rather than as a heading:
-        // it is the reader's own selection coming back to them, and its job
-        // is to confirm that the right words were caught.
-        Text(
-            text = gloss.source,
-            fontFamily = FontFamily.Serif,
-            fontStyle = FontStyle.Italic,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            color = Muted,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        HorizontalDivider(thickness = 1.dp, color = Hairline)
-        when (val s = gloss.state) {
-            is GlossState.Done -> Text(
-                text = s.text,
-                fontFamily = FontFamily.Serif,
-                fontSize = 18.sp,
-                lineHeight = 26.sp,
-                color = Ink,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .background(Paper)
+                .border(1.dp, Hairline)
+                // Swallow taps on the card: a reader reaching for Download
+                // must not lose the panel by missing it by two pixels.
+                .pointerInput(Unit) { detectTapGestures { /* swallow */ } }
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = gloss.toName.uppercase(),
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                color = Muted,
             )
-            // NO SPINNER. E-ink cannot animate, and a progress indicator on
-            // this panel would either not move or cost a repaint per frame.
-            // A sentence that says what is happening is the whole of the
-            // feedback this device can give.
-            GlossState.Working -> Status(stringResource(R.string.translating))
-            GlossState.Downloading -> Status(stringResource(R.string.translation_downloading))
-            GlossState.NeedsPack -> {
-                Status(stringResource(R.string.translation_pack_needed, gloss.toName))
-                TextButton(onClick = onDownload) {
+            // What was asked about, set as a quotation rather than a heading:
+            // it is the reader's own selection coming back to them, and its
+            // job is to confirm the right words were caught.
+            Text(
+                text = "\"${gloss.source.trim()}\"",
+                fontFamily = FontFamily.Serif,
+                fontStyle = FontStyle.Italic,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = Muted,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+            HorizontalDivider(color = Hairline)
+            when (val s = gloss.state) {
+                // Selectable, like the note viewer's body — a reader who
+                // wants the translated phrase somewhere else should not have
+                // to retype Cyrillic by eye.
+                is GlossState.Done -> SelectionContainer {
                     Text(
-                        text = stringResource(R.string.translation_download),
+                        text = s.text,
                         fontFamily = FontFamily.Serif,
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
+                        lineHeight = 25.sp,
                         color = Ink,
                     )
                 }
+                // NO SPINNER. E-ink cannot animate, and a progress indicator
+                // would either not move or cost a repaint per frame. A
+                // sentence saying what is happening is the whole of the
+                // feedback this device can give.
+                GlossState.Working -> Status(stringResource(R.string.translating))
+                GlossState.Downloading -> Status(stringResource(R.string.translation_downloading))
+                GlossState.NeedsPack ->
+                    Status(stringResource(R.string.translation_pack_needed, gloss.toName))
+                is GlossState.Failed -> Status(s.label)
             }
-            is GlossState.Failed -> Status(s.label)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (gloss.state is GlossState.NeedsPack) {
+                    TextButton(onClick = onDownload) {
+                        Text(stringResource(R.string.translation_download), color = Ink)
+                    }
+                } else {
+                    // Holds the row's shape so Close does not jump sideways
+                    // between states on a panel that has no animation to
+                    // soften the move.
+                    Box(Modifier)
+                }
+                TextButton(onClick = onClose) {
+                    Text(stringResource(R.string.close), color = Ink)
+                }
+            }
         }
     }
 }
@@ -133,8 +171,8 @@ private fun Status(text: String) {
     Text(
         text = text,
         fontFamily = FontFamily.Serif,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
         color = Ink,
     )
 }

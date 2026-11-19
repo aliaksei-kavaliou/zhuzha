@@ -528,7 +528,14 @@ fun ReaderScreen(
     // The Ask toolbar for the paged content — intercepts text-selection UI.
     // Hoisted to ReaderScreen scope so the floating chip can live in the outer
     // Box (which is what supports Alignment.BottomCenter).
-    val clipboard = LocalClipboardManager.current
+    // A clipboard OF OUR OWN, not the device's. See [PrivateClipboard]: the
+    // only thing this app ever copies is the selection it is about to read
+    // back, and writing that to the real clipboard made Android 13 throw a
+    // floating preview panel over the page every single time. Reported from
+    // the emulator 2026-11-19, with Translate making it frequent enough to
+    // be unbearable — but Ask and Add note had been doing it since the chip
+    // existed.
+    val clipboard = remember { PrivateClipboard() }
     // The toolbar is remembered, so it must not capture a lambda that
     // closes over composable state — that is the stale-closure trap, and
     // it would also force every collaborator to be declared above it. The
@@ -1126,7 +1133,14 @@ fun ReaderScreen(
                 },
             )
 
-            CompositionLocalProvider(LocalTextToolbar provides askToolbar) {
+            // The clipboard goes in beside the toolbar, because it is the
+            // same interception: Compose's selection code copies through
+            // whatever LocalClipboardManager provides, and in this subtree
+            // that is a variable rather than the device.
+            CompositionLocalProvider(
+                LocalTextToolbar provides askToolbar,
+                LocalClipboardManager provides clipboard,
+            ) {
                 PagedContent(
                     labels = labels,
                     fontScale = fontScale,
@@ -1399,16 +1413,14 @@ fun ReaderScreen(
             }
         }
 
-        // The translation itself, in the place the chip that asked for it
-        // was standing. See [TranslationOverlay] for why it is not a modal
-        // and not a block.
+        // The translation. A modal like the note viewer — see
+        // [TranslationOverlay] for why it stopped being a bar at the foot of
+        // the page.
         gloss?.let { g ->
             TranslationOverlay(
                 gloss = g,
                 onDownload = downloadPack,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .onGloballyPositioned { lastChipBounds = it.boundsInRoot() },
+                onClose = { gloss = null },
             )
         }
 

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 
@@ -17,10 +18,40 @@ import androidx.compose.ui.platform.TextToolbarStatus
  *
  * Getting the selected text out of Compose is trickier than it sounds:
  * TextToolbar's API gives us the copy callback but not the selection string.
- * The workaround: call the copy callback (which puts the selection on the
- * clipboard), then read the clipboard. Not elegant, but reliable across
- * Compose versions and doesn't rely on internal APIs.
+ * The workaround: call the copy callback, then read what it wrote. Not
+ * elegant, but reliable across Compose versions and doesn't rely on internal
+ * APIs.
+ *
+ * WHAT IT WRITES TO IS [PrivateClipboard], NOT THE SYSTEM CLIPBOARD, and
+ * that is the whole of the fix for the floating "book ⧉ ⎙" panel Android 13
+ * raises over the page every time something is copied. There is no API to
+ * suppress that overlay — SystemUI draws it on any clip write, and
+ * EXTRA_IS_SENSITIVE only hides the TEXT inside it, not the panel. The way
+ * out is not to write a clip at all.
  */
+/**
+ * A [ClipboardManager] that is only a variable.
+ *
+ * Compose's selection code copies through whatever `LocalClipboardManager`
+ * provides, so providing this one in the reader's subtree means the copy
+ * callback hands the selected text straight back to us and the system
+ * clipboard is never touched. Nothing else in this app copies anything —
+ * checked — so nothing loses a clipboard it was using.
+ *
+ * It is deliberately NOT a pass-through. Forwarding to the real clipboard
+ * "as well" would put the overlay back, and the reader did not ask for the
+ * sentence they are translating to end up in their next message.
+ */
+internal class PrivateClipboard : ClipboardManager {
+    private var held: AnnotatedString? = null
+
+    override fun setText(annotatedString: AnnotatedString) {
+        held = annotatedString
+    }
+
+    override fun getText(): AnnotatedString? = held
+}
+
 class AskTextToolbar(
     private val clipboard: ClipboardManager,
     private val onAsk: (String) -> Unit,
