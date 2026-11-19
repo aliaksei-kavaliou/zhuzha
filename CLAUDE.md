@@ -210,6 +210,16 @@ given; what follows is only the rule.
   must be hit-tested and passed IN as a rung: on the pen path a Compose `clickable` under the
   overlay never runs. A detector drops any gesture a child consumed — checked as the deltas
   arrive, since a scrolling child has nothing left to consume on release.
+- **THE READER'S CLIPBOARD IS NOT OURS TO WRITE TO.** `AskTextToolbar` reads a selection
+  by calling Compose's copy callback and reading the clip back, because `TextToolbar` hands
+  over the callback and not the string — and every clip write makes Android 13 throw a
+  floating `book ⧉ ⎙` panel over the page. No API suppresses it:
+  `ClipDescription.EXTRA_IS_SENSITIVE` hides the TEXT inside the panel, not the panel. So
+  do not write a clip — `PrivateClipboard` is a `ClipboardManager` that is only a variable,
+  provided into the reader's subtree beside `LocalTextToolbar`. Not a pass-through, on
+  purpose: the sentence a reader is translating is not something they asked to have turn up
+  in their next message. Ask and Add note had done this since the chip existed; Translate
+  only made it frequent enough to notice. (2026-11-19)
 - **A `pointerInput` CAPTURES what it reads, so anything the tap ladder consults must be
   one of its KEYS.** The page-body detector read `chipOpen` while keyed only on
   `(pageIndex, pages.size, menuOpen)` and so saw whatever that value was when the block
@@ -413,9 +423,10 @@ chapter open. (2026-11-09)
       already raised an advisory download-size warning on at versionCode 4. Three ways:
       ship it as is; put it behind on-demand Play Feature Delivery so only readers who
       translate pay; or drop the feature. Nothing else in the slice depends on which.
-      **Also still unseen on e-ink** — the gloss panel is a bordered white box over the
-      page foot, and whether a reader can read six lines of Cyrillic in it on the panel is
-      not a question the emulator answers.
+      **Also still unseen on e-ink** — the gloss is the same modal as the note viewer
+      (scrim, centred card, Close), so it carries `Scrim`, and what a full-page dim costs
+      in repaints on the real panel is not a question the emulator answers. Nor is whether
+      six lines of Cyrillic are readable in it.
       **And the manual says nothing about it yet**, deliberately: the manual is
       documentation of the APK, and writing a chapter section for a feature that might be
       cut over its size is work spent twice.
