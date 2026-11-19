@@ -210,6 +210,14 @@ given; what follows is only the rule.
   must be hit-tested and passed IN as a rung: on the pen path a Compose `clickable` under the
   overlay never runs. A detector drops any gesture a child consumed — checked as the deltas
   arrive, since a scrolling child has nothing left to consume on release.
+- **A `pointerInput` CAPTURES what it reads, so anything the tap ladder consults must be
+  one of its KEYS.** The page-body detector read `chipOpen` while keyed only on
+  `(pageIndex, pages.size, menuOpen)` and so saw whatever that value was when the block
+  last restarted. Invisible for two months, because every chip left the ink overlay
+  drawing and the OVERLAY owns the taps on that path — and it is recomposed with the live
+  value. The first thing to stand the overlay down showed it at once: its taps arrived at
+  a stale `false` and tapping the page did nothing at all. `menuOpen` was already a key
+  for exactly this reason. (2026-11-19)
 - **Side buttons are taken at the Activity's door** (`MainActivity.dispatchKeyEvent` +
   `ui/PageKeys.kt`). A Compose key handler only fires while its subtree holds focus, and on
   the pen path focus moves constantly. Screens claim the keys with `PageKeys.register`; last
@@ -272,6 +280,14 @@ given; what follows is only the rule.
   BOOK (block labels, byline, the words the EPUB prints); everything else is
   `res/values/strings.xml` and follows the DEVICE. The shelf is the shelf and the book is the
   book — that is what Kindle and Books do. (2026-10-02)
+- **A translation's SOURCE is the book's language and its TARGET is the reader's**, which
+  is the same line. `course.language` is fixed for the life of a book; `translate_into` is
+  a device setting that defaults to the device locale. There is no off switch, because one
+  of three honest conditions already hides the button — the two are equal, the name does
+  not resolve, or ML Kit does not carry it. `langCodeOrNull` is the ONE table and
+  `langCode` is the EPUB's `"en"` fallback laid on top of it: an invalid `xml:lang` gets a
+  file rejected, but a translator handed "en" for a book it could not identify reads
+  Belarusian as English. (2026-11-19)
 - **The UI is English only, and that is a decision, not an omission.** Another language is one
   `values-xx` folder. `BookChromeLiteralsTest` guards both halves.
 - A counted string must not inflect AND must join cleanly — write `×{n}`.
@@ -389,6 +405,20 @@ chapter open. (2026-11-09)
   knows", not a new height or a new bound.
 
 ## Open items
+
+- [ ] **TRANSLATION SHIPS 15.6 MB OF NATIVE CODE, AND THAT IS A DECISION NOT YET MADE
+      (2026-11-19).** `libtranslate_jni.so` is ML Kit's engine itself, in the APK, before
+      any language pack — 15.6 MB arm64, 11.1 MB armeabi-v7a. A bundle splits by ABI so a
+      device downloads one, but this roughly DOUBLES the native payload of an app Play
+      already raised an advisory download-size warning on at versionCode 4. Three ways:
+      ship it as is; put it behind on-demand Play Feature Delivery so only readers who
+      translate pay; or drop the feature. Nothing else in the slice depends on which.
+      **Also still unseen on e-ink** — the gloss panel is a bordered white box over the
+      page foot, and whether a reader can read six lines of Cyrillic in it on the panel is
+      not a question the emulator answers.
+      **And the manual says nothing about it yet**, deliberately: the manual is
+      documentation of the APK, and writing a chapter section for a feature that might be
+      cut over its size is work spent twice.
 
 - [ ] **THE SHELF HAS NEVER BEEN SEEN ON E-INK, and that is the gate before the next
       upload.** Merged to `main` as `19dee06` and verified on two emulators — the
