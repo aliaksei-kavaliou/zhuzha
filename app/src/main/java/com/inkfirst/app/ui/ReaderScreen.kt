@@ -2172,6 +2172,9 @@ private fun PagedContent(
             // holding from the page before.
             val pageItems = pages.getOrNull(pageIndex).orEmpty()
             val inkableIndices = pageItems.filterNot { isAnswerPiece(it.block) }.map { it.index }
+            // The block the renderer passes atPageTop = true, from the one
+            // place that decides it: RenderBlock is called with `i == 0`.
+            val pageTopIndex = pageItems.firstOrNull()?.index
             val pageBlockRange = if (inkableIndices.isEmpty()) {
                 IntRange.EMPTY
             } else {
@@ -2514,6 +2517,7 @@ private fun PagedContent(
                             val markLineHeight = bodyLineHeightOf(
                                 anchor, widthPx, density, measurer,
                                 fontScale, lineSpacing, badgeHeightPx,
+                                atPageTop = raw.blockIndex == pageTopIndex,
                             )
                             val verticalMark = isVerticalMarkStroke(raw, markLineHeight)
                             val enriched = if (anchor != null) {
@@ -2530,12 +2534,13 @@ private fun PagedContent(
                                         raw, blocks, blockTopsInRoot,
                                         inkableIndices.toSet(), overlayTopInRoot,
                                         widthPx, measurer, density, fontScale, lineSpacing,
-                                        badgeHeightPx,
+                                        badgeHeightPx, pageTopIndex,
                                     )
                                 } else {
                                     extractStrokeText(
                                         raw, anchor, widthPx, measurer, density,
                                         fontScale, lineSpacing,
+                                        atPageTop = raw.blockIndex == pageTopIndex,
                                         badgeHeightPx = badgeHeightPx,
                                     )
                                 }
@@ -5165,6 +5170,8 @@ private fun extractMarkedPassage(
     fontScale: Float,
     lineSpacing: Float,
     badgeHeightPx: (String) -> Float,
+    /** Index of the page's first block, or null. See [blockTextGeometry]. */
+    pageTopIndex: Int?,
 ): String? {
     if (stroke.blockIndex !in onPage) return null
     val anchorTop = blockTopsInRoot[stroke.blockIndex]?.minus(overlayTopInRoot)
@@ -5183,6 +5190,7 @@ private fun extractMarkedPassage(
         )
         val part = extractStrokeText(
             moved, block, widthPx, measurer, density, fontScale, lineSpacing,
+            atPageTop = index == pageTopIndex,
             allowNearMiss = false,
             badgeHeightPx = badgeHeightPx,
         )
@@ -5250,6 +5258,12 @@ private fun blockTextGeometry(
     fontScale: Float,
     lineSpacing: Float,
     badgeHeightPx: (String) -> Float,
+    /**
+     * Whether this block is the FIRST on its page, which only a heading
+     * cares about: [HeadingBlock] drops its leading spacer there, and the
+     * block top reported to the ink overlay moves with it.
+     */
+    atPageTop: Boolean,
 ): BlockTextGeometry? = with(density) {
     val bodyStyle = bodyTextStyle(fontScale, lineSpacing)
     return@with when (block) {
@@ -5260,13 +5274,54 @@ private fun blockTextGeometry(
             leftOffsetPx = 0f,
             topOffsetPx = 0f,
         )
-        is Block.Heading -> BlockTextGeometry(
-            plain = block.inlines.plainText(),
-            style = bodyStyle,
-            widthPx = widthPx,
-            leftOffsetPx = 0f,
-            topOffsetPx = 0f,
-        )
+        is Block.Heading -> {
+            // A HEADING IS NOT BODY TEXT, AND IT DOES NOT START AT THE
+            // BLOCK'S TOP. Measuring it as a paragraph at offset zero was
+            // wrong twice over, and the two errors pointed the same way.
+            //
+            // [HeadingBlock] emits Spacer/Text/Spacer, and the top reported
+            // to the ink overlay is the whole column's — so an h2's glyphs
+            // sit 32dp lower than the measure put them. And the type is
+            // 24sp bold on a tight 1.2 leading, not 18sp body on 30sp: the
+            // line box came out ~15px short and a long title wrapped into
+            // fewer lines than it draws.
+            //
+            // Together that displaced the heading's only line by about a
+            // line and a half. A ring drawn neatly round a word in a title
+            // missed every line, failed the near-miss bound, and raised no
+            // chip; the rings that DID work were the ones tall enough to
+            // reach up into the phantom box. Reported from the emulator
+            // 2026-11-19 — four marks on one heading, the two short ones
+            // silent and the two tall ones fine.
+            //
+            // Keep these in step with [HeadingBlock] and with the
+            // paginator's own copy in Paginator.estimateHeight.
+            val (baseSize, topPad) = when (block.level) {
+                1 -> 30.sp to 40.dp
+                2 -> 24.sp to 32.dp
+                3 -> 20.sp to 26.dp
+                else -> 18.sp to 22.dp
+            }
+            val fontSize = baseSize * fontScale
+            BlockTextGeometry(
+                // Measure what is DRAWN: the renderer strips "Chapter 5:"
+                // from an h1, so the words a stroke can land on are the
+                // stripped ones.
+                plain = block.inlines.plainText().let {
+                    if (block.level == 1) stripChapterPrefix(it) else it
+                },
+                style = TextStyle(
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = fontSize,
+                    // Headings ignore lineSpacing — always tight.
+                    lineHeight = fontSize * 1.2f,
+                ),
+                widthPx = widthPx,
+                leftOffsetPx = 0f,
+                topOffsetPx = if (atPageTop) 0f else topPad.toPx(),
+            )
+        }
         is Block.BulletItem, is Block.OrderedItem -> {
             val prefix = if (block is Block.OrderedItem) "${block.n}. " else "• "
             val inlines = when (block) {
@@ -5349,9 +5404,16 @@ private fun bodyLineHeightOf(
     fontScale: Float,
     lineSpacing: Float,
     badgeHeightPx: (String) -> Float,
+    /** See [blockTextGeometry] — a heading at the top of a page loses its spacer. */
+    atPageTop: Boolean,
 ): Float {
     val geometry = block
-        ?.let { blockTextGeometry(it, widthPx, density, measurer, fontScale, lineSpacing, badgeHeightPx) }
+        ?.let {
+            blockTextGeometry(
+                it, widthPx, density, measurer, fontScale, lineSpacing,
+                badgeHeightPx, atPageTop,
+            )
+        }
         ?.takeIf { it.plain.isNotBlank() }
     val layout = if (geometry != null) {
         measurer.measure(
@@ -5399,7 +5461,10 @@ private fun strokeIsInWorkingRoom(
     if (fence.params["space"] == "none") return false
     if (stroke.points.isEmpty() || widthPx <= 0) return false
     val geometry = blockTextGeometry(
+        // A fence, whose text offset is its own border and padding — the
+        // page-top flag only ever moves a heading.
         block, widthPx, density, measurer, fontScale, lineSpacing, badgeHeightPx,
+        atPageTop = false,
     ) ?: return false
     if (geometry.plain.isBlank()) return false
     val layout = measurer.measure(
@@ -5425,6 +5490,8 @@ private fun extractStrokeText(
     density: Density,
     fontScale: Float,
     lineSpacing: Float,
+    /** See [blockTextGeometry] — a heading at the top of a page loses its spacer. */
+    atPageTop: Boolean,
     /**
      * Whether a stroke that misses every line may still claim the nearest
      * one. True for the block a stroke is anchored to, where a near miss is
@@ -5437,7 +5504,7 @@ private fun extractStrokeText(
     badgeHeightPx: (String) -> Float = { 0f },
 ): String? {
     val geometry = blockTextGeometry(
-        block, widthPx, density, measurer, fontScale, lineSpacing, badgeHeightPx,
+        block, widthPx, density, measurer, fontScale, lineSpacing, badgeHeightPx, atPageTop,
     ) ?: return null
     val plain = geometry.plain
     if (plain.isBlank() || stroke.points.isEmpty() || widthPx <= 0) return null
