@@ -15,7 +15,7 @@ The user says "I want to learn X, I have N minutes/day." The app (via Gemini API
 
 The chosen style key is stored in `course.json` and drives prompt selection for all generation calls. The user reads paginated chapters, selects text to ask the AI about it, takes notes (typed first, stylus handwriting later), and tracks progress chapter by chapter.
 
-Name: **Zhuzha**, Aliaksei's dog — black with a white chest, which is the whole palette an e-ink screen has, and the launcher icon is her head. It means nothing else on purpose; nine rounds of naming proved every word that MEANS something is already somebody's app. Renamed from InkFirst on 2026-10-12 (a real iOS app owns that name); `applicationId` is `app.zhuzha`, domain `zhuzha.app`. Dated entries below predate the rename and still say InkFirst — they are a record of what happened, not current naming.
+Name: **Zhuzha**, Aliaksei's dog — black with a white chest, which is the whole palette an e-ink screen has, and the launcher icon is her head. Nine rounds of naming proved every word that MEANS something is already somebody's app, so a coined one was the point. **It turns out not to be coined: *zhuzh* / *zhoosh* is British slang, out of Polari and popularised by *Queer Eye*, meaning to liven something up — "zhuzh it up" (learned 2026-11-19).** Harmless and arguably apt, and no weaker as a mark, since *Zhuzha* is still arbitrary for software. Recorded because the line used to claim the opposite. Renamed from InkFirst on 2026-10-12 (a real iOS app owns that name); `applicationId` is `app.zhuzha`, domain `zhuzha.app`. Dated entries below predate the rename and still say InkFirst — they are a record of what happened, not current naming.
 
 ## Target device & constraints
 
@@ -406,6 +406,12 @@ chapter open. (2026-11-09)
 - **Measure before deciding, and verify the claim where it can actually be seen.** The
   emulator cannot judge greys, sub-pixel geometry, or anything the pen driver draws; the panel
   cannot be reached from a unit test. Say what was PROVED and what was inferred.
+- **A size measured on disk is not the size that is downloaded.** AGP packages native
+  libraries uncompressed so the loader can map them, so a `.so` listed at its full length is
+  the INSTALL footprint; the bundle carries it deflated and that is what the reader fetches.
+  The translation engine is 15.6 MB by one measure and 6.47 MB by the other, and a decision
+  sat open for a day on the wrong one. Check that the measured quantity is the one the
+  decision turns on. (2026-11-20)
 - **An app that spins is a stack trace, not a bisect.** `adb shell kill -3 <pid>` dumps
   `/data/anr/` and the main thread's frames name the culprit in one step.
 - **A rule argued from a cost should be re-read when the cost goes.** The frame came off the
@@ -416,84 +422,94 @@ chapter open. (2026-11-09)
 
 ## Open items
 
-- [ ] **TRANSLATION SHIPS 15.6 MB OF NATIVE CODE, AND THAT IS A DECISION NOT YET MADE
-      (2026-11-19).** `libtranslate_jni.so` is ML Kit's engine itself, in the APK, before
-      any language pack — 15.6 MB arm64, 11.1 MB armeabi-v7a. A bundle splits by ABI so a
-      device downloads one, but this roughly DOUBLES the native payload of an app Play
-      already raised an advisory download-size warning on at versionCode 4. Three ways:
-      ship it as is; put it behind on-demand Play Feature Delivery so only readers who
-      translate pay; or drop the feature. Nothing else in the slice depends on which.
-      **MEASURED 2026-11-19, so the options are now known rather than guessed.**
-      *It cannot be made smaller.* `libtranslate_jni.so` is a neural translation ENGINE —
-      a decoder plus tokenizers for ~60 languages — not a dictionary lookup; only the
-      per-language weights are downloaded. And there is no Play-Services-hosted variant:
-      `com.google.android.gms:play-services-mlkit-translate` is **404** on Google's Maven
-      while `play-services-mlkit-text-recognition` is 200. Translation is bundled-only.
-      *The device's own dictionary is reachable, and it is NOT device-agnostic.*
-      `PROCESS_TEXT` on the Boox offers `com.onyx.dict` with BOTH a translation and an
-      explanation (dictionary) activity — exactly the idea — but on a stock phone
-      emulator it offers only TalkBack. **`ACTION_TRANSLATE` resolves on BOTH**, to
-      `com.google.android.googlequicksearchbox`. So the zero-byte route exists, and it
-      costs a full app switch into an animated colour UI, with no way to quote the source
-      beside the answer or to keep the reader's place on screen.
-      *And Play Feature Delivery has a catch worth knowing before choosing it:* a module
-      is fetched by `SplitInstallManager` from PLAY, so a sideloaded build — which is how
-      this app reaches the Boox during development, and how anyone building from source
-      would get it — would have no translation at all. That argues for the intent route as
-      the FALLBACK rather than as the alternative.
-      **Also still unseen on e-ink** — the gloss is the same modal as the note viewer
-      (scrim, centred card, Close), so it carries `Scrim`, and what a full-page dim costs
-      in repaints on the real panel is not a question the emulator answers. Nor is whether
-      six lines of Cyrillic are readable in it.
-      **And the manual says nothing about it yet**, deliberately: the manual is
-      documentation of the APK, and writing a chapter section for a feature that might be
-      cut over its size is work spent twice.
+- [x] **TRANSLATION SHIPS BUNDLED — and 15.6 MB was the wrong unit (settled 2026-11-20).**
+      Measured by building both release bundles and reading their directories. 15.6 MB is
+      `libtranslate_jni.so` UNCOMPRESSED, which is what it occupies ON DISK after install;
+      the bundle carries it DEFLATED at **6.47 MB**, and with ML Kit's dex the feature
+      costs **~7.0 MB of DOWNLOAD** on arm64 — 19.23 MB to 26.30 MB, against a 200 MB
+      ceiling, and a device fetches one ABI and never both. The advisory warning at
+      versionCode 4 stays advisory.
+      **Play Feature Delivery is REJECTED, and not over the 7 MB.** A module is fetched by
+      `SplitInstallManager` from PLAY, so the Boox — which gets this app by sideload every
+      build — and anyone building from the GPL source would have no translation at all. It
+      also buys a second module, a progress state and a new class of failure for a feature
+      that works. **The intent route is rejected by decision**: Aliaksei does not want the
+      screen switch into another app.
+      *The record was stale in two places and both came off:* the gloss modal HAS been seen
+      on the panel (2026-11-19 — `Scrim` dims cleanly, nothing dithers, 163 ms on device),
+      and the manual DOES describe it (chapter 3, with all three device screenshots).
+
+- [ ] **THE MANUAL DOCUMENTS NO BOOKMARKS AT ALL, and that is now one section rather
+      than two (opened 2026-11-20).** Checked while asking whether the shelf's new mark
+      needed a mention: the word does not appear in any of the five chapters. Neither the
+      reader's **Bookmark this page**, nor the ribbon it puts in the header, nor the
+      pennant the shelf now wears on the book you were last in. Because those are ONE
+      symbol since 2026-11-20, one section covers all of it — which is the argument for
+      having reused the shape rather than invented a shelf mark.
+      *Not written yet, deliberately, for three reasons.* A manual figure is shot on the
+      BOOX by rule and the device is not connected. The prose may carry no figure fence
+      in the meantime — an empty slot prints its brief and "Draw N figures" fills a
+      screenshot slot with a cartoon — which is the precedent chapter 3's translation
+      section set. And it ships in the same versionCode as the shelf, never before: the
+      manual travels inside the APK it describes, so a tester on 4 correctly has the
+      manual for 4.
+      *The manual is NOT stale on the shelf otherwise* — chapter 4 already says "the empty
+      card standing at the front of your shelf" and chapter 5 "long press on its cover",
+      both of which match the redesign.
+
+- [ ] **R8 IS OFF, AND IT IS THE SIZE LEVER IN THIS APP (opened 2026-11-20).** Measured
+      while answering the translation question: the dex is **12.52 MB** compressed, nearly
+      twice the translation engine's wire cost, because `isMinifyEnabled = false`. Enabling
+      it is also the only way to satisfy Play's "no deobfuscation file" advisory. Estimated
+      35-50% off the dex on a Compose + Ktor + serialization app — ESTIMATED, not measured,
+      and must not be quoted as if it were. Needs keep rules for Ktor,
+      kotlinx.serialization and the Onyx SDK, and a mis-shrunk release fails at RUNTIME
+      where no unit test here would catch it. Its own piece of work, with eyes on the
+      device. Not while the closed-testing clock is running.
 
 - [ ] **THE SHELF HAS NOW BEEN SEEN ON E-INK (2026-11-19) — three of five answered.**
-      The **2 dp board rule** reads as a shelf, the **dog-ear crease** survives at 1.5 dp,
-      and **ink vs muted** on the progress line is clean with no dithering. Still open: the
+      The **2 dp board rule** reads as a shelf and **ink vs muted** on the progress line is
+      clean with no dithering. The dog-ear crease survived at 1.5 dp — and **THE DOG-EAR
+      ITSELF IS GONE (2026-11-20), replaced by the reader's own BOOKMARK PENNANT**, one
+      shape now defined once in `ui/BookmarkPennant.kt` and drawn by both screens. What the
+      panel must still judge there is the **1.5 dp paper OUTLINE**, which is ~2.8 px on this
+      density and is the only thing holding the mark up on a dark cover: measured against a
+      solid-black ground, the pennant reads with it and is COMPLETELY INVISIBLE without it.
+      Still open: the
       **board gap at the foot of a page** (five books plus the slot filled two rows exactly,
       so there was no leftover space to judge) and **long-press to delete with the STYLUS**.
       The **automatic book cover drew for the first time** — see worklog. Note that a
       STARTED book now opens into the reader, so it does not get its cover until the reader
       goes to Contents on purpose.
-      **To discuss: make the dog-ear BLACK** so it reads against busy artwork — risky where
-      the corner is already dark — or ask the cover prompt for quiet white bands top and
-      bottom the way real jackets have, which gives the ear somewhere to live. Or the
-      inverse. Aliaksei's idea, 2026-11-19, deliberately not acted on.
+      *Settled 2026-11-20, and the premise was wrong twice over — see worklog.* The white
+      flap was invisible on every cover in the APK (measured: 8 of 8 corners at 239-254
+      luma, because the house style ORDERS a pure white background), so "risky where the
+      corner is already dark" was a risk this app's own covers cannot have. Filling it black
+      fixed that; Zhuzha's head reversed out of the fold was tried and dropped; and the
+      answer in the end was Aliaksei's — use the BOOKMARK PENNANT the reader already knows,
+      with a paper outline so it reads on any ground. The cover-prompt "white bands" idea is
+      dead: the corners are already white, which is the problem and not the cure.
       *Original entry:* Merged to `main` as `19dee06` and verified on two emulators — the
       panel-geometry `boox_go7` AVD and a phone — but every remaining question is one
       only the glass can answer. **Merging was not releasing; building a versionCode
       is.** Five things to look at in one sitting, since they are all on the same
       screen: the **2 dp board rule** (shelf, or a bar?); the **dog-ear crease** at
       1.5 dp with a hairline flap, which is exactly the sub-pixel geometry the hairline
-      rule warns about; **ink vs muted** on the progress line, through dithering; the
+      rule warns about (the dog-ear has since been replaced outright); **ink vs muted**
+      on the progress line, through dithering; the
       **board gap at the bottom of a page**, where leftover space is spread between
       boards and may read as two unrelated rows; and **long-press to delete with the
       STYLUS**, which is where touch assumptions in this project go wrong. Separately,
       **the automatic book cover has never actually drawn** — there is no API key on the
       emulator, so only the silent no-key path has run.
-      **THE MANUAL'S SCREENSHOT DEBT, all of it needing the BOOX** — settled 2026-11-19,
-      and scoped: a MANUAL figure is shot on the device, whatever the panel-geometry AVD
-      can technically produce. That is not a rule about screenshots in general, and the
-      two classes must not be conflated — the Play listing's PHONE set is shot on the
-      emulator by recipe (`docs/play/screenshots.md`, "Regenerating the phone set"), and
-      only its `tablet-7in` set is Boox-native. Three asset classes, three rules, which is
-      a sentence that file already had to write once.
-      1. `03-asking-the-book-questions-1.png` is stale TWICE over. It shows a **Cancel**
-         button that no longer exists AND is missing **Translate**, which chapter 3 now
-         describes. Re-shoot the raw into `tools/figures-raw/`, then re-run
-         `tools/AnnotateFigures.java` — and the ring in `tools/figure-marks.txt` needs new
-         fractions, because `0.250 0.848 0.482 0.928` was measured around "Ask about this"
-         in a chip of a different width.
-      2. **A shot of Settings' "Translate into" row** is wanted, cropped like
-         `02-writing-on-the-page-3.png`. Chapter 3's new section names the control and has
-         no picture of it.
-      3. **A shot of the translation panel itself** — the dimmed page with the modal over
-         it — which is the one picture that shows what the feature actually gives you.
-      Chapter 3's prose for (2) and (3) is written and deliberately carries NO figure
-      fence: a bundled book must never ship an empty slot, because it prints its brief and
-      "Draw N figures" will fill a screenshot slot with a cartoon.
+      **THE MANUAL'S SCREENSHOT DEBT IS PAID (2026-11-19)** — all three shot on the
+      device: `03-asking-the-book-questions-1.png` re-shot with the current chip (its ring
+      re-measured to `0.244 0.741 0.448 0.893`), plus `-3` Settings' Translate into row and
+      `-4` the translation panel. What still binds is the SCOPING: a MANUAL figure is shot
+      on the device, whatever the panel-geometry AVD can technically produce, and that is
+      not a rule about screenshots in general — the Play listing's PHONE set is shot on the
+      emulator by recipe (`docs/play/screenshots.md`, "Regenerating the phone set") and only
+      its `tablet-7in` set is Boox-native. Three asset classes, three rules.
       **And the Play listing's two shelf screenshots are now stale**
       (`phone/03-your-shelf.png`, `tablet-7in/04-your-shelf.png`) — reshoot them only
       once this ships, or the listing describes a build no tester has.

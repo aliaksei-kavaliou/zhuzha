@@ -82,7 +82,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
@@ -3091,20 +3090,11 @@ private fun ReaderHeader(
                 // page's right margin instead of 8dp inside it.
                 modifier = Modifier.offset(x = 8.dp),
             ) {
-                Canvas(modifier = Modifier.size(width = 14.dp, height = 20.dp)) {
-                    val w = size.width
-                    val h = size.height
-                    val notch = h * 0.28f
-                    val path = Path().apply {
-                        moveTo(0f, 0f)
-                        lineTo(w, 0f)
-                        lineTo(w, h)
-                        lineTo(w / 2, h - notch)
-                        lineTo(0f, h)
-                        close()
-                    }
-                    drawPath(path, color = Ink)
-                }
+                // The shape lives in [BookmarkPennant]: the Library shelf
+                // draws the same pennant, larger and outlined, on the book
+                // you were last in, and two copies of one symbol is how the
+                // two drift apart.
+                BookmarkPennant(width = 14.dp, height = 20.dp)
             }
         }
     }

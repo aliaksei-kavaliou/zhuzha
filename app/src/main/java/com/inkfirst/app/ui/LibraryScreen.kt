@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,9 +48,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -229,7 +227,7 @@ fun LibraryScreen(
 private fun Shelf(
     summaries: List<CourseSummary>,
     covers: Map<String, ImageBitmap?>,
-    /** The book the reader was last inside — it gets the dog-ear. */
+    /** The book the reader was last inside — it gets the pennant. */
     lastReadSlug: String?,
     onOpenCourse: (String) -> Unit,
     onNewCourse: () -> Unit,
@@ -389,7 +387,7 @@ private fun Shelf(
                                         title = summary.title,
                                         width = faceWidth,
                                         height = faceHeight,
-                                        dogEared = summary.slug == lastReadSlug,
+                                        lastRead = summary.slug == lastReadSlug,
                                         // Long-press to remove. A bin beside
                                         // every cover is a destructive target
                                         // permanently on screen, on a device
@@ -687,8 +685,8 @@ private fun BookFace(
     title: String,
     width: Dp,
     height: Dp,
-    /** The book last open: its corner is turned down. */
-    dogEared: Boolean = false,
+    /** The book last open: it wears the bookmark pennant. */
+    lastRead: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // Every face wears the same hairline. A heavier frame on the active book
@@ -719,55 +717,79 @@ private fun BookFace(
                 textAlign = TextAlign.Center,
             )
         }
-        if (dogEared) {
-            DogEar(
-                size = width * DOG_EAR_FRACTION,
-                modifier = Modifier.align(Alignment.TopEnd),
+        if (lastRead) {
+            BookmarkPennant(
+                width = width * PENNANT_WIDTH_FRACTION,
+                height = width * PENNANT_WIDTH_FRACTION * PENNANT_RATIO,
+                outline = PENNANT_OUTLINE,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = width * PENNANT_RIGHT_MARGIN_FRACTION),
             )
         }
     }
 }
 
 /**
- * The turned-down corner on the book you were last reading.
+ * How wide the shelf's pennant is, as a fraction of a cover.
  *
- * What a person does to a paper book to say "I am here", which is the same
- * thing this shelf is being asked. It replaced a 2 dp frame around the whole
- * cover: at a cover's size that read as a SELECTION the reader had not made,
- * and it out-shouted the drawing inside it. A folded corner is a small mark
- * on the object rather than a box around it.
+ * It replaced a filled triangle — a dog-ear, turned down the way a person
+ * folds paper to say "I am here". That was the right IDEA and the wrong
+ * SYMBOL, and the difference only shows once you ask what a reader has to
+ * learn. The fold meant nothing until this shelf taught it; the pennant is
+ * the one the reader has already met in the header of every bookmarked page,
+ * and a ribbon standing out of one book on a shelf is what a room full of
+ * paper books has always used to answer *where was I*.
  *
- * Drawn, not an asset: it is three straight lines and a white triangle, so it
- * costs nothing and has no grey in it for e-ink to dither.
+ * MEASURED like the fold before it, by counting the cover's own ink the mark
+ * paints over, in the top 22% of the face where the manual's hand-lettered
+ * title sits (`how-zhuzha-works/cover.jpg`, at 7" panel scale). Placement
+ * mattered more than size, because a pennant hangs DOWN into the picture
+ * where a fold only bites a corner:
  *
- * The flap is the corner folded back along the diagonal — Paper over whatever
- * the picture had there, then the fold line itself in ink.
+ *     flush right     147 px of 5993   2.45%     <- this
+ *     inset 6 dp      228 px           3.80%
+ *     inset 14 dp     323 px           5.39%
+ *     inset 22 dp     296 px           4.94%
+ *     (the old fold   105 px           1.75%)
+ *
+ * So flush into the corner is both the cheapest and the only placement that
+ * does not hang through the middle of a title, and the pennant costs about
+ * seven tenths of a point more than the shape it replaces. That is the price
+ * of a mark that means something, and it is worth it.
  */
-@Composable
-private fun DogEar(size: Dp, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(size)) {
-        val s = this.size.minDimension
-        val flap = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(s, 0f)
-            lineTo(s, s)
-            close()
-        }
-        // The page's own corner, hidden by the fold.
-        drawPath(flap, color = Paper)
-        // The underside of the folded paper, and the crease.
-        drawPath(flap, color = Hairline, style = Stroke(width = 1.dp.toPx()))
-        drawLine(
-            color = Ink,
-            start = Offset(0f, 0f),
-            end = Offset(s, s),
-            strokeWidth = 1.5.dp.toPx(),
-        )
-    }
-}
+private const val PENNANT_WIDTH_FRACTION = 21f / 187f
 
-/** How much of a cover's width the turned corner takes. */
-private const val DOG_EAR_FRACTION = 0.17f
+/** Its proportions are the reader's own: 14 wide by 20 tall. */
+private const val PENNANT_RATIO = 20f / 14f
+
+/**
+ * How far in from the right edge it stands.
+ *
+ * Flush into the corner is the cheapest placement and it looked jammed, which
+ * no measurement was going to say. A fraction rather than a fixed dp, so the
+ * mark scales as one piece with the cover the way its width already does —
+ * covers run from 137 dp to about 202 dp across the devices this has to fit.
+ *
+ * The number is NOT read off the damage count, and that is deliberate. On the
+ * manual's cover the cost runs 2.45% flush, 3.09% at 3 dp, 4.07% at 5 dp and
+ * 3.80% at 8 dp — it goes back DOWN, because the pennant is sliding across
+ * letterforms and happens to land in a gap. A figure that moves with one
+ * cover's typography cannot choose a constant for every cover.
+ */
+private const val PENNANT_RIGHT_MARGIN_FRACTION = 6f / 187f
+
+/**
+ * The paper border that lifts it off the artwork.
+ *
+ * The shelf needs one and the reader does not: the header pennant stands on
+ * a blank page, this one stands on a drawing. An OUTLINE works here where a
+ * white halo round a complex shape did not — that was tried with Zhuzha's own
+ * head reversed out of the fold, and the halo that made her legible also ate
+ * the picture round her, punching holes through "WORKS" that read as a
+ * rendering fault. A simple shape gives a clean band instead of a ragged hole.
+ */
+private val PENNANT_OUTLINE = 1.5.dp
 
 /** Portrait, in the proportions of a paperback. Height follows width. */
 private const val FACE_RATIO = 60f / 44f
