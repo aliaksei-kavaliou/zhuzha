@@ -8,7 +8,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import javax.imageio.ImageIO;
 
 /**
@@ -55,6 +57,7 @@ public final class AnnotateFigures {
         // failure that is not one. Same trap as FlattenShot.java.
         System.setProperty("java.awt.headless", "true");
         List<String> lines = Files.readAllLines(SPEC, StandardCharsets.UTF_8);
+        Set<String> marked = new HashSet<>();
         int drawn = 0;
         for (String raw : lines) {
             String line = raw.trim();
@@ -62,6 +65,7 @@ public final class AnnotateFigures {
             String[] parts = line.split("\\|");
             if (parts.length != 3) throw new IOException("bad spec line: " + line);
             String file = parts[0].trim();
+            marked.add(file);
             String shape = parts[1].trim();
             String[] box = parts[2].trim().split("\\s+");
             if (box.length != 4) throw new IOException("bad box in: " + line);
@@ -105,6 +109,57 @@ public final class AnnotateFigures {
             drawn++;
         }
         System.out.println(drawn + " figures marked");
+
+        // AND THE ONES WITH NO MARK, WHICH IS THE HALF THIS TOOL USED TO DROP.
+        //
+        // The loop above is driven by the SPEC, so a raw that nobody ringed
+        // never reached the book at all and had to be copied across by hand.
+        // That is a quiet way to ship a figure slot pointing at nothing, and
+        // an empty slot is not a blank space - it prints its BRIEF, and the
+        // next "Draw N figures" run fills a screenshot slot with a cartoon.
+        // A mark is a thing some figures want, not the price of being
+        // published, so every raw is published and the marked ones are merely
+        // marked on the way.
+        //
+        // Re-encoded rather than byte-copied, through the same TYPE_INT_RGB
+        // the marked ones go through, so an unmarked figure is not quietly a
+        // different format from its neighbour. The format follows the
+        // EXTENSION: this repo has already been bitten once by a file whose
+        // name disagreed with its bytes.
+        int copied = 0;
+        List<Path> raws;
+        try (var entries = Files.list(RAW)) {
+            raws = entries.sorted().toList();
+        }
+        for (Path src : raws) {
+            String name = src.getFileName().toString();
+            if (marked.contains(name) || Files.isDirectory(src)) continue;
+            String format = formatOf(name);
+            if (format == null) {
+                System.out.println("SKIPPED (not an image): " + name);
+                continue;
+            }
+            BufferedImage in = ImageIO.read(src.toFile());
+            if (in == null) throw new IOException("cannot read " + src);
+            BufferedImage flat = new BufferedImage(
+                    in.getWidth(), in.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = flat.createGraphics();
+            g.drawImage(in, 0, 0, null);
+            g.dispose();
+            ImageIO.write(flat, format, OUT.resolve(name).toFile());
+            System.out.println("copied " + name + " (no mark)");
+            copied++;
+        }
+        System.out.println(copied + " figures copied unmarked");
+        System.out.println((drawn + copied) + " of " + raws.size() + " raws published");
+    }
+
+    /** The ImageIO format a file's own extension promises, or null. */
+    private static String formatOf(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".png")) return "png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "jpg";
+        return null;
     }
 
     /** Is the ground under the mark darker than halfway? */

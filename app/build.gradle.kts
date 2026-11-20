@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.PathSensitivity
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -126,6 +127,19 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
+}
+
+// BundledFigureSlotsTest reads the bundled books straight off disk, so an
+// ASSET-ONLY change has to invalidate this task. Without this Gradle sees no
+// changed input, skips the run, and reports the previous PASS — which is
+// exactly how it behaved when the guard was first written: deleting a figure
+// and re-running returned BUILD SUCCESSFUL in 417ms, having executed nothing.
+// A guard that cannot be made to fail is not a guard, and a stale pass is
+// worse than no test, because it answers a question it never asked.
+tasks.withType<Test>().configureEach {
+    inputs.dir(layout.projectDirectory.dir("src/main/assets"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("bundledBooks")
 }
 
 dependencies {
