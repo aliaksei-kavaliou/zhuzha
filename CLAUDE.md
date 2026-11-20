@@ -481,9 +481,18 @@ chapter open. (2026-11-09)
       this is one mark seen from two places. The seam, recorded in the KDoc rather than
       fixed: a book with no bookmark set still wears one on the shelf, because the shelf
       answers *where was I* from last-read and not from bookmarks.
-      Still open: the
-      **board gap at the foot of a page** (five books plus the slot filled two rows exactly,
-      so there was no leftover space to judge) and **long-press to delete with the STYLUS**.
+      **The BOARD GAP is closed (Aliaksei, 2026-11-20): "what I see on tablet now is
+      naturally good".** It was a hypothesis — that spreading a page's leftover height
+      into the gaps might read as two unrelated rows — and never an observation. Measured
+      on a live 1264x1680 capture, the band between the rows is **45.9 dp against a 22 dp
+      `SHELF_SPACING` base**, so roughly 24 dp of slack lands in the single gap two rows
+      give it. Mild, and it reads. *The old reason for not judging it was also wrong:*
+      "five books plus the slot filled two rows exactly" conflates horizontal fill with
+      vertical slack — `perPage` and `boardBlock` are pure geometry, so the gap is
+      identical on every page whatever the book count. Only the 4-across case stays
+      unmeasured (a 263 dp block leaving 116 dp over, a ~138 dp gap); it lives in
+      `LibraryScreen`'s own comment and needs a 10" panel. Still open: **long-press to
+      delete with the STYLUS**.
       The **automatic book cover drew for the first time** — see worklog. Note that a
       STARTED book now opens into the reader, so it does not get its cover until the reader
       goes to Contents on purpose.
