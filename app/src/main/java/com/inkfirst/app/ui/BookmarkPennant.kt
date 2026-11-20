@@ -13,13 +13,26 @@ import androidx.compose.ui.unit.dp
 /**
  * The bookmark pennant: a tab with a notch bitten out of its foot.
  *
- * ONE SHAPE, ONE DEFINITION, because it now means the same thing in two
- * places. In the reader's header it says "this page is bookmarked"; on the
- * Library shelf it says "this is the book you were last in". Those are not
- * the same event - one the reader sets on purpose and the other the app
- * notices - but they answer the same question, *where was I*, and a shelf of
- * paper books answers it with exactly this: a ribbon sticking out of one of
- * them.
+ * ONE SHAPE, ONE DEFINITION, AND ONE MARK - not one symbol doing two jobs.
+ * That distinction was argued and it is the reason this is shared at all.
+ *
+ * On paper there are not two marks. A dog-ear or a ribbon is a single
+ * physical thing, and the whole of its usefulness is that it is visible from
+ * BOTH SIDES: from within, it is the page you stopped on; from without, on a
+ * closed book on a shelf, it is how you know that book is the one you are
+ * part-way through. The app draws exactly that - the reader's header shows it
+ * on the page, the Library shows it on the closed book - so this is one mark
+ * seen from two places and not two meanings sharing a glyph.
+ *
+ * THE ANALOGY HAS ONE SEAM, and it is worth knowing before someone treats
+ * them as interchangeable. On paper the two views are the same object, so a
+ * book with nothing tucked in it shows nothing. Here they are separate state:
+ * the header's pennant means "you bookmarked THIS page", deliberate, while
+ * the shelf's means "this is the book you were last in", which the app
+ * notices by itself. So a book carrying no bookmark at all still wears one on
+ * the shelf. Left alone on purpose - the shelf's job is to answer *where was
+ * I*, and last-read answers it where a bookmark the reader never set would
+ * not.
  *
  * It replaced a filled triangle on the shelf. The triangle was legible and
  * meant nothing; the reader had to learn it. This one the reader has already

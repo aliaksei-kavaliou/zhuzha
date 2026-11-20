@@ -475,6 +475,12 @@ chapter open. (2026-11-09)
       panel must still judge there is the **1.5 dp paper OUTLINE**, which is ~2.8 px on this
       density and is the only thing holding the mark up on a dark cover: measured against a
       solid-black ground, the pennant reads with it and is COMPLETELY INVISIBLE without it.
+      **The one-symbol-two-meanings worry is CLOSED (Aliaksei, 2026-11-20): on paper there
+      are not two marks.** A dog-ear is one physical thing whose whole usefulness is being
+      visible from both sides — the page from within, the closed book from without — so
+      this is one mark seen from two places. The seam, recorded in the KDoc rather than
+      fixed: a book with no bookmark set still wears one on the shelf, because the shelf
+      answers *where was I* from last-read and not from bookmarks.
       Still open: the
       **board gap at the foot of a page** (five books plus the slot filled two rows exactly,
       so there was no leftover space to judge) and **long-press to delete with the STYLUS**.
