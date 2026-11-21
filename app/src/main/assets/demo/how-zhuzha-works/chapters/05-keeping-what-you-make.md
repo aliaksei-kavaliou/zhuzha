@@ -29,6 +29,53 @@ ranking — the words you typed, in the chapters they appear in.
 ```figure frame="true" alt="SCREENSHOT: the search screen with a query typed and results listed beneath it. Cropped so the query and two or three results are readable." src="05-keeping-what-you-make-1.png"
 ```
 
+## Keeping your place
+
+Search is for when you have forgotten. A bookmark is for the other case — when
+you knew, at the time, that you would want to come back here.
+
+Open the menu at the bottom of the page, and under **Mark** tap **Bookmark
+this page**. Nothing moves and the menu puts itself away.
+
+What changes is the top of the page: a small **ribbon** appears in the corner.
+It is there only while you are standing on a page you have marked, because a
+header wearing a mark on every page tells you nothing. Tap the ribbon and the
+bookmark comes off again — and while you are on one, the menu row says
+**Remove bookmark** instead.
+
+Every bookmark in the book is listed in the **Contents**, under its own
+heading, with the chapter it is in and the day you made it. Tap one and you
+are there.
+
+```figure frame="true" alt="SCREENSHOT: the Contents screen scrolled to the Bookmarks heading, with one or two bookmark rows beneath it showing their chapter and date. Cropped to that section." src="05-keeping-what-you-make-2.png"
+```
+
+A bookmark remembers **where in the chapter** you were, not which page number
+it was. That distinction costs nothing until the day you make the type bigger,
+or the lines looser, and every page in the book becomes a different page. Your
+bookmarks survive it. The passage you marked may have moved to page nine
+instead of page seven, and the bookmark will take you to page nine.
+
+```exercise space="none"
+Bookmark this page. Then open the Contents, find it under Bookmarks, and tap it to come back here.
+```
+
+## The same mark, seen from outside
+
+There is one other place that ribbon turns up: your **shelf**. The book you
+were reading last wears it on its cover, so a glance tells you which of them
+you are in the middle of.
+
+It is deliberately the same shape. Fold the corner of a page in a paper book
+and you have made one mark, not two — you see it from inside the book when you
+are looking for your place, and from outside, on the shelf, when you are
+looking for the book. This is that, drawn twice.
+
+One honest difference, since paper does not have it. The ribbon inside the
+book is yours: it is there because you put it there. The one on the shelf is
+the app noticing where you were, and it appears on the book you read last
+whether you have ever set a bookmark or not.
+
 ## When a chapter does not land
 
 Sometimes a chapter just misses. Wrong metaphor, wrong level, too fast, too
@@ -44,7 +91,7 @@ do not have to. "Just try again" is a reasonable thing to ask of a machine
 that writes differently every time.
 
 ```recap
-Handwriting for the moment, typed notes for afterwards, both kept with the chapter. Search finds words across the whole book. A chapter that misses can be rewritten from scratch rather than patched.
+Handwriting for the moment, typed notes for afterwards, both kept with the chapter. Search finds words across the whole book; a bookmark holds a place you chose yourself, is listed in the Contents, and survives a change of type size. The same ribbon on the shelf means the book you were reading last. A chapter that misses can be rewritten from scratch rather than patched.
 ```
 
 ## Backing it up

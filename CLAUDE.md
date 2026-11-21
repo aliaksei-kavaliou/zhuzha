@@ -446,23 +446,20 @@ chapter open. (2026-11-09)
       on the panel (2026-11-19 — `Scrim` dims cleanly, nothing dithers, 163 ms on device),
       and the manual DOES describe it (chapter 3, with all three device screenshots).
 
-- [ ] **THE MANUAL DOCUMENTS NO BOOKMARKS AT ALL, and that is now one section rather
-      than two (opened 2026-11-20).** Checked while asking whether the shelf's new mark
-      needed a mention: the word does not appear in any of the five chapters. Neither the
-      reader's **Bookmark this page**, nor the ribbon it puts in the header, nor the
-      pennant the shelf now wears on the book you were last in. Because those are ONE
-      symbol since 2026-11-20, one section covers all of it — which is the argument for
-      having reused the shape rather than invented a shelf mark.
-      *Not written yet, deliberately, for three reasons.* A manual figure is shot on the
-      BOOX by rule and the device is not connected. The prose may carry no figure fence
-      in the meantime — an empty slot prints its brief and "Draw N figures" fills a
-      screenshot slot with a cartoon — which is the precedent chapter 3's translation
-      section set. And it ships in the same versionCode as the shelf, never before: the
-      manual travels inside the APK it describes, so a tester on 4 correctly has the
-      manual for 4.
-      *The manual is NOT stale on the shelf otherwise* — chapter 4 already says "the empty
-      card standing at the front of your shelf" and chapter 5 "long press on its cover",
-      both of which match the redesign.
+- [x] **The manual documents bookmarks now (2026-11-21).** Two sections at the end of
+      chapter 5 — "Keeping your place" and "The same mark, seen from outside" — covering
+      the reader's **Bookmark this page**, the header ribbon, the Contents list, and the
+      shelf's pennant, which is one section because they are one symbol. Figure
+      `05-keeping-what-you-make-2.png` is the Contents' Bookmarks section, shot on the
+      Boox. Written against the running app rather than from the code: the menu row, the
+      ribbon and the list were each opened and read off the panel first.
+      *The one claim worth not breaking:* a bookmark stores a BLOCK index, so it survives
+      a change of type size, and the manual says so. That is only true because the reader
+      asks the pager which bookmark lands on this page using the same relation the jump
+      uses — see the comment at `ReaderScreen.kt` `headerBookmarkBlock`. Break that and
+      the manual becomes wrong, not just the feature.
+      It ships in the same versionCode as the shelf, which is the rule it was waiting on
+      anyway.
 
 - [ ] **R8 IS OFF, AND IT IS THE SIZE LEVER IN THIS APP (opened 2026-11-20).** Measured
       while answering the translation question: the dex is **12.52 MB** compressed, nearly
