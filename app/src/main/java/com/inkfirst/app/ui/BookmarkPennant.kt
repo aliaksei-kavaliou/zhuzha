@@ -41,6 +41,14 @@ import androidx.compose.ui.unit.dp
  * Flat ink, optionally on a paper outline, so there is no grey here for
  * e-ink to dither.
  *
+ * NOT DEAD CODE, though a reading of the shipped covers says it is. Every cover in
+ * the APK is white at its top-right corner — the house style ORDERS a pure white
+ * background — so on every book that exists today the outline is white-on-white and
+ * draws nothing you can see. Measured on the panel 2026-11-21 against a deliberately
+ * darkened cover: the pennant is flat black, and WITHOUT the outline it disappears
+ * into a dark ground completely. Delete it the day the house style stops promising
+ * white, and not before.
+ *
  * @param outline a paper border drawn OUTSIDE the ink, for when the pennant
  *   stands on artwork rather than on a blank page. Room for it is reserved on
  *   every edge but the TOP, which the pennant hangs from. Zero, the default,

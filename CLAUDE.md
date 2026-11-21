@@ -412,6 +412,13 @@ chapter open. (2026-11-09)
   The translation engine is 15.6 MB by one measure and 6.47 MB by the other, and a decision
   sat open for a day on the wrong one. Check that the measured quantity is the one the
   decision turns on. (2026-11-20)
+- **A stylus can be INJECTED, and that is not the same test as the pen.** `adb shell input
+  stylus swipe <x> <y> <x> <y> 900` delivers real `TOOL_TYPE_STYLUS` events (the `stylus`
+  source is there on this device's Android 13), which exercises the half that actually
+  breaks in this project — Compose's touch slop, tool-type branching and gesture
+  arbitration. It enters at the dispatcher, so it says NOTHING about a screen where
+  `TouchHelper` is live and the driver can swallow the event first. Clear the Compose half
+  with it cheaply; keep the pen in a hand for the driver half. (2026-11-21)
 - **An app that spins is a stack trace, not a bisect.** `adb shell kill -3 <pid>` dumps
   `/data/anr/` and the main thread's frames name the culprit in one step.
 - **A rule argued from a cost should be re-read when the cost goes.** The frame came off the
@@ -467,67 +474,36 @@ chapter open. (2026-11-09)
       where no unit test here would catch it. Its own piece of work, with eyes on the
       device. Not while the closed-testing clock is running.
 
-- [ ] **THE SHELF HAS NOW BEEN SEEN ON E-INK (2026-11-19) — three of five answered.**
-      The **2 dp board rule** reads as a shelf and **ink vs muted** on the progress line is
-      clean with no dithering. The dog-ear crease survived at 1.5 dp — and **THE DOG-EAR
-      ITSELF IS GONE (2026-11-20), replaced by the reader's own BOOKMARK PENNANT**, one
-      shape now defined once in `ui/BookmarkPennant.kt` and drawn by both screens. What the
-      panel must still judge there is the **1.5 dp paper OUTLINE**, which is ~2.8 px on this
-      density and is the only thing holding the mark up on a dark cover: measured against a
-      solid-black ground, the pennant reads with it and is COMPLETELY INVISIBLE without it.
-      **The one-symbol-two-meanings worry is CLOSED (Aliaksei, 2026-11-20): on paper there
-      are not two marks.** A dog-ear is one physical thing whose whole usefulness is being
-      visible from both sides — the page from within, the closed book from without — so
-      this is one mark seen from two places. The seam, recorded in the KDoc rather than
-      fixed: a book with no bookmark set still wears one on the shelf, because the shelf
-      answers *where was I* from last-read and not from bookmarks.
-      **The BOARD GAP is closed (Aliaksei, 2026-11-20): "what I see on tablet now is
-      naturally good".** It was a hypothesis — that spreading a page's leftover height
-      into the gaps might read as two unrelated rows — and never an observation. Measured
-      on a live 1264x1680 capture, the band between the rows is **45.9 dp against a 22 dp
-      `SHELF_SPACING` base**, so roughly 24 dp of slack lands in the single gap two rows
-      give it. Mild, and it reads. *The old reason for not judging it was also wrong:*
-      "five books plus the slot filled two rows exactly" conflates horizontal fill with
-      vertical slack — `perPage` and `boardBlock` are pure geometry, so the gap is
-      identical on every page whatever the book count. Only the 4-across case stays
-      unmeasured (a 263 dp block leaving 116 dp over, a ~138 dp gap); it lives in
-      `LibraryScreen`'s own comment and needs a 10" panel. Still open: **long-press to
-      delete with the STYLUS**.
-      The **automatic book cover drew for the first time** — see worklog. Note that a
-      STARTED book now opens into the reader, so it does not get its cover until the reader
-      goes to Contents on purpose.
-      *Settled 2026-11-20, and the premise was wrong twice over — see worklog.* The white
-      flap was invisible on every cover in the APK (measured: 8 of 8 corners at 239-254
-      luma, because the house style ORDERS a pure white background), so "risky where the
-      corner is already dark" was a risk this app's own covers cannot have. Filling it black
-      fixed that; Zhuzha's head reversed out of the fold was tried and dropped; and the
-      answer in the end was Aliaksei's — use the BOOKMARK PENNANT the reader already knows,
-      with a paper outline so it reads on any ground. The cover-prompt "white bands" idea is
-      dead: the corners are already white, which is the problem and not the cure.
-      *Original entry:* Merged to `main` as `19dee06` and verified on two emulators — the
-      panel-geometry `boox_go7` AVD and a phone — but every remaining question is one
-      only the glass can answer. **Merging was not releasing; building a versionCode
-      is.** Five things to look at in one sitting, since they are all on the same
-      screen: the **2 dp board rule** (shelf, or a bar?); the **dog-ear crease** at
-      1.5 dp with a hairline flap, which is exactly the sub-pixel geometry the hairline
-      rule warns about (the dog-ear has since been replaced outright); **ink vs muted**
-      on the progress line, through dithering; the
-      **board gap at the bottom of a page**, where leftover space is spread between
-      boards and may read as two unrelated rows; and **long-press to delete with the
-      STYLUS**, which is where touch assumptions in this project go wrong. Separately,
-      **the automatic book cover has never actually drawn** — there is no API key on the
-      emulator, so only the silent no-key path has run.
-      **THE MANUAL'S SCREENSHOT DEBT IS PAID (2026-11-19)** — all three shot on the
-      device: `03-asking-the-book-questions-1.png` re-shot with the current chip (its ring
-      re-measured to `0.244 0.741 0.448 0.893`), plus `-3` Settings' Translate into row and
-      `-4` the translation panel. What still binds is the SCOPING: a MANUAL figure is shot
-      on the device, whatever the panel-geometry AVD can technically produce, and that is
-      not a rule about screenshots in general — the Play listing's PHONE set is shot on the
-      emulator by recipe (`docs/play/screenshots.md`, "Regenerating the phone set") and only
-      its `tablet-7in` set is Boox-native. Three asset classes, three rules.
-      **And the Play listing's two shelf screenshots are now stale**
-      (`phone/03-your-shelf.png`, `tablet-7in/04-your-shelf.png`) — reshoot them only
-      once this ships, or the listing describes a build no tester has.
+- [x] **THE SHELF IS ANSWERED ON E-INK — all five questions closed (2026-11-21).**
+      The 2 dp board rule reads as a shelf, ink vs muted is clean through dithering, the
+      board gap was a hypothesis and never an observation, the 1.5 dp paper OUTLINE reads
+      on the panel, and long-press to delete works with a stylus in both the inert band
+      and the page-turn quarter. The story and the measurements are in `docs/worklog.md`
+      (2026-11-19 and 2026-11-21).
+      *What still binds.* **The outline's job is a cover this app cannot yet draw.** Every
+      cover in the APK is white at the top-right because the house style orders a white
+      background, so the outline is white-on-white and invisible there; it is the only
+      thing holding the mark up on a dark ground, and that case has to be BUILT to be
+      seen (darken a `cover.jpg`, push, look, restore). Do not read a measurement off the
+      shipped covers and conclude the outline does nothing.
+      **The 4-across case stays unmeasured** — a 263 dp block leaving 116 dp over, a
+      ~138 dp gap — and needs a 10" panel nobody here has. It lives in `LibraryScreen`'s
+      own comment.
+      **The Play listing's two shelf screenshots are still stale**
+      (`phone/03-your-shelf.png`, `tablet-7in/04-your-shelf.png`) — reshoot them once this
+      ships, not before, or the listing describes a build no tester has.
+
+- [x] **The pennant's notch over the manual's title is NOT a defect (Aliaksei,
+      2026-11-21): "it still readable plus we have title behind the cover".** Raised
+      because the white bite cuts the crowns of the "KS" in "WORKS" on
+      `how-zhuzha-works`, the one book it can happen to — only a hand-made cover may
+      carry lettering. Two reasons it does not matter, and the second is the structural
+      one: the word survives, and **a cover is never the only place a book is named.**
+      The caption under every face prints the title, because a GENERATED cover carries no
+      lettering by rule — so the shelf cannot depend on cover lettering to identify a
+      book, and lettering that a mark crosses costs nothing it was being relied on for.
+      Recorded so the margin is not "optimised" against letterforms later: the sweep is
+      non-monotonic and the margin was chosen on design grounds, never off an ink count.
 
 - [x] **The Play age restriction is REMOVED, and versionCode 4 passed review and
       installed (2026-11-11).** The optional "prevent access for users who declared they
