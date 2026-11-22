@@ -347,6 +347,45 @@ chapter open. (2026-11-09)
   would be the book's own title — arbitrary, often long, handed to a model that mangles
   lettering. The app sets the title in real type beside the picture.
 
+**Background work.**
+
+- **WORK THAT OUTLIVES A SCREEN MUST REPORT TO THE PROCESS, NOT TO A COMPOSITION.** A
+  compile runs in `InkFirstApplication.longRunning` and takes minutes; a callback captured
+  from the screen that started it writes into state objects that stop existing the moment
+  the reader navigates. The work lands, the screen never hears. State lives in
+  `ChapterCompiles`, screens ASK rather than being told, and `BackgroundWork.written` is the
+  one counter that means "re-read the disk". Anything that can finish after its screen is
+  gone belongs there — including the book cover, which was on a `rememberCoroutineScope` and
+  died every time. (2026-11-22)
+- **AN ATTEMPT RECORDED BEFORE IT IS MADE COUNTS A CANCELLATION AS A TRY.** `coverAttempts`
+  is deliberately spent up front so a failure cannot re-charge on every open — which is right
+  only while the work cannot be cancelled. Pair any such once-per-session guard with a scope
+  that will not be cancelled, AND with a control the reader can reach: the Contents cover row
+  is a status line, so a book with no cover had no way to ask for one. (2026-11-22)
+- **A STATUS WITH NO OWNER IS PRINTED BY EVERY ROW.** `CompileState.Illustrating` and
+  `Failed` both carry a `PictureWork`, and each menu row shows only its own; the collapsed row
+  that stands for the whole panel shows any. One shared string put "Drawing… 1/3" on the
+  chapter picture and the book cover while the FIGURES were drawing — and the fix before it
+  had gone the other way, putting a failed closing picture's message on the Figures row.
+  (2026-11-06, 2026-11-22)
+
+**Reading position.**
+
+- **A FINISHED PAGE IS NOT A BOOKMARK.** `placeToRemember` — the last page records 0, every
+  other page records itself, so the Contents opens a finished chapter at its beginning. Asked
+  where the position is WRITTEN, which is why it beats rewinding the previous chapter when
+  the next one opens: that needs a next chapter to exist AND to be opened, so it does nothing
+  for the last chapter of a book or for a reader who finishes and stops. **DONE is untouched
+  by it** — re-reading records a place again without taking the tick away. (2026-11-22)
+- **RESUMING THE BOOK IS A DIFFERENT QUESTION FROM PICKING A CHAPTER OFF THE CONTENTS.**
+  `resumeBlock` reads a finished chapter's 0 as the END through the reader's `-1` sentinel, so
+  a cold start lands on the page carrying "next chapter →". `currentChapter`'s fallback counts
+  a DONE chapter as well as one with a position, because a finished chapter no longer has one.
+  (2026-11-22)
+- **"Am I on the last page?" is asked ONCE** (`atChapterEnd`). It marks the chapter DONE and it
+  decides the remembered place; two copies of that comparison is how a chapter could be marked
+  finished while recording its last page as the bookmark. (2026-11-22)
+
 **Files and data.**
 
 - **One rule, one place.** `kebabOf` and `Block.plainText()` both exist because the same rule
@@ -460,6 +499,21 @@ chapter open. (2026-11-09)
       the manual becomes wrong, not just the feature.
       It ships in the same versionCode as the shelf, which is the rule it was waiting on
       anyway.
+
+- [ ] **THE COMPILE-VISIBILITY WORK IS UNVERIFIED ON THE PANEL (opened 2026-11-22).**
+      Branch `compile-visibility`, two commits, debug APK installed on the Boox — and the
+      device dropped off USB before any of it was watched. The story and the file
+      timestamps that produced it are in `docs/worklog.md`; the rules it left are above.
+      **What is proved:** six `:core` tests, three guards mutation-checked. **What is not:**
+      everything with a screen in it. Worth watching for in order — a new book's cover
+      actually arriving; the compile prompt reporting through a trip to another chapter and
+      back; chapter 1 starting itself on Approve; the Contents row saying `writing…` without
+      reflowing the page under you (the word is a few pixels wider than `Day 5–6`, measured
+      consistently in estimate and renderer so it cannot CLIP, but it can move); and each
+      picture row showing only its own progress.
+      *Known and deliberate:* existing books keep their old marks, so the manual's chapter 1
+      still opens at block 39 from the Contents until it is next read through.
+      Not for the closed track while the clock is running.
 
 - [ ] **R8 IS OFF, AND IT IS THE SIZE LEVER IN THIS APP (opened 2026-11-20).** Measured
       while answering the translation question: the dex is **12.52 MB** compressed, nearly
