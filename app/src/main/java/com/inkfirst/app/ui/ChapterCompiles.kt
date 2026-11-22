@@ -39,8 +39,20 @@ internal sealed interface CompileState {
      * chapter picture, the badges — because "Drawing figures… 2/4" while the
      * badges are being drawn is a lie the reader has no way to check.
      */
-    data class Illustrating(val done: Int, val total: Int, val what: String = "pictures") : CompileState
-    data class Failed(val message: String) : CompileState
+    data class Illustrating(
+        val done: Int,
+        val total: Int,
+        val what: String = PictureWork.ANY,
+    ) : CompileState
+
+    /**
+     * [what] names the pass that failed, for the same reason [Illustrating]
+     * does: the reader's picture menu is four rows that each spend money on
+     * a different thing, and a message with no owner has to be shown on all
+     * of them or on none. It was shown on all of them, so pressing "Draw 3"
+     * put "Drawing… 1/3" on the chapter picture and the book cover too.
+     */
+    data class Failed(val message: String, val what: String = PictureWork.ANY) : CompileState
 
     /**
      * No API key. Distinct from [Failed] because the answer is a different
@@ -49,6 +61,24 @@ internal sealed interface CompileState {
      * where to get one and what it costs". This one opens the key dialog.
      */
     data object NeedsKey : CompileState
+}
+
+/**
+ * The names of the picture passes, so the row that asked for one is the row
+ * that hears about it.
+ *
+ * Matched strings rather than an enum because they are also the words the
+ * reader sees — "Drawing the closing picture…" — and one list beats a
+ * mapping between two. [ANY] belongs to work no single row owns: compiling
+ * a chapter, which has the whole prompt to report into.
+ */
+internal object PictureWork {
+    const val ANY = "pictures"
+    const val FIGURES = "figures"
+    const val CHAPTER_PICTURE = "the chapter picture"
+    const val CLOSING_PICTURE = "the closing picture"
+    const val BADGES = "badges"
+    const val BOOK_COVER = "the book cover"
 }
 
 /**
@@ -195,7 +225,7 @@ internal fun drawBookCover(
         onState(CompileState.NeedsKey)
         return
     }
-    onState(CompileState.Illustrating(0, 1, "the book cover"))
+    onState(CompileState.Illustrating(0, 1, PictureWork.BOOK_COVER))
     scope.launch {
         val written = try {
             KtorGeminiClient().use { client ->
@@ -214,7 +244,7 @@ internal fun drawBookCover(
             System.err.println("book cover failed: ${e::class.simpleName}: ${e.message}")
             null
         }
-        onState(if (written == null) CompileState.Failed(failedLabel) else CompileState.Idle)
+        onState(if (written == null) CompileState.Failed(failedLabel, PictureWork.BOOK_COVER) else CompileState.Idle)
         BackgroundWork.announce()
     }
 }

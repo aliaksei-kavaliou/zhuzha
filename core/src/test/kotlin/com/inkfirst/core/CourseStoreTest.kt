@@ -77,60 +77,65 @@ class CourseStoreTest {
         assertEquals(1, store.load("kotlin")?.currentChapter?.n)
     }
 
-    // --- a chapter you have moved past -------------------------------------
+    // --- a finished page is not a bookmark --------------------------------
 
     @Test
-    fun `opening the next chapter rewinds the finished one behind it`(@TempDir tmp: File) {
-        val store = CourseStore(tmp)
-        store.createTest("kotlin")
-        store.updateChapterStatus("kotlin", 1, ChapterStatus.DONE)
-        store.updateChapterProgress("kotlin", 1, 42)
-
-        store.rewindFinishedChapterBefore("kotlin", "02-null")
-
-        // Reported as "from the Contents it always opens at the end" — which
-        // it did, because reaching the last page is what marked it DONE and
+    fun `the last page of a chapter is remembered as no place at all`() {
+        // Reported as "from the Contents it always opens at the end", which
+        // it did: reaching the last page is what marks a chapter DONE, and
         // the position saved with it was that last page.
-        assertEquals(0, store.load("kotlin")?.chapters?.first()?.lastBlockIndex)
+        assertEquals(0, placeToRemember(pageStartsAt = 40, lastBlock = 40))
     }
 
     @Test
-    fun `a chapter still being read keeps its place when the next is opened`(@TempDir tmp: File) {
-        val store = CourseStore(tmp)
-        store.createTest("kotlin")
-        store.updateChapterStatus("kotlin", 1, ChapterStatus.READING)
-        store.updateChapterProgress("kotlin", 1, 42)
-
-        store.rewindFinishedChapterBefore("kotlin", "02-null")
-
-        // The whole difference from the rule this replaces. "A DONE chapter
-        // opens at the top" was reverted because it threw away a position
-        // the reader might still want; what earns the rewind is MOVING ON
-        // from a chapter that is finished, not merely finishing it.
-        assertEquals(42, store.load("kotlin")?.chapters?.first()?.lastBlockIndex)
+    fun `a page in the middle of a chapter is remembered`() {
+        // The half the reader kept: "we can follow reading until it's not
+        // finished".
+        assertEquals(17, placeToRemember(pageStartsAt = 17, lastBlock = 40))
     }
 
     @Test
-    fun `opening a chapter rewinds only the one directly before it`(@TempDir tmp: File) {
-        val store = CourseStore(tmp)
-        store.createTest("kotlin")
-        store.updateChapterStatus("kotlin", 1, ChapterStatus.DONE)
-        store.updateChapterProgress("kotlin", 1, 42)
-
-        // Opening chapter 1 itself: there is nothing before it, and its own
-        // position is emphatically not what this touches.
-        assertNull(store.rewindFinishedChapterBefore("kotlin", "01-intro"))
-        assertEquals(42, store.load("kotlin")?.chapters?.first()?.lastBlockIndex)
+    fun `a page past the end is still no place at all`() {
+        // The -1 sentinel resolves to blocks.lastIndex, and a stale anchor
+        // in a chapter that shrank can overshoot. Both mean "the end".
+        assertEquals(0, placeToRemember(pageStartsAt = 99, lastBlock = 40))
     }
 
     @Test
-    fun `rewinding is a no-op when there is nothing to rewind`(@TempDir tmp: File) {
+    fun `resuming a finished chapter goes to its last page, not its first`(@TempDir tmp: File) {
         val store = CourseStore(tmp)
         store.createTest("kotlin")
         store.updateChapterStatus("kotlin", 1, ChapterStatus.DONE)
 
-        // Already at 0, so course.json is not rewritten on every page open.
-        assertNull(store.rewindFinishedChapterBefore("kotlin", "02-null"))
+        // The Contents opens this at the beginning; resuming the BOOK is a
+        // different question, and the answer is the page with "next chapter
+        // ->" on it. -1 is the reader's open-at-the-end sentinel.
+        assertEquals(-1, store.load("kotlin")?.chapters?.first()?.resumeBlock)
+    }
+
+    @Test
+    fun `re-reading a finished chapter resumes where you stopped`(@TempDir tmp: File) {
+        val store = CourseStore(tmp)
+        store.createTest("kotlin")
+        store.updateChapterStatus("kotlin", 1, ChapterStatus.DONE)
+        store.updateChapterProgress("kotlin", 1, 17)
+
+        assertEquals(17, store.load("kotlin")?.chapters?.first()?.resumeBlock)
+    }
+
+    @Test
+    fun `a finished chapter is still how far the book got once it records no place`(
+        @TempDir tmp: File,
+    ) {
+        val store = CourseStore(tmp)
+        store.createTest("kotlin")
+        store.updateChapterStatus("kotlin", 1, ChapterStatus.DONE)
+
+        // The fallback used to ask for a position GREATER than zero, which a
+        // finished chapter no longer has — so the shelf would have sent a
+        // book whose first chapter was done, and whose second was not yet
+        // written, to the Contents with no marker anywhere.
+        assertEquals(1, store.load("kotlin")?.currentChapter?.n)
     }
 
     @Test

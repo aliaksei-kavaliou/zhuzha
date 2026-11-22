@@ -189,10 +189,15 @@ enum class ChapterStatus {
  * had known all along. A book's position belongs to the book.
  *
  * Read as "how far this book got": the furthest chapter still being read,
- * or failing that the furthest one with any progress recorded. Several
+ * or failing that the furthest one that has been opened at all. Several
  * chapters can carry READING at once — jumping back to re-read chapter 2
  * leaves it READING — and with no timestamps per chapter the furthest is the
  * better guess at where the book is up to.
+ *
+ * The fallback counts a FINISHED chapter as well as one with a position in
+ * it, which it did not have to before [placeToRemember]: a chapter read to
+ * the end now records 0, so "has a position" stopped meaning "has been
+ * opened" for exactly the chapters most likely to be the furthest.
  *
  * Null for a book never opened. Nothing is marked in that case rather than
  * chapter 1 being marked hopefully: the same rule as the bookmark ribbon,
@@ -200,7 +205,55 @@ enum class ChapterStatus {
  */
 val Course.currentChapter: PersistedChapter?
     get() = chapters.filter { it.status == ChapterStatus.READING }.maxByOrNull { it.n }
-        ?: chapters.filter { it.lastBlockIndex > 0 }.maxByOrNull { it.n }
+        ?: chapters.filter { it.lastBlockIndex > 0 || it.status == ChapterStatus.DONE }
+            .maxByOrNull { it.n }
+
+/**
+ * WHERE TO REMEMBER THE READER, given the block their page starts at and
+ * the last block in the chapter.
+ *
+ * A FINISHED PAGE IS NOT A BOOKMARK. In a paper book the slip comes out
+ * when you reach the end of the chapter; it does not stay wedged against
+ * the last page waiting to send you back there. So the last page records
+ * 0, and the Contents opens a chapter you have finished at its beginning.
+ *
+ * This replaces a rule that rewound the PREVIOUS chapter when you opened
+ * the next one (2026-11-22, same day). That one needed a next chapter to
+ * exist and to be opened, so it did nothing for the last chapter of a book
+ * and nothing for a reader who finished a chapter and stopped — which is
+ * most evenings. Asking the question where the position is written needs
+ * neither.
+ *
+ * Status is deliberately NOT part of this. A chapter stays DONE once it has
+ * been read to the end, so re-reading it is still progress made; but the
+ * place it remembers is wherever you stopped this time, and only the end
+ * counts as no place at all.
+ *
+ * [lastBlock] is the chapter's final block as the READER numbers them — the
+ * same number the DONE transition compares against, so the two can never
+ * disagree about which page is the last one.
+ */
+fun placeToRemember(pageStartsAt: Int, lastBlock: Int): Int =
+    if (pageStartsAt >= lastBlock) 0 else pageStartsAt
+
+/**
+ * Where to open this chapter when the BOOK is resumed — a cold start, or a
+ * tap on the shelf.
+ *
+ * Not the same question the Contents asks. The Contents is a list you chose
+ * a chapter from, and a finished one opens at its beginning. Resuming means
+ * "put me back", and for a chapter finished and not yet left behind, back
+ * is the last page — the one carrying "next chapter →". So the 0 that
+ * [placeToRemember] wrote is read here as the END, through the reader's
+ * existing -1 sentinel.
+ *
+ * A finished chapter being RE-read has a real position in it and is opened
+ * there, like any other.
+ */
+val PersistedChapter.resumeBlock: Int
+    get() =
+        if (status == ChapterStatus.DONE && lastBlockIndex == 0) -1
+        else lastBlockIndex.coerceAtLeast(0)
 
 /** A lightweight projection for the Library screen — avoids re-reading full chapter lists. */
 data class CourseSummary(

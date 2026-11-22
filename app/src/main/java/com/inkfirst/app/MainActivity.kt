@@ -27,6 +27,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.inkfirst.app.data.courseStoreFor
 import com.inkfirst.core.currentChapter
+import com.inkfirst.core.resumeBlock
 import com.inkfirst.app.ui.BackupScreen
 import com.inkfirst.app.ui.ExportScreen
 import com.inkfirst.app.ui.CourseDetailScreen
@@ -167,8 +168,12 @@ private fun InkFirstApp() {
         // position away, so finishing a chapter in the evening and opening
         // the app next morning landed on its first page. PENDING opens on the
         // CompilePrompt regardless of blockIndex.
-        val blockIndex = chapter.lastBlockIndex.coerceAtLeast(0)
-        Routes.reader(course.slug, chapter.slug, blockIndex)
+        //
+        // [resumeBlock], not the raw index: a finished chapter records no
+        // place at all now, and resuming it means its LAST page — the one
+        // with "next chapter →" on it — not its first. The Contents asks a
+        // different question and gets a different answer.
+        Routes.reader(course.slug, chapter.slug, chapter.resumeBlock)
     }
 
     if (resumeRoute != null) {
@@ -216,13 +221,9 @@ private fun InkFirstApp() {
                     if (chapter == null) {
                         nav.navigate(Routes.courseDetail(slug))
                     } else {
-                        nav.navigate(
-                            Routes.reader(
-                                slug,
-                                chapter.slug,
-                                chapter.lastBlockIndex.coerceAtLeast(0),
-                            ),
-                        )
+                        // Same question the cold start asks, so the same
+                        // answer — see [resumeBlock].
+                        nav.navigate(Routes.reader(slug, chapter.slug, chapter.resumeBlock))
                     }
                 },
             )

@@ -138,6 +138,7 @@ import com.inkfirst.core.GeneratedImage
 import com.inkfirst.core.ChapterGenerator
 import com.inkfirst.core.CourseMemory
 import com.inkfirst.core.ChapterStatus
+import com.inkfirst.core.placeToRemember
 import com.inkfirst.core.Annotation
 import com.inkfirst.core.Course
 import com.inkfirst.core.UiLabels
@@ -584,12 +585,6 @@ fun ReaderScreen(
     var pickingRedraw by remember(chapterSlug) { mutableStateOf(false) }
 
     LaunchedEffect(courseSlug, chapterSlug) {
-        // A CHAPTER YOU HAVE MOVED PAST OPENS AT ITS BEGINNING. Arriving
-        // here is the moment the one before this stops being where you are
-        // reading, so its saved position is rewound — see the rule in
-        // CourseStore. It is done before the load so this screen reads the
-        // course.json that includes it.
-        store.rewindFinishedChapterBefore(courseSlug, chapterSlug)
         course = store.load(courseSlug)
         markdown = store.readChapter(courseSlug, chapterSlug)
         strokes = store.readStrokes(courseSlug, chapterSlug)
@@ -733,6 +728,34 @@ fun ReaderScreen(
         val have = course?.slug?.let { store.badgeKinds(it) }.orEmpty()
         neededBadges.count { it !in have }
     }
+    // WHAT THE ROW THAT ASKED SHOULD SAY, and only that row.
+    //
+    // The picture menu is four rows — now five — that each spend money on a
+    // different thing, and this used to be one undifferentiated string that
+    // every one of them printed. Press "Draw 3" and the chapter picture, the
+    // closing picture and the book cover all announced "Drawing… 1/3" as
+    // well (reported 2026-11-22). The spread was deliberate once: a failure
+    // carried no owner, so showing it on one row meant a tail that failed
+    // put its message on the Figures row. Giving [CompileState.Failed] an
+    // owner is what lets the rows be told apart again.
+    //
+    // [PictureWork.ANY] still prints everywhere — that is work no single row
+    // owns, and silence would be worse than a shared line.
+    val statusOf: (String) -> String? = { work ->
+        when (val state = compileState) {
+            is CompileState.Illustrating ->
+                if (state.what == work || state.what == PictureWork.ANY) {
+                    if (state.total <= 1) "Drawing…" else "Drawing… ${state.done}/${state.total}"
+                } else {
+                    null
+                }
+            is CompileState.Failed ->
+                if (state.what == work || state.what == PictureWork.ANY) state.message else null
+            else -> null
+        }
+    }
+    // Anything at all, for the collapsed "Pictures, rewrite, report →" row,
+    // which stands for the whole panel and so speaks for all of it.
     val figureStatus = when (val state = compileState) {
         is CompileState.Illustrating -> "Drawing… ${state.done}/${state.total}"
         is CompileState.Failed -> state.message
@@ -1056,29 +1079,46 @@ fun ReaderScreen(
         blocks.lastIndex.coerceAtLeast(0)
     }
 
+    // IS THE READER ON THE LAST PAGE? Asked ONCE, and the two answers below
+    // both come from it: it is what marks a chapter finished, and it is what
+    // makes the remembered place a 0 instead of an index. They were the same
+    // comparison written twice, which is this file's recurring bug — a
+    // chapter could in principle have been marked DONE while recording the
+    // end as its bookmark, which is precisely the state the reader
+    // complained about.
+    val atChapterEnd = blocks.isNotEmpty() && effectiveAnchor >= blocks.lastIndex
+
     // Persist the anchor whenever it changes — this is the "last block read"
-    // that Contents and the cold-start resume use to put you back.
+    // that Contents uses to put you back, and [placeToRemember] is where the
+    // last page stops counting as a place.
     // Opening at the chapter's END is a position in its own right — it is
     // what flipping backwards out of the next chapter means — so it counts as
     // a move even before the first page turn.
     val anchorWorthSaving = anchorMoved || startBlockIndex < 0
-    LaunchedEffect(effectiveAnchor, anchorWorthSaving, courseSlug, chapterSlug) {
+    LaunchedEffect(effectiveAnchor, anchorWorthSaving, courseSlug, chapterSlug, atChapterEnd) {
         if (anchorWorthSaving && course != null && chapter != null && blocks.isNotEmpty()) {
-            store.updateChapterProgress(courseSlug, chapter.n, effectiveAnchor)
+            store.updateChapterProgress(
+                courseSlug,
+                chapter.n,
+                placeToRemember(effectiveAnchor, blocks.lastIndex),
+            )
         }
     }
 
     // Status transitions:
     //   GENERATED → READING when the reader opens a fresh chapter
     //   READING   → DONE    when the reader reaches the last block
-    LaunchedEffect(chapter, effectiveAnchor, blocks) {
+    //
+    // DONE IS NOT UNDONE by the place being forgotten. "If I again start
+    // reading it's still finished for the progress" — a chapter read to the
+    // end stays read, and re-reading it records a place again without ever
+    // taking the tick away.
+    LaunchedEffect(chapter, atChapterEnd, blocks) {
         val c = course ?: return@LaunchedEffect
         val ch = chapter ?: return@LaunchedEffect
         val newStatus = when {
             ch.status == ChapterStatus.GENERATED -> ChapterStatus.READING
-            ch.status == ChapterStatus.READING &&
-                blocks.isNotEmpty() &&
-                effectiveAnchor >= blocks.lastIndex -> ChapterStatus.DONE
+            ch.status == ChapterStatus.READING && atChapterEnd -> ChapterStatus.DONE
             else -> null
         }
         if (newStatus != null) {
@@ -1912,7 +1952,7 @@ fun ReaderScreen(
                 },
                 pendingFigures = pendingFigures,
                 figureSlots = figureSlots,
-                figureStatus = figureStatus,
+                statusOf = statusOf,
                 busyDrawing = compileBusy,
                 pendingBadges = pendingBadges,
                 hasCover = hasCover,
@@ -3502,7 +3542,14 @@ private fun ChapterToolsMenu(
     hasTail: Boolean,
     /** The closing picture pays off a cover that has since been redrawn. */
     tailStale: Boolean,
-    figureStatus: String?,
+    /**
+     * What to print on the row for a given [PictureWork], or null.
+     *
+     * A function rather than a string because each row owns its own answer —
+     * see `statusOf` in [ReaderScreen]. Passing one string meant every row
+     * printed every pass's progress.
+     */
+    statusOf: (String) -> String?,
     busyDrawing: Boolean,
     onIllustrate: () -> Unit,
     onPickRedraw: () -> Unit,
@@ -3609,15 +3656,16 @@ private fun ChapterToolsMenu(
                 // it. The row reports when there is nothing outstanding AND
                 // offers to redraw; the picker names which picture.
                 MenuRow(label = stringResource(R.string.figures)) {
+                    val status = statusOf(PictureWork.FIGURES)
                     MenuAction(
-                        text = figureStatus ?: when {
+                        text = status ?: when {
                             pendingFigures == 0 ->
                                 stringResource(R.string.all_n_drawn, figureSlots) + " · " + stringResource(R.string.redraw)
                             else ->
                                 stringResource(R.string.draw_n, pendingFigures) +
                                     " · ${pictureCost(pendingFigures)}"
                         },
-                        enabled = !busyDrawing && figureStatus == null,
+                        enabled = !busyDrawing && status == null,
                         onClick = if (pendingFigures > 0) onIllustrate else onPickRedraw,
                     )
                 }
@@ -3628,21 +3676,24 @@ private fun ChapterToolsMenu(
             // also a chapter-level action — two rows labelled "Chapter" doing
             // unrelated things. Opening/Closing reads as the pair it is.
             MenuRow(label = stringResource(R.string.opening)) {
+                val status = statusOf(PictureWork.CHAPTER_PICTURE)
                 MenuAction(
                     // A row that reports can also offer. Drawn rows used to be
                     // dead ends: the only way to replace a picture was to
                     // rewrite the chapter, which deliberately KEEPS its
                     // pictures, so a wrong one was permanent.
-                    // figureStatus first, as the Figures row above does. It
-                    // carries both "Drawing… 0/1" and a FAILURE message, and
-                    // without it this row reported neither: a tail that failed
-                    // put its error in the Figures row, which is not the row
-                    // that was tapped, so the press read as doing nothing at
-                    // all. Found 2026-11-06.
-                    text = figureStatus
+                    // The status first, as every row here does. It carries
+                    // both "Drawing…" and a FAILURE message, and without it
+                    // this row reported neither: a tail that failed put its
+                    // error on the Figures row, which is not the row that was
+                    // tapped, so the press read as doing nothing at all
+                    // (2026-11-06). It was ONE string shared by every row
+                    // until 2026-11-22, which fixed that by telling all of
+                    // them; now each is told only its own.
+                    text = status
                         ?: if (hasCover) stringResource(R.string.redraw) + " · ${pictureCost(1)}"
                         else stringResource(R.string.draw_opening_picture) + " · ${pictureCost(1)}",
-                    enabled = !busyDrawing && figureStatus == null,
+                    enabled = !busyDrawing && status == null,
                     onClick = if (hasCover) onRedrawCover else onDrawCover,
                 )
             }
@@ -3651,8 +3702,11 @@ private fun ChapterToolsMenu(
             // picture in its own right, so it cannot be drawn first. Saying that
             // beats offering nothing and leaving the gap unexplained.
             MenuRow(label = stringResource(R.string.closing)) {
+                val status = statusOf(PictureWork.CLOSING_PICTURE)
                 MenuAction(
-                    text = when {
+                    // This row had no status of its own at all, which is why
+                    // its failures were put on the Figures row instead.
+                    text = status ?: when {
                         hasTail && tailStale ->
                             stringResource(R.string.no_longer_matches_the_opening) + " · " +
                                 stringResource(R.string.redraw) + " · ${pictureCost(1)}"
@@ -3660,7 +3714,7 @@ private fun ChapterToolsMenu(
                         !hasCover -> stringResource(R.string.needs_the_chapter_picture_first)
                         else -> stringResource(R.string.draw_closing_picture) + " · ${pictureCost(1)}"
                     },
-                    enabled = !busyDrawing && hasCover,
+                    enabled = !busyDrawing && hasCover && status == null,
                     onClick = if (hasTail) onRedrawTail else onDrawTail,
                 )
             }
@@ -3669,14 +3723,15 @@ private fun ChapterToolsMenu(
             // blocks. Drawn once for the whole course, so after the first chapter
             // this row is a report rather than an offer.
             MenuRow(label = stringResource(R.string.badges)) {
+                val status = statusOf(PictureWork.BADGES)
                 MenuAction(
-                    text = if (pendingBadges == 0) {
+                    text = status ?: if (pendingBadges == 0) {
                         stringResource(R.string.all_drawn)
                     } else {
                         stringResource(R.string.draw_n, pendingBadges) +
                             " · ${pictureCost(pendingBadges)}"
                     },
-                    enabled = !busyDrawing && pendingBadges > 0,
+                    enabled = !busyDrawing && pendingBadges > 0 && status == null,
                     onClick = onDrawBadges,
                 )
             }
@@ -3694,13 +3749,14 @@ private fun ChapterToolsMenu(
             // first this row is the only one here that is not about the
             // chapter you are reading.
             MenuRow(label = stringResource(R.string.book_cover)) {
+                val status = statusOf(PictureWork.BOOK_COVER)
                 MenuAction(
-                    text = figureStatus ?: if (hasBookCover) {
+                    text = status ?: if (hasBookCover) {
                         stringResource(R.string.redraw) + " · ${pictureCost(1)}"
                     } else {
                         stringResource(R.string.draw_book_cover) + " · ${pictureCost(1)}"
                     },
-                    enabled = !busyDrawing && figureStatus == null,
+                    enabled = !busyDrawing && status == null,
                     onClick = onDrawBookCover,
                 )
             }
@@ -6374,7 +6430,7 @@ private suspend fun illustrateChapter(
         apiKey = apiKey,
         maxFigures = maxFigures,
         only = only,
-        onProgress = { done, total -> onState(CompileState.Illustrating(done, total, "figures")) },
+        onProgress = { done, total -> onState(CompileState.Illustrating(done, total, PictureWork.FIGURES)) },
         saveImage = { fileName, bytes -> store.saveFigure(course.slug, fileName, bytes) },
     )
     if (result.generated > 0) {
@@ -6434,7 +6490,7 @@ private fun illustrateExistingChapter(
             throw e
         } catch (e: Exception) {
             System.err.println("illustrate failed: ${e::class.simpleName}: ${e.message}")
-            onState(CompileState.Failed(geminiErrorLabel(e)))
+            onState(CompileState.Failed(geminiErrorLabel(e), PictureWork.FIGURES))
         }
     }
 }
@@ -6468,7 +6524,7 @@ private fun drawCourseBadges(
                     kinds = kinds,
                     existing = store.badgeKinds(course.slug),
                     knownMascot = store.readMascot(course.slug),
-                    onProgress = { done, total -> onState(CompileState.Illustrating(done, total, "badges")) },
+                    onProgress = { done, total -> onState(CompileState.Illustrating(done, total, PictureWork.BADGES)) },
                     loadBadge = { kind ->
                         store.badgeFile(course.slug, kind)?.let { f ->
                             GeneratedImage(
@@ -6487,7 +6543,7 @@ private fun drawCourseBadges(
             throw e
         } catch (e: Exception) {
             System.err.println("badges failed: ${e::class.simpleName}: ${e.message}")
-            onState(CompileState.Failed(geminiErrorLabel(e)))
+            onState(CompileState.Failed(geminiErrorLabel(e), PictureWork.BADGES))
         }
     }
 }
@@ -6537,7 +6593,7 @@ private suspend fun drawChapterPictures(
     val illustrator = ChapterIllustrator(client, imageModel)
 
     if (store.coverFile(course.slug, chapter.slug) == null) {
-        onState(CompileState.Illustrating(0, 1, "the chapter picture"))
+        onState(CompileState.Illustrating(0, 1, PictureWork.CHAPTER_PICTURE))
         illustrator.drawCover(
             course = course,
             chapter = chapter,
@@ -6552,7 +6608,7 @@ private suspend fun drawChapterPictures(
     val cover = store.coverFile(course.slug, chapter.slug) ?: return
     if (store.tailFile(course.slug, chapter.slug) != null) return
 
-    onState(CompileState.Illustrating(0, 1, "the closing picture"))
+    onState(CompileState.Illustrating(0, 1, PictureWork.CLOSING_PICTURE))
     illustrator.drawTail(
         course = course,
         chapter = chapter,
@@ -6604,7 +6660,7 @@ private fun drawChapterCover(
     }
     scope.launch {
         try {
-            onState(CompileState.Illustrating(0, 1, "the chapter picture"))
+            onState(CompileState.Illustrating(0, 1, PictureWork.CHAPTER_PICTURE))
             KtorGeminiClient().use { client ->
                 ChapterIllustrator(client, apiKeyStore.getImageModelName()).drawCover(
                     course = course,
@@ -6622,7 +6678,7 @@ private fun drawChapterCover(
             throw e
         } catch (e: Exception) {
             System.err.println("cover failed: ${e::class.simpleName}: ${e.message}")
-            onState(CompileState.Failed(geminiErrorLabel(e)))
+            onState(CompileState.Failed(geminiErrorLabel(e), PictureWork.CHAPTER_PICTURE))
         }
     }
 }
@@ -6650,12 +6706,12 @@ private fun drawChapterTail(
     }
     val coverFile = store.coverFile(course.slug, chapter.slug)
     if (coverFile == null) {
-        onState(CompileState.Failed("Draw the chapter picture first."))
+        onState(CompileState.Failed("Draw the chapter picture first.", PictureWork.CLOSING_PICTURE))
         return
     }
     scope.launch {
         try {
-            onState(CompileState.Illustrating(0, 1, "the closing picture"))
+            onState(CompileState.Illustrating(0, 1, PictureWork.CLOSING_PICTURE))
             KtorGeminiClient().use { client ->
                 ChapterIllustrator(client, apiKeyStore.getImageModelName()).drawTail(
                     course = course,
@@ -6676,7 +6732,7 @@ private fun drawChapterTail(
             throw e
         } catch (e: Exception) {
             System.err.println("tail failed: ${e::class.simpleName}: ${e.message}")
-            onState(CompileState.Failed(geminiErrorLabel(e)))
+            onState(CompileState.Failed(geminiErrorLabel(e), PictureWork.CLOSING_PICTURE))
         }
     }
 }
@@ -6872,7 +6928,7 @@ internal fun compileChapter(
                             kinds = badgeKindsIn(illustrated),
                             existing = store.badgeKinds(course.slug),
                             knownMascot = store.readMascot(course.slug),
-                            onProgress = { done, total -> onState(CompileState.Illustrating(done, total, "badges")) },
+                            onProgress = { done, total -> onState(CompileState.Illustrating(done, total, PictureWork.BADGES)) },
                             loadBadge = { kind ->
                                 store.badgeFile(course.slug, kind)?.let { f ->
                                     GeneratedImage(
