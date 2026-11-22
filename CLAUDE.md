@@ -500,6 +500,36 @@ chapter open. (2026-11-09)
       It ships in the same versionCode as the shelf, which is the rule it was waiting on
       anyway.
 
+- [ ] **A BOOK SHOULD SAY WHAT IT IS AND WHO IT IS FOR (Aliaksei, 2026-11-22).** Jacket
+      copy, the way a paper book carries it: two or three sentences written once at
+      creation from the inputs that are already in `course.json` — `topic_prompt`,
+      `prior_knowledge`, `expectations` — plus the outline. For reopening a book months
+      later, and for the EPUB, which is the copy that gets handed to somebody else.
+      *Three calls to make before writing it.*
+      **(1) It rides back with the OUTLINE**, as one more field on `CourseOutline`, rather
+      than a call of its own: free, already inside the outline screening gate, and it can
+      then be printed on the approve page — so the reader sees what the book claims to be
+      before paying for it. Needs a default of `""` so every book already on disk still
+      parses.
+      **(2) It is BOOK chrome, so it follows `course.language`, not the device.** It is
+      typeset into the book and it goes into the EPUB; the localisation rule decides this
+      and it decides it that way.
+      **(3) IT MUST NOT QUOTE THE READER AT THEMSELVES.** `prior_knowledge` and
+      `expectations` are the user's own words about their own gaps — the real one on this
+      machine reads "experienced php engineer with Abit luck of Fintech knowledge" — and
+      the EPUB exists to be shared. The prompt rule is *describe the reader this book
+      ASSUMES, not the person who asked for it*. Same shape as the clipboard rule: a
+      sentence typed into the app is not a sentence volunteered to whoever opens the file.
+      *Where it shows, in rising order of risk:* the approve page (free); `cover.xhtml`,
+      which already exists as its own spine document and prints the title above the
+      picture; and the Contents, which is the only one needing a new `TocBlock` and a
+      height estimate — and the Contents paginator has its own standing rules.
+      *Still open:* the five books already on disk have no blurb. Backfilling on first open
+      is the `ensureLabels` pattern and costs a silent text call; leaving them blank costs
+      nothing. Undecided.
+      *And:* the prompt asks, the code enforces — cap the length in both, or a model that
+      writes six paragraphs will overflow whichever page prints it.
+
 - [ ] **THE COMPILE-VISIBILITY WORK IS UNVERIFIED ON THE PANEL (opened 2026-11-22).**
       Branch `compile-visibility`, two commits, debug APK installed on the Boox — and the
       device dropped off USB before any of it was watched. The story and the file
