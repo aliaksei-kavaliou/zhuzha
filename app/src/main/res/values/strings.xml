@@ -119,4 +119,9 @@
     <string name="drawing_the_cover">Drawing the cover…</string>
     <string name="could_not_draw_the_cover">Could not draw the cover. Tap to try again.</string>
     <string name="needs_a_key_in_settings">Needs a Gemini key in Settings.</string>
+    <string name="book_cover">Book cover</string>
+    <string name="draw_book_cover">Draw the book cover</string>
+    <string name="writing_the_chapter">Writing the chapter…</string>
+    <string name="compile_takes_a_few_minutes">This takes a few minutes. You can leave this page — it keeps working, and the chapter will be here when you come back.</string>
+    <string name="being_written">writing…</string>
 </resources>

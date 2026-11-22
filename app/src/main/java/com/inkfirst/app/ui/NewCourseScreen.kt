@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.inkfirst.app.InkFirstApplication
 import com.inkfirst.app.data.ApiKeyStore
 import com.inkfirst.app.data.geminiErrorLabel
 import com.inkfirst.app.data.rememberCourseStore
@@ -117,6 +118,9 @@ fun NewCourseScreen(
     val context = LocalContext.current
     val store = remember { ApiKeyStore(context) }
     val courseStore = rememberCourseStore()
+    // Writing chapter 1 outlives this screen by design — see the approve
+    // handler below. Same scope the reader compiles on.
+    val longRunning = (context.applicationContext as InkFirstApplication).longRunning
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
@@ -297,6 +301,24 @@ fun NewCourseScreen(
                     units = units,
                     figures = figures,
                     created = LocalDate.now().toString(),
+                )
+                // CHAPTER 1 STARTS ITSELF. Approving an outline is the act
+                // of commissioning the book, and a reader who has just said
+                // yes to eight chapters does not expect to be asked a second
+                // time for the first one. It used to land on the Contents
+                // with every chapter PENDING, which reads as nothing having
+                // happened at all.
+                //
+                // In the process scope, so walking away from this screen —
+                // which is what happens next, by design — does not kill it,
+                // and in the registry so whichever screen the reader is on
+                // when it lands shows it (2026-11-22).
+                ChapterCompiles.start(
+                    course = course,
+                    chapterN = 1,
+                    scope = longRunning,
+                    store = courseStore,
+                    apiKeyStore = store,
                 )
                 onCourseCreated(course.slug)
             },
@@ -614,7 +636,10 @@ private fun OutlineReviewPage(
             onClick = onApprove,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Approve & save")
+            // Names the spend, like every other row in this app that
+            // starts one. "Approve & save" promised filing and then wrote a
+            // chapter.
+            Text("Approve & write chapter 1")
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

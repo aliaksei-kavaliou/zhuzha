@@ -332,32 +332,9 @@ internal const val PLATE_WIDTH_FRACTION = 0.72f
 // ugly either way on the panel; against a serif body, the switch to mono is
 // already an unmistakable signal, and it keeps the page pure black on white.
 
-private sealed interface CompileState {
-    data object Idle : CompileState
-    data object Running : CompileState
-    /**
-     * Words are written and saved; pictures are still being drawn.
-     *
-     * [what] names the stage — "figures", "badges", "the chapter picture".
-     * Without it the footer said "Drawing pictures… 2/3" for four different
-     * passes in a row, which is why a reader who had already been given
-     * figures and badges went to the menu and asked for them again
-     * (2026-09-21). Knowing something is happening is not the same as
-     * knowing WHAT.
-     */
-    data class Illustrating(val done: Int, val total: Int, val what: String = "pictures") : CompileState
-    data class Failed(val message: String) : CompileState
-
-    /**
-     * Not a failure — a thing the reader has not done yet.
-     *
-     * Separate from [Failed] because Failed renders as one line in the footer,
-     * which is the right size for "Gemini returned 503" and the wrong size for
-     * "here is what a key is, where to get one and what it costs". This one
-     * opens [ApiKeyNeededDialog].
-     */
-    data object NeedsKey : CompileState
-}
+// [CompileState] and the registry that holds it live in ChapterCompiles.kt:
+// a compile outlives the screen that started it, so its state had to stop
+// living in that screen's composition. See the WHY THIS EXISTS note there.
 
 @Composable
 fun ReaderScreen(
@@ -594,7 +571,12 @@ fun ReaderScreen(
      * start resumed at page 1.
      */
     var anchorMoved by remember(chapterSlug) { mutableStateOf(false) }
-    var compileState by remember(chapterSlug) { mutableStateOf<CompileState>(CompileState.Idle) }
+    // PICTURE WORK THE READER ASKED FOR, from this screen's own menu — a
+    // figure, a cover, the badges. Screen-scoped on purpose: it belongs to
+    // the menu that started it and is meaningless once that menu is gone.
+    // Compiling the CHAPTER is the opposite case and lives in
+    // [ChapterCompiles]; the two are merged into one `compileState` below.
+    var localCompileState by remember(chapterSlug) { mutableStateOf<CompileState>(CompileState.Idle) }
     // Up while the reader is deciding whether to throw this chapter away.
     var confirmingRewrite by remember(chapterSlug) { mutableStateOf(false) }
     // Which already-drawn figure to replace. A picker rather than a confirm,
@@ -602,6 +584,12 @@ fun ReaderScreen(
     var pickingRedraw by remember(chapterSlug) { mutableStateOf(false) }
 
     LaunchedEffect(courseSlug, chapterSlug) {
+        // A CHAPTER YOU HAVE MOVED PAST OPENS AT ITS BEGINNING. Arriving
+        // here is the moment the one before this stops being where you are
+        // reading, so its saved position is rewound — see the rule in
+        // CourseStore. It is done before the load so this screen reads the
+        // course.json that includes it.
+        store.rewindFinishedChapterBefore(courseSlug, chapterSlug)
         course = store.load(courseSlug)
         markdown = store.readChapter(courseSlug, chapterSlug)
         strokes = store.readStrokes(courseSlug, chapterSlug)
@@ -611,6 +599,21 @@ fun ReaderScreen(
 
     val chapter = course?.chapters?.firstOrNull { it.slug == chapterSlug }
     val chapterAnnotations = course?.annotations?.filter { it.chapterSlug == chapterSlug }.orEmpty()
+
+    // THE ONE STATE EVERY STATUS LINE ON THIS SCREEN READS. A compile the
+    // process is running outranks the menu's own picture work, because it is
+    // the one that can have been started by a screen that no longer exists —
+    // and reading it from the registry rather than from a captured callback
+    // is what makes this screen able to show a compile it never saw start.
+    val chapterCompileState =
+        chapter?.let { ChapterCompiles.stateOf(courseSlug, it.n) } ?: CompileState.Idle
+    val compileState =
+        if (chapterCompileState !is CompileState.Idle) chapterCompileState else localCompileState
+    /** Puts down a failure the reader has read, wherever it came from. */
+    val dismissCompileState: () -> Unit = {
+        localCompileState = CompileState.Idle
+        chapter?.let { ChapterCompiles.clear(courseSlug, it.n) }
+    }
 
     // How many slots the chapter has at all, so a finished pass can say "all
     // 3 drawn" instead of vanishing and leaving the reader to guess.
@@ -631,6 +634,43 @@ fun ReaderScreen(
     // the name said badges, so nobody thought to ask whether FIGURES needed
     // it too. They did (2026-09-21) — see the figure cache below.
     var pictureVersion by remember { mutableStateOf(0) }
+
+    // WORK THAT FINISHED WHILE THIS SCREEN WAS NOT WATCHING.
+    //
+    // A compile runs in the process scope and may well outlive the screen
+    // that started it, so the screen that is showing when it lands is
+    // frequently not the screen that asked. Until 2026-11-22 nothing re-read
+    // the disk, and the symptom was a chapter that had been written minutes
+    // ago sitting under a prompt still saying it was being compiled — which
+    // came good only when a trip to the Contents and back rebuilt the screen
+    // by accident.
+    //
+    // The baseline is what makes this a CHANGE detector rather than a second
+    // copy of the load above: on open the two are equal and nothing runs.
+    val writtenAtOpen = remember(courseSlug, chapterSlug) { BackgroundWork.written }
+    LaunchedEffect(courseSlug, chapterSlug, BackgroundWork.written) {
+        if (BackgroundWork.written == writtenAtOpen) return@LaunchedEffect
+        course = store.load(courseSlug)
+        val fresh = store.readChapter(courseSlug, chapterSlug)
+        // THIS chapter's prose changed, not some other chapter's: it was
+        // just compiled, or rewritten under the reader. Either way a block
+        // index into the text that was here means nothing now, and a rewrite
+        // has already zeroed the saved one on disk and deleted the ink.
+        //
+        // Compared rather than assumed, because the announcement is
+        // book-wide: compiling chapter 5 must not throw away the reader's
+        // place in chapter 2, and it does not, because chapter 2's file is
+        // byte-for-byte what it was.
+        if (fresh != markdown) {
+            markdown = fresh
+            strokes = store.readStrokes(courseSlug, chapterSlug)
+            anchorBlockIndex = 0
+        }
+        // Unconditional: badges are book-level and a compile of any chapter
+        // can have drawn the ones this page is waiting on. Everything that
+        // asks whether a picture exists is keyed on this.
+        pictureVersion++
+    }
 
     // Figure slots with no picture ON DISK. Drives the menu's "Draw figures"
     // row — the retrofit path for chapters written before figures existed,
@@ -666,6 +706,13 @@ fun ReaderScreen(
     }
     val hasCover = remember(course?.slug, chapterSlug, pictureVersion) {
         course?.slug?.let { store.coverFile(it, chapterSlug) != null } == true
+    }
+    // The BOOK's face, not this chapter's. Book-level, so it is keyed on the
+    // course rather than the chapter — but still on pictureVersion, because
+    // the menu row that offers to draw it has to stop offering once it is
+    // there.
+    val hasBookCover = remember(course?.slug, pictureVersion) {
+        course?.slug?.let { store.bookOwnCoverExists(it) } == true
     }
     val hasTail = remember(course?.slug, chapterSlug, pictureVersion) {
         course?.slug?.let { store.tailFile(it, chapterSlug) != null } == true
@@ -733,8 +780,11 @@ fun ReaderScreen(
     // already outranks the tap hint. A reader whose drawing is not being kept
     // needs to know before they turn the page and lose it.
     val inkFailedLabel = stringResource(R.string.ink_not_saved)
+    // Resolved here because the draw itself happens outside a composable.
+    val couldNotDrawCoverLabel = stringResource(R.string.could_not_draw_the_cover)
     val readerStatus = if (inkSaveFailed) inkFailedLabel else when (val state = compileState) {
-        CompileState.Running -> "Rewriting this chapter…"
+        is CompileState.Running ->
+            if (state.isRewrite) "Rewriting this chapter…" else "Writing this chapter…"
         is CompileState.Illustrating ->
             // A one-shot pass has no meaningful count — "the chapter picture
             // 0/1" reads worse than saying nothing about progress at all.
@@ -1082,42 +1132,27 @@ fun ReaderScreen(
                     compileState = compileState,
                     onBack = onBack,
                     onOpenSettings = {
-                        compileState = CompileState.Idle
+                        dismissCompileState()
                         onSettings()
                     },
-                    onDismissNeedsKey = { compileState = CompileState.Idle },
+                    onDismissNeedsKey = { dismissCompileState() },
                     onOpenPrevChapter = pendingPrev?.let { p -> { onOpenChapter(p.slug, -1) } },
                     onOpenNextChapter = pendingNext?.let { n -> { onOpenChapter(n.slug, 0) } },
+                    // No onDone of its own any more. The compile announces
+                    // itself through [BackgroundWork] and the effect above
+                    // re-reads the disk — which is the same path a compile
+                    // started from the Contents, or from the commission
+                    // page, or by a screen since destroyed arrives on. One
+                    // route in means the reader cannot find a case where it
+                    // does not land (2026-11-22).
                     onCompile = {
                         val c = course ?: return@CompilePrompt
-                        compileChapter(
+                        ChapterCompiles.start(
                             course = c,
                             chapterN = chapter.n,
                             scope = compileScope,
                             store = store,
                             apiKeyStore = apiKeyStore,
-                            onState = { compileState = it },
-                            onDone = { updatedCourse, newMarkdown ->
-                                if (updatedCourse != null && newMarkdown != null) {
-                                    course = updatedCourse
-                                    markdown = newMarkdown
-                                    // The compile drew this chapter's cover,
-                                    // its closing picture and the book's
-                                    // badges, and everything that ASKS
-                                    // whether those exist is keyed on
-                                    // pictureVersion. The page is keyed on
-                                    // markdown instead, so it re-reads the
-                                    // disk and shows them — which is how the
-                                    // two came to disagree: pictures on the
-                                    // page, a footer still saying "still to
-                                    // draw: chapter picture", and a menu
-                                    // offering to draw one that was already
-                                    // there, at full price. Until covers were
-                                    // drawn at compile time this path had
-                                    // nothing stale to invalidate.
-                                    pictureVersion++
-                                }
-                            },
                         )
                     },
                 )
@@ -1550,7 +1585,7 @@ fun ReaderScreen(
                                         scope = scope,
                                         store = store,
                                         apiKeyStore = apiKeyStore,
-                                        onState = { compileState = it },
+                                        onState = { localCompileState = it },
                                         onDone = { newMarkdown ->
                                             markdown = newMarkdown
                                             // The file changed under the same
@@ -1604,7 +1639,7 @@ fun ReaderScreen(
                                 scope = scope,
                                 store = store,
                                 apiKeyStore = apiKeyStore,
-                                onState = { compileState = it },
+                                onState = { localCompileState = it },
                                 onDone = { pictureVersion++ },
                             )
                         } else {
@@ -1615,7 +1650,7 @@ fun ReaderScreen(
                                 scope = scope,
                                 store = store,
                                 apiKeyStore = apiKeyStore,
-                                onState = { compileState = it },
+                                onState = { localCompileState = it },
                                 onDone = { pictureVersion++ },
                             )
                         }
@@ -1650,10 +1685,10 @@ fun ReaderScreen(
         if (!confirmingRewrite && compileState is CompileState.NeedsKey) {
             ApiKeyNeededDialog(
                 onOpenSettings = {
-                    compileState = CompileState.Idle
+                    dismissCompileState()
                     onSettings()
                 },
-                onDismiss = { compileState = CompileState.Idle },
+                onDismiss = { dismissCompileState() },
             )
         }
 
@@ -1666,13 +1701,13 @@ fun ReaderScreen(
                 if (compileState is CompileState.NeedsKey) {
                     ApiKeyNeededDialog(
                         onOpenSettings = {
-                            compileState = CompileState.Idle
+                            dismissCompileState()
                             onSettings()
                         },
                         // Back to Idle, or the button that opened this stays
                         // dressed as an error for a chapter that is simply
                         // not written yet.
-                        onDismiss = { compileState = CompileState.Idle },
+                        onDismiss = { dismissCompileState() },
                     )
                 }
 
@@ -1691,34 +1726,20 @@ fun ReaderScreen(
                     onDismiss = { confirmingRewrite = false },
                     onConfirm = { feedback ->
                         confirmingRewrite = false
-                        compileChapter(
+                        // Everything the old onDone did here — reloading the
+                        // course, the prose, the ink and every decoded
+                        // picture — is what the refresh effect does for any
+                        // chapter whose text changed underneath it. A
+                        // rewrite is just the case where the reader is
+                        // already looking at the page being replaced.
+                        ChapterCompiles.start(
                             course = c,
                             chapterN = ch.n,
                             scope = compileScope,
                             store = store,
                             apiKeyStore = apiKeyStore,
-                            onState = { compileState = it },
                             isRewrite = true,
                             rewriteFeedback = feedback,
-                            onDone = { updatedCourse, newMarkdown ->
-                                if (updatedCourse != null && newMarkdown != null) {
-                                    course = updatedCourse
-                                    markdown = newMarkdown
-                                    // The ink file is gone from disk; this is
-                                    // the in-memory copy of it, which is keyed
-                                    // on the chapter and so will not reload.
-                                    strokes = emptyList()
-                                    // New prose means new pages; the pager
-                                    // re-seeks to this anchor on its own.
-                                    anchorBlockIndex = 0
-                                    // Same reason the ink is dropped above:
-                                    // the figures on disk were replaced, and
-                                    // they kept their filenames, so every
-                                    // decoded-picture cache is now holding
-                                    // the previous chapter's art.
-                                    pictureVersion++
-                                }
-                            },
                         )
                     },
                 )
@@ -1823,7 +1844,7 @@ fun ReaderScreen(
                         scope = scope,
                         store = store,
                         apiKeyStore = apiKeyStore,
-                        onState = { compileState = it },
+                        onState = { localCompileState = it },
                         onDone = { newMarkdown ->
                             markdown = newMarkdown
                             pictureVersion++
@@ -1845,7 +1866,7 @@ fun ReaderScreen(
                         scope = scope,
                         store = store,
                         apiKeyStore = apiKeyStore,
-                        onState = { compileState = it },
+                        onState = { localCompileState = it },
                         onDone = { pictureVersion++ },
                     )
                 },
@@ -1858,7 +1879,7 @@ fun ReaderScreen(
                         scope = scope,
                         store = store,
                         apiKeyStore = apiKeyStore,
-                        onState = { compileState = it },
+                        onState = { localCompileState = it },
                         onDone = { pictureVersion++ },
                     )
                 },
@@ -1870,8 +1891,23 @@ fun ReaderScreen(
                         scope = scope,
                         store = store,
                         apiKeyStore = apiKeyStore,
-                        onState = { compileState = it },
+                        onState = { localCompileState = it },
                         onDone = { pictureVersion++ },
+                    )
+                },
+                hasBookCover = hasBookCover,
+                onDrawBookCover = {
+                    val c = course ?: return@ChapterToolsMenu
+                    // The process scope, like the Contents' copy: this one
+                    // takes the better part of a minute and the reader is
+                    // expected to carry on reading while it runs.
+                    drawBookCover(
+                        course = c,
+                        scope = compileScope,
+                        store = store,
+                        apiKeyStore = apiKeyStore,
+                        failedLabel = couldNotDrawCoverLabel,
+                        onState = { localCompileState = it },
                     )
                 },
                 pendingFigures = pendingFigures,
@@ -3471,6 +3507,9 @@ private fun ChapterToolsMenu(
     onIllustrate: () -> Unit,
     onPickRedraw: () -> Unit,
     onDrawBadges: () -> Unit,
+    /** Whether the book already has a face of its own. */
+    hasBookCover: Boolean,
+    onDrawBookCover: () -> Unit,
     onDrawCover: () -> Unit,
     onDrawTail: () -> Unit,
     onRedrawCover: () -> Unit,
@@ -3639,6 +3678,30 @@ private fun ChapterToolsMenu(
                     },
                     enabled = !busyDrawing && pendingBadges > 0,
                     onClick = onDrawBadges,
+                )
+            }
+
+            // THE BOOK'S OWN FACE, and until 2026-11-22 the only picture in
+            // the app a reader could not ask for. It draws itself once, when
+            // a book without one is opened at the Contents, and that attempt
+            // is spent whether or not a picture came back — deliberately, so
+            // a failure cannot re-charge on every open. The Contents row
+            // that reports on it is a status line, not a control. So a book
+            // whose cover was cancelled or refused kept the fallback face,
+            // which is chapter 1's opening picture shouting that chapter's
+            // joke across the shelf under the book's name, and there was no
+            // way back. Book-level like Badges, so on any chapter after the
+            // first this row is the only one here that is not about the
+            // chapter you are reading.
+            MenuRow(label = stringResource(R.string.book_cover)) {
+                MenuAction(
+                    text = figureStatus ?: if (hasBookCover) {
+                        stringResource(R.string.redraw) + " · ${pictureCost(1)}"
+                    } else {
+                        stringResource(R.string.draw_book_cover) + " · ${pictureCost(1)}"
+                    },
+                    enabled = !busyDrawing && figureStatus == null,
+                    onClick = onDrawBookCover,
                 )
             }
         }
@@ -6183,36 +6246,20 @@ private fun CompilePrompt(
     Spacer(Modifier.height(28.dp))
 
     when (compileState) {
-        CompileState.Running -> {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp).padding(end = 8.dp),
-                    color = Ink,
-                    strokeWidth = 2.dp,
-                )
-                Text(
-                    text = "Compiling chapter…",
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 15.sp,
-                    color = Ink,
-                )
-            }
-        }
-        is CompileState.Illustrating -> {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp).padding(end = 8.dp),
-                    color = Ink,
-                    strokeWidth = 2.dp,
-                )
-                Text(
-                    text = "Drawing figures… ${compileState.done}/${compileState.total}",
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 15.sp,
-                    color = Ink,
-                )
-            }
-        }
+        // NO SPINNER. A CircularProgressIndicator is an animation, and an
+        // animation on e-ink is a repaint every frame — the one thing the
+        // reading UI has never allowed, sitting on the screen a reader looks
+        // at for three minutes. The step name carries more than the spin did
+        // anyway: "is it working" was never the question, "what is it doing
+        // and is it nearly done" was (2026-11-22).
+        is CompileState.Running -> CompileProgress(stringResource(R.string.writing_the_chapter))
+        // [what], not a hard-coded "figures". This row said "Drawing
+        // figures… 2/4" while it was drawing the BADGES — the footer had
+        // been told the difference since 2026-09-21 and this prompt had not.
+        is CompileState.Illustrating -> CompileProgress(
+            if (compileState.total <= 1) "Drawing ${compileState.what}…"
+            else "Drawing ${compileState.what}… ${compileState.done}/${compileState.total}",
+        )
         is CompileState.Failed -> {
             Text(
                 text = compileState.message,
@@ -6262,6 +6309,42 @@ private fun CompilePrompt(
         )
     }
     }  // close Column
+}
+
+/**
+ * What a compile is doing, and the one sentence that stops a reader
+ * believing it has hung.
+ *
+ * Writing a chapter is two Gemini calls and a safety check before a single
+ * word lands, and the pictures after it are a dozen more — three minutes end
+ * to end on 2026-11-22, measured off the file timestamps. Under a label
+ * saying only "Compiling chapter…" that is indistinguishable from a hang,
+ * and the reasonable thing to do about a hang is leave. Which is exactly
+ * what happened, and leaving used to be the one move that made the screen
+ * stop reporting at all.
+ *
+ * It no longer is — [ChapterCompiles] keeps the state in the process — so
+ * the honest thing is to say both halves: what it is on, and that walking
+ * away costs nothing.
+ */
+@Composable
+private fun CompileProgress(step: String) {
+    Column {
+        Text(
+            text = step,
+            fontFamily = FontFamily.Serif,
+            fontSize = 15.sp,
+            color = Ink,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.compile_takes_a_few_minutes),
+            fontFamily = FontFamily.Serif,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = Muted,
+        )
+    }
 }
 
 /**
@@ -6607,7 +6690,7 @@ private fun drawChapterTail(
  * a replacement chapter is actually in hand, because a rewrite that fails at
  * the API must leave the book exactly as it was.
  */
-private fun compileChapter(
+internal fun compileChapter(
     course: Course,
     chapterN: Int,
     scope: kotlinx.coroutines.CoroutineScope,
@@ -6624,7 +6707,7 @@ private fun compileChapter(
         onState(CompileState.NeedsKey)
         return
     }
-    onState(CompileState.Running)
+    onState(CompileState.Running(isRewrite))
     scope.launch {
         try {
             KtorGeminiClient().use { client ->

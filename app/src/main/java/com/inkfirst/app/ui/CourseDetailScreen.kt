@@ -33,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -63,6 +62,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.inkfirst.app.InkFirstApplication
 import com.inkfirst.app.data.ApiKeyStore
 import com.inkfirst.app.data.rememberCourseStore
 import com.inkfirst.core.Annotation
@@ -75,10 +75,7 @@ import com.inkfirst.core.currentChapter
 import com.inkfirst.core.PersistedChapter
 import com.inkfirst.core.QaTranscript
 import com.inkfirst.core.ReaderNotes
-import com.inkfirst.core.ChapterIllustrator
-import com.inkfirst.core.KtorGeminiClient
 import com.inkfirst.core.courseDaySchedule
-import kotlinx.coroutines.launch
 import com.inkfirst.core.totalCourseDays
 
 // internal, not private: buildTocBlocks below is a pure function over a
@@ -92,6 +89,15 @@ internal sealed interface TocBlock {
         val hasNotes: Boolean,
         // "Day 3" / "Day 5–6" — derived from courseDaySchedule.
         val dayLabel: String,
+        /**
+         * A compile is in flight for this chapter right now.
+         *
+         * It outranks [chapter] status, because the status on disk is still
+         * PENDING for the two minutes it takes to write the words — and a
+         * row saying "not written yet" about a chapter being written at that
+         * moment is how a reader comes to tap it a second time.
+         */
+        val isCompiling: Boolean = false,
     ) : TocBlock
     data class BookmarkEntry(val bookmark: Bookmark, val chapterTitle: String) : TocBlock
     data class NoteEntry(val annotation: Annotation, val chapterLabel: String) : TocBlock
@@ -164,7 +170,19 @@ fun CourseDetailScreen(
     val context = LocalContext.current
     val courseStore = rememberCourseStore()
     var course by remember { mutableStateOf<Course?>(null) }
-    LaunchedEffect(slug) { course = courseStore.load(slug) }
+    // Re-read when background work writes: a chapter compiled from here, or
+    // from the reader, or started on the commission page before this screen
+    // existed, changes a chapter's status and its figures on disk. Nothing
+    // used to notice until the screen was rebuilt by hand.
+    LaunchedEffect(slug, BackgroundWork.written) { course = courseStore.load(slug) }
+
+    // Which chapters are being written RIGHT NOW. Asked of the process
+    // rather than remembered here, so a compile this screen never saw start
+    // still shows up on its row.
+    val compilingChapters = course?.chapters.orEmpty()
+        .filter { ChapterCompiles.isBusy(slug, it.n) }
+        .map { it.n }
+        .toSet()
 
     // This screen is the book's front matter, so it speaks the book's
     // language. [buildTocBlocks] is handed the same words rather than
@@ -185,41 +203,46 @@ fun CourseDetailScreen(
         if (ensureLabels(courseStore, apiKeyStore, course?.language)) labelsVersion++
     }
 
-    // THE BOOK'S OWN COVER. Bumped when one is written so the Contents
-    // re-reads the disk; the status line is what the row shows while it is
-    // working or after it failed, because a draw that says nothing is a draw
-    // that looks broken — the same lesson the reader's picture rows learned.
-    val coverScope = rememberCoroutineScope()
-    var coverVersion by remember { mutableStateOf(0) }
+    // THE BOOK'S OWN COVER. The status line is what the row shows while it
+    // is working or after it failed, because a draw that says nothing is a
+    // draw that looks broken — the same lesson the reader's picture rows
+    // learned. Re-reading the disk once one lands is [BackgroundWork]'s job
+    // now, along with every other write that happens off-screen.
+    // THE PROCESS'S SCOPE, NOT THIS SCREEN'S. It was `rememberCoroutineScope`
+    // until 2026-11-22, and the Contents is the screen you leave immediately
+    // — it is the door into a chapter — so the usual thing that happened to
+    // a new book's cover was: it started here, the reader tapped chapter 1,
+    // and the call died with the composition. The attempt had already been
+    // recorded. See [drawBookCover].
+    val coverScope = (context.applicationContext as InkFirstApplication).longRunning
     var coverStatus by remember { mutableStateOf<String?>(null) }
     val drawCover: () -> Unit = {
         val c = course
-        val key = apiKeyStore.getApiKey().orEmpty()
-        when {
-            c == null -> Unit
-            // Silent when there is no key. This is no longer something the
-            // reader pressed, so it has nothing to report to them — a book
-            // made without a key simply keeps the fallback face.
-            key.isBlank() -> Unit
-            else -> {
-                coverStatus = context.getString(R.string.drawing_the_cover)
-                coverScope.launch {
-                    val written = KtorGeminiClient().use { client ->
-                        ChapterIllustrator(client, apiKeyStore.getImageModelName()).drawBookCover(
-                            course = c,
-                            apiKey = key,
-                            textModel = c.model.ifBlank { apiKeyStore.getModelName() },
-                            saveImage = { name, bytes ->
-                                courseStore.saveBookCover(c.slug, name, bytes)
-                            },
-                        )
+        // Silent when there is no key. This is not something the reader
+        // pressed, so it has nothing to report to them — a book made without
+        // a key simply keeps the fallback face.
+        if (c != null) {
+            drawBookCover(
+                course = c,
+                scope = coverScope,
+                store = courseStore,
+                apiKeyStore = apiKeyStore,
+                failedLabel = context.getString(R.string.could_not_draw_the_cover),
+                onState = { state ->
+                    coverStatus = when (state) {
+                        is CompileState.Illustrating ->
+                            context.getString(R.string.drawing_the_cover)
+                        is CompileState.Failed -> state.message
+                        // NeedsKey says nothing HERE. Nobody pressed this —
+                        // a book made without a key simply keeps the
+                        // fallback face, and a row complaining about it
+                        // would be the app nagging about a decision already
+                        // taken. The reader's menu, where the same draw IS
+                        // something you pressed, opens the key dialog.
+                        else -> null
                     }
-                    coverStatus =
-                        if (written == null) context.getString(R.string.could_not_draw_the_cover)
-                        else null
-                    coverVersion++
-                }
-            }
+                },
+            )
         }
     }
 
@@ -239,7 +262,7 @@ fun CourseDetailScreen(
     // Once per book per session, tracked in [coverAttempts]: a failure that
     // retried on every open would spend an image call each time, and the
     // whole point of a price in this app is that it is asked for.
-    LaunchedEffect(course?.slug, coverVersion) {
+    LaunchedEffect(course?.slug, BackgroundWork.written) {
         val c = course ?: return@LaunchedEffect
         if (!c.figurePolicy.automatic) return@LaunchedEffect
         if (courseStore.bookOwnCoverExists(c.slug)) return@LaunchedEffect
@@ -326,18 +349,20 @@ fun CourseDetailScreen(
                 notes = stringResource(R.string.notes),
                 questions = stringResource(R.string.questions),
                 bookmarks = stringResource(R.string.bookmarks),
+                beingWritten = stringResource(R.string.being_written),
                 summary = { ch, mins, days ->
                     context.getString(R.string.course_summary, ch, mins, days)
                 },
             )
             val tocBlocks = remember(
                 c, effectiveCurrentSlug, readerNoteCount, questionsByChapter, labels, tocWords,
-                coverVersion, coverStatus,
+                coverStatus, compilingChapters, BackgroundWork.written,
             ) {
                 buildTocBlocks(
                     c, effectiveCurrentSlug, readerNoteCount, questionsByChapter, labels, tocWords,
                     hasOwnCover = courseStore.bookOwnCoverExists(slug),
                     coverStatus = coverStatus,
+                    compiling = compilingChapters,
                 )
             }
 
@@ -377,6 +402,8 @@ internal data class TocWords(
     val notes: String = "Notes",
     val questions: String = "Questions",
     val bookmarks: String = "Bookmarks",
+    /** Sits where the day label sits, on a chapter being compiled. */
+    val beingWritten: String = "writing…",
     val summary: (chapters: Int, minutes: Int, days: Int) -> String =
         { c, m, d -> "$c chapters · $m min/day · ~$d days" },
 )
@@ -403,6 +430,17 @@ internal fun buildTocBlocks(
     hasOwnCover: Boolean = false,
     /** Progress or failure from a cover draw in flight, or null. */
     coverStatus: String? = null,
+    /**
+     * Chapter numbers being compiled right now — see
+     * [TocBlock.ChapterEntry.isCompiling].
+     *
+     * Threaded through this pure function rather than overridden at render
+     * time, because the Contents has its own paginator and it measures the
+     * blocks this function returns. A subtitle swapped in the renderer and
+     * not here is a row the paginator sized for different words, which is
+     * the defect that sliced the Cover row on 2026-11-11.
+     */
+    compiling: Set<Int> = emptySet(),
 ): List<TocBlock> {
     val blocks = mutableListOf<TocBlock>()
     val totalDays = totalCourseDays(course)
@@ -424,7 +462,17 @@ internal fun buildTocBlocks(
             chapter = chapter,
             isCurrent = isCurrent,
             hasNotes = chapter.slug in chaptersWithNotes,
-            dayLabel = schedule[chapter.n]?.labelIn(labels).orEmpty(),
+            // THE STATUS TAKES THE DAY SLOT rather than adding one of its
+            // own. The estimate measures this label's width to work out how
+            // much is left for the title, so a second label — or a longer
+            // one appended — narrows the title column and the row grows. One
+            // short word in the slot that already exists keeps the width
+            // within a few pixels of "Day 5–6", and whatever it is, the
+            // paginator measures the same string the page draws.
+            dayLabel =
+                if (chapter.n in compiling) words.beingWritten
+                else schedule[chapter.n]?.labelIn(labels).orEmpty(),
+            isCompiling = chapter.n in compiling,
         )
     }
     // Group by chapter order; within a chapter, by when it was made. `at` is

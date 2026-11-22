@@ -458,6 +458,41 @@ class CourseStore(private val root: File) {
     }
 
     /**
+     * A CHAPTER YOU HAVE MOVED PAST OPENS AT ITS BEGINNING.
+     *
+     * Opening [chapterSlug] rewinds the chapter immediately before it to
+     * block 0, if that one is finished. Nothing else is touched.
+     *
+     * The rule it replaces was "a DONE chapter opens at the top", and that
+     * one was reverted because reaching the last page is what MARKS a
+     * chapter done — so it punished exactly the chapters that had been read,
+     * throwing away a position the reader might still want. The difference
+     * here is *moving on*: while a chapter is the one you are in, finished
+     * or not, its position is yours and is kept. The moment you open the
+     * next one it stops being where you are reading, and a finished chapter
+     * reopened later wants its first page, not its last.
+     *
+     * Called on OPEN rather than on leaving, because there are four ways
+     * into a chapter — the Contents, a page flip, the shelf, a search hit —
+     * and only one of them is a screen that could have done it on the way
+     * out. Advancing is the thing being observed, and arriving is where it
+     * can be seen from every route (2026-11-22).
+     *
+     * A no-op unless there is something to do, so the common case does not
+     * rewrite course.json on every page open. Returns the updated course, or
+     * null when nothing was rewound.
+     */
+    fun rewindFinishedChapterBefore(courseSlug: String, chapterSlug: String): Course? {
+        val course = load(courseSlug) ?: return null
+        val i = course.chapters.indexOfFirst { it.slug == chapterSlug }
+        if (i <= 0) return null
+        val previous = course.chapters[i - 1]
+        if (previous.status != ChapterStatus.DONE) return null
+        if (previous.lastBlockIndex == 0) return null
+        return updateChapterProgress(courseSlug, previous.n, 0)
+    }
+
+    /**
      * Flips the status field on chapter [chapterN] of the given course.
      * Rewrites the whole course.json (small file, atomicity below single-record
      * granularity isn't worth the ceremony here).
