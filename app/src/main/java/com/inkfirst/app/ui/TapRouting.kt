@@ -202,3 +202,18 @@ internal fun resolveSwipe(
     dy >= verticalThresholdPx -> TapAction.PrevChapter
     else -> TapAction.Ignore
 }
+
+/**
+ * A short name for a log line.
+ *
+ * `toString()` on these is a trap: [TapAction.ShowStrokeChip] holds a whole
+ * `Stroke`, and a data class prints every `InkPoint` in it — one tap produced
+ * a 4100-byte log line, which crowded everything worth reading out of the
+ * device's diagnostic log. Names the stroke by its block instead. (2026-11-23)
+ */
+internal fun TapAction.label(): String = when (this) {
+    is TapAction.ShowStrokeChip -> "ShowStrokeChip(block=${stroke.blockIndex}, pts=${stroke.points.size})"
+    is TapAction.OpenMarker -> "OpenMarker(${annotation.kind}@${annotation.blockIndex})"
+    is TapAction.PressButton -> "PressButton($blockIndex)"
+    else -> this::class.simpleName ?: "?"
+}

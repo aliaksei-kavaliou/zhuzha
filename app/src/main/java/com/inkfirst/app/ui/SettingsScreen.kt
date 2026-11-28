@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,7 +36,11 @@ import com.inkfirst.app.R
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
 import com.inkfirst.app.data.ApiKeyStore
+import com.inkfirst.app.data.DebugLog
 import com.inkfirst.app.data.ReaderPrefs
 import com.inkfirst.app.data.maskApiKey
 
@@ -55,6 +60,8 @@ fun SettingsScreen(
     var languageDraft by remember { mutableStateOf(store.getPreferredLanguage()) }
     var fingerDraws by remember { mutableStateOf(readerPrefs.getFingerDraws()) }
     var translateIntoDraft by remember { mutableStateOf(readerPrefs.getTranslateInto()) }
+    var diagnosticLog by remember { mutableStateOf(readerPrefs.getDiagnosticLog()) }
+    var logSize by remember { mutableStateOf(DebugLog.sizeBytes(context)) }
     var showKey by remember { mutableStateOf(false) }
     var storedKey by remember { mutableStateOf(store.getApiKey()) }
 
@@ -240,6 +247,58 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
+            // A LOG THE DEVICE KEEPS FOR ITSELF. See [DebugLog] for why: the
+            // interesting failures happen on a reader that is nowhere near a
+            // computer, and by the time it reaches one there is nothing left
+            // to look at.
+            Text("Diagnostics", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Keep a diagnostic log",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(end = 12.dp),
+                )
+                // Held until Save, like the finger switch beside it and for
+                // the same reason — one screen, one bargain.
+                androidx.compose.material3.Switch(
+                    checked = diagnosticLog,
+                    onCheckedChange = { diagnosticLog = it },
+                )
+            }
+            Text(
+                text = "Writes what the app is doing to a file on this device, so a " +
+                    "problem you meet away from a computer can still be looked at " +
+                    "afterwards. Nothing is sent anywhere — the file goes nowhere " +
+                    "unless you share it yourself. Off by default, and it costs " +
+                    "nothing while it is off.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (logSize > 0) {
+                Text(
+                    text = "Log: ${logSize / 1024} KB",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row {
+                    // Immediate, both of them. The Save bargain is about
+                    // SETTINGS; these act on a file that already exists, the
+                    // same way Backup's button leaves for another screen.
+                    TextButton(
+                        onClick = { shareDiagnosticLog(context) },
+                        contentPadding = PaddingValues(0.dp),
+                    ) { Text("Share log") }
+                    Spacer(Modifier.width(16.dp))
+                    TextButton(
+                        onClick = {
+                            DebugLog.clear(context)
+                            logSize = DebugLog.sizeBytes(context)
+                        },
+                        contentPadding = PaddingValues(0.dp),
+                    ) { Text("Clear log") }
+                }
+            }
+
+            HorizontalDivider()
+
             Text("Backup", style = MaterialTheme.typography.titleMedium)
             Text(
                 text = "Copy your books to a folder you choose, and bring them back. " +
@@ -276,6 +335,10 @@ fun SettingsScreen(
                     store.setImageModelName(imageModelDraft)
                     store.setPreferredLanguage(languageDraft)
                     readerPrefs.setFingerDraws(fingerDraws)
+                    readerPrefs.setDiagnosticLog(diagnosticLog)
+                    // Start or stop it to match what was just saved, so the
+                    // switch takes effect without waiting for a cold start.
+                    DebugLog.apply(context)
                     readerPrefs.setTranslateInto(translateIntoDraft)
                     storedKey = store.getApiKey()
                     showKey = false
@@ -303,4 +366,27 @@ fun SettingsScreen(
             TextButton(onClick = onDone) { Text("Cancel") }
         }
     }
+}
+
+/**
+ * Hand the diagnostic log to whatever the reader picks in the share sheet.
+ *
+ * THE ONLY THING THIS APP EVER SENDS ANYWHERE BY ITSELF IS A GEMINI REQUEST.
+ * This is not that: the reader chooses the destination, which is what keeps
+ * it a user-initiated transfer rather than collection, and why
+ * `docs/play/data-safety.md` does not change. The provider is scoped to
+ * `files/logs/` — see @xml/file_paths — so nothing else is reachable through
+ * the grant.
+ */
+private fun shareDiagnosticLog(context: Context) {
+    val file = DebugLog.currentFile(context)
+    if (!file.exists() || file.length() == 0L) return
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, "Zhuzha diagnostic log")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(send, "Share diagnostic log"))
 }

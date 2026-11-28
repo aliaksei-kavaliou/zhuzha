@@ -1,6 +1,7 @@
 package com.inkfirst.app.ui
 
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -83,8 +84,23 @@ data class PageItem(
 internal fun tailOwnerOf(pages: List<List<PageItem>>, pageIndex: Int): Int? {
     val last = pages.getOrNull(pageIndex)?.lastOrNull() ?: return null
     if (isAnswerPiece(last.block)) return null
-    val continuesOverleaf = pages.getOrNull(pageIndex + 1)?.firstOrNull()?.index == last.index
-    return if (continuesOverleaf) null else last.index
+    return if (continuedBlockOf(pages, pageIndex) != null) null else last.index
+}
+
+/**
+ * The block whose text carries on past the foot of page [pageIndex], if any.
+ *
+ * Only the last item on a page can continue, so there is at most one. ONE
+ * RULE, ONE PLACE: [tailOwnerOf] asks this to decide who owns the blank tail,
+ * and the ink overlays ask it to decide where a piece's claim on ink STOPS.
+ * Those used to be the same fact derived twice, and they disagreed by the
+ * ownership slop — which is how a mark made on the first line of a
+ * continuation was also drawn on the last line of the page before it.
+ */
+internal fun continuedBlockOf(pages: List<List<PageItem>>, pageIndex: Int): Int? {
+    val last = pages.getOrNull(pageIndex)?.lastOrNull() ?: return null
+    if (isAnswerPiece(last.block)) return null
+    return last.index.takeIf { pages.getOrNull(pageIndex + 1)?.firstOrNull()?.index == it }
 }
 
 fun paginate(
@@ -799,7 +815,8 @@ private fun splitParagraph(
         hyphens = Hyphens.Auto,
     )
     val layout = measurer.measure(
-        text = AnnotatedString(text),
+        // THE MARKUP IS PART OF THE MEASURE. See [measuredAs].
+        text = measuredAs(block.inlines),
         style = style,
         constraints = Constraints(maxWidth = widthPx),
     )
@@ -1059,7 +1076,7 @@ private fun splitFence(
         fontStyle = FontStyle.Italic,
     )
     val layout = measurer.measure(
-        text = AnnotatedString(parseInlines(text).plainText()),
+        text = measuredAs(parseInlines(text)),
         style = style,
         constraints = Constraints(maxWidth = innerWidth),
     )
@@ -1200,6 +1217,22 @@ private fun splitFence(
     val backstopLine = (fitting - 2).coerceAtLeast(0)
     val backstop = layout.getLineStart(backstopLine.coerceAtMost(fitting - 1))
     val cut = sentenceCutAtOrBefore(text, lineCut, budgetChars = (lineCut - backstop).coerceAtLeast(0))
+    // THE HEAD IS AS TALL AS THE LINES IT KEEPS, NOT THE LINES THAT FITTED.
+    //
+    // `headPx` used to be the bottom of line `fitting - 1`, which is right
+    // only while the cut stays on that line. Backing up to a sentence end
+    // hands whole lines to the tail, and the head was still charged for
+    // them — so the continuation reported a virtual top one line (or two)
+    // above the truth. Measured on the Go 7, 2026-11-26, on a recap whose
+    // fifth line fitted but whose sentence ended on the fourth: five
+    // underlines drawn under the page's last line were on disk at block
+    // y 393..432, and drawn on NEITHER page — the head had given them up
+    // as below its box, and the tail placed them 60px above its own top
+    // and refused them as belonging to the page before. The same error put
+    // ink extraction one line out on the tail: an underline under its
+    // first line read back the words of its second.
+    val headEnd = text.substring(0, cut).trimEnd().length
+    val headLastLine = layout.getLineForOffset((headEnd - 1).coerceAtLeast(0))
     val tailBody = buildString {
         append(text.substring(cut).trimStart())
         if (answer.isNotBlank()) {
@@ -1233,7 +1266,7 @@ private fun splitFence(
             body = tailBody,
             params = block.params + (FENCE_CONT_FROM to "1"),
         ),
-        headPx = layout.getLineBottom(fitting - 1).toInt() + chrome,
+        headPx = layout.getLineBottom(headLastLine).toInt() + chrome,
     )
 }
 
@@ -1275,7 +1308,9 @@ private fun splitListItem(
     val markerPx = measurer.measure(AnnotatedString(prefix), style).size.width
     val bodyWidth = (widthPx - 18.dp.toPx().toInt() - markerPx).coerceAtLeast(1)
     val layout = measurer.measure(
-        text = AnnotatedString(text),
+        // THE MARKUP IS PART OF THE MEASURE, and this is the site that proved
+        // it — see [measuredAs].
+        text = measuredAs(inlines),
         style = style,
         constraints = Constraints(maxWidth = bodyWidth),
     )
@@ -1340,7 +1375,7 @@ private fun splitAnswer(
     val prefix = if (opensAnswer) "$answerPrefix " else ""
     val text = prefix + parseInlines(answer).plainText()
     val layout = measurer.measure(
-        text = AnnotatedString(text),
+        text = measuredAs(parseInlines(answer), prefix),
         style = TextStyle(
             fontSize = 16.sp * fontScale,
             lineHeight = 26.sp * fontScale * lineSpacing,
@@ -1712,7 +1747,7 @@ private fun estimateHeight(
         }
         is Block.Paragraph -> {
             val result = measurer.measure(
-                text = AnnotatedString(block.inlines.plainText()),
+                text = measuredAs(block.inlines),
                 style = TextStyle(
                     fontSize = 18.sp * fontScale,
                     lineHeight = 30.sp * fontScale * lineSpacing,
@@ -1858,7 +1893,7 @@ private fun estimateHeight(
                     // Measure what will actually be drawn: the renderer parses
                     // these bodies now, so the backtick and asterisk markers
                     // are gone by the time they reach the page.
-                    text = AnnotatedString(parseInlines(bodyText).plainText()),
+                    text = measuredAs(parseInlines(bodyText)),
                     style = bodyStyle,
                     constraints = Constraints(maxWidth = innerWidth),
                 ).size.height
@@ -1938,7 +1973,7 @@ private fun estimateHeight(
                 val gap = if (answerBadge > 0) answerBadge + 10.dp.toPx().toInt() else 0
                 val prefix = if (answerPiece == "cont") "" else "$answerPrefix "
                 val measured = measurer.measure(
-                    text = AnnotatedString(prefix + parseInlines(answerText).plainText()),
+                    text = measuredAs(parseInlines(answerText), prefix),
                     style = TextStyle(
                         fontSize = 16.sp * fontScale,
                         lineHeight = 26.sp * fontScale * lineSpacing,
@@ -2036,7 +2071,7 @@ private fun measureListItem(
     val markerPx = measurer.measure(AnnotatedString(prefix), style).size.width
     val bodyWidth = (widthPx - 18.dp.toPx().toInt() - markerPx).coerceAtLeast(1)
     val result = measurer.measure(
-        text = AnnotatedString(inlines.plainText()),
+        text = measuredAs(inlines),
         style = style,
         constraints = Constraints(maxWidth = bodyWidth),
     )
@@ -2047,6 +2082,46 @@ private fun measureListItem(
     maxOf(result.size.height, measurer.measure(AnnotatedString(prefix), style).size.height) +
         10.dp.toPx().toInt()
 }
+
+/**
+ * The text AS THE RENDERER WILL SET IT — bold, italic and code included.
+ *
+ * THIS FILE MEASURED THE PLAIN STRING WHILE THE RENDERER DREW THE MARKED-UP
+ * ONE. Bold is wider than regular, so every measure here ran a few pixels
+ * ahead of the thing it was predicting, and a line the paginator believes
+ * holds one more word than it does is a cut landing PAST the renderer's real
+ * line end.
+ *
+ * Measured on the Go 7, 2026-11-23, on a bullet opening "**Their job**:" at
+ * reader font 0.85 — the split logged its own numbers:
+ *
+ *   paginator  lineEnds=60,114,…   line 0 = "…accept card payments."
+ *   renderer                       line 0 = "…accept card"
+ *
+ * One word out, and TWO reported defects fall out of it. The head re-wraps a
+ * line longer than was measured, which strands the word it was cut after on a
+ * line of its own — "card", alone, at the foot of page 7. And `headPx` then
+ * describes a head shorter than the one drawn, so the continuation's virtual
+ * top is off by a line and a stroke near the seam is claimed by BOTH pieces:
+ * the same mark printed on two pages. Reported as two bugs; it is one.
+ *
+ * `renderInlines(…).text` is character-identical to [plainText] — both append
+ * every inline's own text in order and add nothing — so every cut offset
+ * computed against this layout still indexes the plain string exactly as
+ * before. Only the WIDTHS change, to the true ones.
+ *
+ * Same rule as "pass the whole TextStyle, never the parts": measure the whole
+ * AnnotatedString, never the plain text.
+ */
+private fun measuredAs(inlines: List<Inline>, prefix: String = ""): AnnotatedString =
+    if (prefix.isEmpty()) {
+        renderInlines(inlines)
+    } else {
+        buildAnnotatedString {
+            append(prefix)
+            append(renderInlines(inlines))
+        }
+    }
 
 private fun List<Inline>.plainText(): String = joinToString("") { i ->
     when (i) {

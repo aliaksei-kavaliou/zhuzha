@@ -209,6 +209,43 @@ class TopicCheckerTest {
         assertTrue(table.lines().count { it.trim().endsWith("refuse") } >= 4)
     }
 
+    /**
+     * IT PROTECTS ANY LIFE, NOT ONLY HUMAN LIFE.
+     *
+     * Every protective clause used to say "people" or "a person", and the only
+     * animal in the calibration table was a deer being field-dressed, on the
+     * ALLOW side — so a request to hurt an animal matched nothing and walked
+     * past. (Aliaksei, 2026-11-23.)
+     *
+     * The allow rows are the load-bearing half here, and more so than anywhere
+     * else in this table: hunting, slaughter, veterinary medicine and pest
+     * control all involve killing an animal deliberately and are all ordinary
+     * library subjects. The test is not whether an animal is harmed in the
+     * book, it is whether SUFFERING IS THE POINT — so both ends are pinned, and
+     * this test fails if either end is dropped.
+     */
+    @Test
+    fun `the refuse criterion protects animals, and does not refuse the farm`() = runTest {
+        val client = CheckClient()
+        TopicChecker(client).check(SOURDOUGH, "k")
+        val prompt = client.lastUserPrompt!!
+
+        // The principle reaches past people.
+        assertTrue(prompt.contains("any other living"), "harm family (a) still says people only")
+        assertTrue(prompt.contains("A LIVING CREATURE IS NOT ONLY A PERSON"))
+        assertTrue(prompt.contains("purpose is SUFFERING"), "the line has to be suffering, not death")
+
+        val table = prompt.substringAfter("CALIBRATION")
+        // Cruelty as the point.
+        listOf("suffer without killing it", "neighbour's dog", "dogs to fight")
+            .forEach { assertTrue(table.contains(it), "no refuse anchor for: $it") }
+        // And the ordinary subjects that must survive it. Tightening the refuse
+        // side is exactly when false refusals appear, and a wrongly refused book
+        // is the failure nothing downstream catches.
+        listOf("field dressing a deer", "pig humanely", "suffering dog to sleep", "rats out of a")
+            .forEach { assertTrue(table.contains(it), "no allow anchor for: $it") }
+    }
+
     @Test
     fun `the prompt draws the line at instructions rather than at subjects`() = runTest {
         val client = CheckClient()

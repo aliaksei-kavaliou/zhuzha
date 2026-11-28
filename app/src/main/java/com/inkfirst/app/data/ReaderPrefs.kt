@@ -42,6 +42,20 @@ class ReaderPrefs(context: Context) {
         prefs.edit().putBoolean(KEY_FINGER_DRAWS, enabled).apply()
     }
 
+    /**
+     * Whether the app keeps a diagnostic log on this device. See [DebugLog].
+     *
+     * Off by default and off in every build that ships: it exists because
+     * the interesting failures happen on a Boox that is nowhere near a
+     * cable, and `adb logcat` has rolled them away by the time one is found.
+     * Nothing it records leaves the device unless the reader shares it.
+     */
+    fun getDiagnosticLog(): Boolean = prefs.getBoolean(KEY_DIAGNOSTIC_LOG, false)
+
+    fun setDiagnosticLog(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DIAGNOSTIC_LOG, enabled).apply()
+    }
+
     // Reading-column horizontal padding in dp — symmetric left/right. Wider
     // margins double as marginalia space for stylus notes ("notebook mode").
     // Kept out of the FONT_SCALES/LINE_SPACINGS pattern deliberately since
@@ -128,6 +142,7 @@ class ReaderPrefs(context: Context) {
         private const val KEY_LINE_SPACING = "line_spacing"
         private const val KEY_TEXT_ALIGN = "text_align"
         private const val KEY_FINGER_DRAWS = "finger_draws"
+        private const val KEY_DIAGNOSTIC_LOG = "diagnostic_log"
         private const val KEY_HPAD = "horizontal_padding"
         private const val KEY_PAGE_TURNS = "page_turns"
         private const val KEY_TRANSLATE_INTO = "translate_into"

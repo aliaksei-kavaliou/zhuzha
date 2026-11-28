@@ -6,6 +6,7 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import com.inkfirst.app.data.DebugLog
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /**
@@ -73,6 +74,9 @@ class InkFirstApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // FIRST, so a crash in anything below is still recorded. Does
+        // nothing at all unless the reader has turned the log on.
+        DebugLog.apply(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
             BuildConfig.APPLY_HIDDEN_API_BYPASS
         ) {

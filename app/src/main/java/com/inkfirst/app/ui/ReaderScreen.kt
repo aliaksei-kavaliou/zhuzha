@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
@@ -1533,6 +1534,12 @@ fun ReaderScreen(
                     pendingAsk = null
                 },
                 onAsked = commitAsk,
+                // The panel is set at the size the book beside it is set at.
+                // It was the one reading surface in the app that ignored the
+                // reader's own type setting: grow the page because it is hard
+                // to read, and the explanation of that page still arrived at
+                // 15 sp. Reported 2026-11-23.
+                fontScale = fontScale,
             )
         }
 
@@ -2394,6 +2401,17 @@ private fun PagedContent(
             val tailOwnerIndex = remember(pages, pageIndex) {
                 tailOwnerOf(pages, pageIndex)
             }
+            /**
+             * The block that carries on past the foot of this page, if any.
+             *
+             * The other half of the same question [tailOwnerOf] asks: where a
+             * block continues, its slice stops at its box and the slop band
+             * above the break belongs to the piece overleaf, not to this one.
+             * See [belongsToThisPage].
+             */
+            val continuedBlockIndex = remember(pages, pageIndex) {
+                continuedBlockOf(pages, pageIndex)
+            }
             /** One rule, one place: both overlays ask this, never the map. */
             val blockVisibleBottomOf: (Int) -> Float? = { idx ->
                 if (idx == tailOwnerIndex) {
@@ -2752,6 +2770,28 @@ private fun PagedContent(
                     // v3 seed sets FEATURE_APP_PEN_TOUCH_RENDER to try to let
                     // finger events through. PenSupport decides which path
                     // is mounted; the MotionEvent one works but lags.
+                    // One line of a block that is SPLIT across this page's edge,
+                    // so the overlays can tell an underline of a page's last
+                    // line from a ring round the next page's first. Zero for
+                    // every block that is whole here — the rule only speaks at
+                    // a split. See [splitBoundaryShift].
+                    val splitLineHeights = remember(
+                        pages, pageIndex, widthPx, fontScale, lineSpacing,
+                    ) {
+                        val items = pages.getOrNull(pageIndex).orEmpty()
+                        val split = buildSet {
+                            continuedBlockIndex?.let(::add)
+                            items.filter { it.skippedPx > 0 }.forEach { add(it.index) }
+                        }
+                        split.associateWith { idx ->
+                            bodyLineHeightOf(
+                                blocks.getOrNull(idx), widthPx, density, measurer,
+                                fontScale, lineSpacing, badgeHeightPx,
+                                atPageTop = idx == pageTopIndex,
+                            )
+                        }
+                    }
+                    val splitLineHeightOf: (Int) -> Float = { idx -> splitLineHeights[idx] ?: 0f }
                     val onStrokeAddedEnriched: (InkStroke) -> Unit = { raw ->
                             // Enrich with the text the stroke actually sits
                             // over, so Ask/Add-note from a stroke-tap gets
@@ -2886,6 +2926,8 @@ private fun PagedContent(
                                 blockVisibleTopsInRoot[idx]?.minus(overlayTopInRoot)
                             },
                             blockVisibleBottom = blockVisibleBottomOf,
+                            continuedBlockIndex = continuedBlockIndex,
+                            splitLineHeight = splitLineHeightOf,
                             pageBlockRange = pageBlockRange,
                             onStrokeAdded = onStrokeAddedEnriched,
                             onStrokeErased = onStrokeErased,
@@ -2948,6 +2990,8 @@ private fun PagedContent(
                                 blockVisibleTopsInRoot[idx]?.minus(overlayTopInRoot)
                             },
                             blockVisibleBottom = blockVisibleBottomOf,
+                            continuedBlockIndex = continuedBlockIndex,
+                            splitLineHeight = splitLineHeightOf,
                             pageBlockRange = pageBlockRange,
                             allowFingerDraw = fingerDraws,
                             // Same gate the Onyx overlay has always had.
@@ -3871,10 +3915,14 @@ private fun RenderBlock(
             block.inlines, fontScale, lineSpacing, textAlign, horizontalPadding,
             globalIdx, annotations, onOpenAnnotation, onMarkerBounds,
         )
-        is Block.BulletItem ->
-            ListItemBlock("• ", block.inlines, fontScale, lineSpacing, block.cont)
-        is Block.OrderedItem ->
-            ListItemBlock("${block.n}. ", block.inlines, fontScale, lineSpacing, block.cont)
+        is Block.BulletItem -> ListItemBlock(
+            "• ", block.inlines, fontScale, lineSpacing, horizontalPadding,
+            globalIdx, annotations, onOpenAnnotation, onMarkerBounds, block.cont,
+        )
+        is Block.OrderedItem -> ListItemBlock(
+            "${block.n}. ", block.inlines, fontScale, lineSpacing, horizontalPadding,
+            globalIdx, annotations, onOpenAnnotation, onMarkerBounds, block.cont,
+        )
         is Block.Rule -> RuleBlock()
         is Block.CustomFence -> when (block.kind) {
             "exercise" ->
@@ -3969,6 +4017,130 @@ private fun ParagraphBlock(
     onOpenAnnotation: (Annotation) -> Unit,
     onMarkerBounds: (Annotation, Rect) -> Unit,
 ) {
+    // 12dp was 0.4 of a line: two paragraphs ran together into one slab and
+    // there was no way to see where one ended. 20dp reads as a break without
+    // resorting to a first-line indent, which would need special-casing for
+    // the paragraph after every figure and bordered box.
+    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+        MarkableText(
+            inlines = inlines,
+            style = androidx.compose.ui.text.TextStyle(
+                fontFamily = FontFamily.Serif,
+                fontSize = 18.sp * fontScale,
+                lineHeight = 30.sp * fontScale * lineSpacing,
+                color = Ink,
+                textAlign = if (textAlign == TextAlignPref.JUSTIFY) {
+                    TextAlign.Justify
+                } else {
+                    TextAlign.Start
+                },
+                hyphens = Hyphens.Auto,
+            ),
+            fontScale = fontScale,
+            horizontalPadding = horizontalPadding,
+            globalIdx = globalIdx,
+            annotations = annotations,
+            onOpenAnnotation = onOpenAnnotation,
+            onMarkerBounds = onMarkerBounds,
+        )
+    }
+}
+
+@Composable
+private fun ListItemBlock(
+    prefix: String,
+    inlines: List<Inline>,
+    fontScale: Float,
+    lineSpacing: Float,
+    horizontalPadding: Float,
+    globalIdx: Int,
+    annotations: List<Annotation>,
+    onOpenAnnotation: (Annotation) -> Unit,
+    onMarkerBounds: (Annotation, Rect) -> Unit,
+    /** A piece carried over a page break: keep the column, drop the mark. */
+    cont: Boolean = false,
+) {
+    // 8dp is less than one character width — the bullets shared a left edge
+    // with the body and the list didn't read as subordinate. One em at the
+    // body size is ~18dp. Items stay tighter to each other than paragraphs
+    // are, which is right within a list; the air around the list as a whole
+    // comes from the paragraphs on either side.
+    Row(modifier = Modifier.padding(start = 18.dp, bottom = 10.dp)) {
+        Text(
+            text = prefix,
+            style = listItemStyle(fontScale, lineSpacing),
+            // Drawn in nothing rather than skipped: the continuation's text
+            // has to stay in the same hanging indent as the lines above it,
+            // and the surest way to reserve exactly the marker's width is
+            // the marker itself.
+            color = if (cont) Color.Transparent else Ink,
+        )
+        // A BULLET CARRIES A MARK LIKE ANY OTHER PROSE.
+        //
+        // It could not, and the reason was pure omission: this composable
+        // took no annotations, no index and no callbacks, so there was
+        // nothing here that COULD draw an underline or a margin glyph. A
+        // passage ruled inside a list item recorded its annotation
+        // faithfully — right anchor, findable quote — and then rendered
+        // nowhere at all. Reported from the Boox, 2026-11-23, and confirmed
+        // on the panel against this book: the asked passage in "Their risk"
+        // showed neither underline nor ?, while the one-word ask two pages
+        // later, in a PARAGRAPH, showed both.
+        //
+        // Shared rather than copied. The machinery is ~120 lines of layout
+        // measurement and this file has been bitten before by the same rule
+        // living in two places and drifting — so [MarkableText] is the one
+        // that knows how a marked passage is drawn, and both callers hand it
+        // the style to draw in.
+        MarkableText(
+            inlines = inlines,
+            style = listItemStyle(fontScale, lineSpacing).copy(color = Ink),
+            fontScale = fontScale,
+            horizontalPadding = horizontalPadding,
+            globalIdx = globalIdx,
+            annotations = annotations,
+            onOpenAnnotation = onOpenAnnotation,
+            onMarkerBounds = onMarkerBounds,
+            // The carried-over half prints no glyph. Both halves of a split
+            // block share one index, so without this the reader gets two ?
+            // down the margin for one question.
+            showMarkers = !cont,
+        )
+    }
+}
+
+/**
+ * Prose that can carry a mark: the words, their underlines, and the one
+ * margin glyph that stands for the passage.
+ *
+ * ONE RULE, ONE PLACE. A paragraph and a list item differ in the TYPE they
+ * set and in nothing else that matters here, so the type is a parameter and
+ * everything below is shared. It lived inside [ParagraphBlock] and so was
+ * available only to paragraphs — see the note in [ListItemBlock] for what
+ * that cost.
+ *
+ * A [RowScope] extension on purpose: the caller owns the Row (its padding
+ * and its hanging indent are its own business) and this adds exactly two
+ * children to it, which is what keeps the paragraph's layout byte for byte
+ * what it was.
+ */
+@Composable
+private fun RowScope.MarkableText(
+    inlines: List<Inline>,
+    /**
+     * The whole style, never its parts — `Text(fontSize = …)` MERGES onto
+     * the ambient style and keeps what it carries, Material's letterSpacing
+     * included. The paginator measures against these same values.
+     */
+    style: androidx.compose.ui.text.TextStyle,
+    fontScale: Float,
+    horizontalPadding: Float,
+    globalIdx: Int,
+    annotations: List<Annotation>,
+    onOpenAnnotation: (Annotation) -> Unit,
+    onMarkerBounds: (Annotation, Rect) -> Unit,
+    showMarkers: Boolean = true,
+) {
     // Every annotation underlines its passage, questions included.
     //
     // An "ask" used to be a margin ? and nothing else, on the theory that a
@@ -4059,147 +4231,84 @@ private fun ParagraphBlock(
         val centred = (horizontalPadding.dp - glyph) / 2
         maxOf(MARKER_GUTTER_START_PAD, minOf(centred, MARKER_OUTSET_MAX)).roundToPx()
     }
-    // 12dp was 0.4 of a line: two paragraphs ran together into one slab and
-    // there was no way to see where one ended. 20dp reads as a break without
-    // resorting to a first-line indent, which would need special-casing for
-    // the paragraph after every figure and bordered box.
-    // THE MARKER STRIP TAKES NO WIDTH FROM THE TEXT COLUMN.
-    //
-    // The gutter Box below is zero-width and offsets its glyphs out into the
-    // page's own margin, so weight(1f) hands the Text the SAME measure
-    // whether or not this block carries a mark. That is what stops a
-    // paragraph rewrapping under the reader's own hand, and it is why the
-    // paginator can go on measuring at the full content width and knowing
-    // nothing about annotations.
-    //
-    // Widening the Row itself was tried first (2026-10-25) and REVERTED: a
-    // child reporting more width than its slot made the parent column size to
-    // it, and the whole text block slid left — a 27px margin change on every
-    // page, which is a worse bug than the one being fixed.
-    //
-    // A glyph drawn outside its parent's bounds still PAINTS, but Compose
-    // hit-tests against bounds, so its own `clickable` may not fire. The
-    // underline is the primary affordance anyway — the pointerInput on the
-    // Text above opens the note when you tap the marked words, which is what
-    // the comment there means by "the mark IS the affordance".
-    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-        Text(
-            text = annotated,
-            onTextLayout = { textLayout = it },
-            style = androidx.compose.ui.text.TextStyle(
-                fontFamily = FontFamily.Serif,
-                fontSize = 18.sp * fontScale,
-                lineHeight = 30.sp * fontScale * lineSpacing,
-                color = Ink,
-                textAlign = if (textAlign == TextAlignPref.JUSTIFY) TextAlign.Justify else TextAlign.Start,
-                hyphens = Hyphens.Auto,
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .pointerInput(annotationRanges) {
-                    if (annotationRanges.isEmpty()) return@pointerInput
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        var moved = false
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val ch = ev.changes.firstOrNull() ?: break
-                            val pc = ch.positionChange()
-                            if (kotlin.math.abs(pc.x) > hitSlop || kotlin.math.abs(pc.y) > hitSlop) moved = true
-                            if (!ch.pressed) {
-                                if (!moved) {
-                                    val layout = textLayout
-                                    if (layout != null) {
-                                        val pos = layout.getOffsetForPosition(down.position)
-                                        val hit = annotationRanges.firstOrNull { pos in it.first }
-                                        if (hit != null) {
-                                            ch.consume()
-                                            onOpenAnnotation(hit.second)
-                                        }
+    Text(
+        text = annotated,
+        onTextLayout = { textLayout = it },
+        style = style,
+        modifier = Modifier
+            .weight(1f)
+            .pointerInput(annotationRanges) {
+                if (annotationRanges.isEmpty()) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var moved = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull() ?: break
+                        val pc = ch.positionChange()
+                        if (kotlin.math.abs(pc.x) > hitSlop || kotlin.math.abs(pc.y) > hitSlop) moved = true
+                        if (!ch.pressed) {
+                            if (!moved) {
+                                val layout = textLayout
+                                if (layout != null) {
+                                    val pos = layout.getOffsetForPosition(down.position)
+                                    val hit = annotationRanges.firstOrNull { pos in it.first }
+                                    if (hit != null) {
+                                        ch.consume()
+                                        onOpenAnnotation(hit.second)
                                     }
                                 }
-                                break
                             }
+                            break
                         }
                     }
-                },
-        )
-        // Margin markers to the right of the paragraph — one per annotation,
-        // tappable. Sits outside the Text so clicks aren't fighting
-        // SelectionContainer. A written note and a question asked are
-        // different acts and read differently at a glance: ✎ is something you
-        // wrote, ? is something you wanted explained.
-        // ONE PASSAGE, ONE MARK.
-        //
-        // A passage marked across three paragraphs underlines in all three,
-        // but only the block it was ANCHORED to prints a glyph. Three ? down
-        // one margin reads as three questions; the underline already says how
-        // far the passage runs. Same reasoning as the duplicate-ask guard in
-        // `askAbout`: the record belongs in the Q&A, not repeated on the page.
-        val ownMarkers = annotations.filter { it.blockIndex == globalIdx }
-        if (ownMarkers.isNotEmpty()) {
-            // A Box with per-marker offsets, not a Column: the markers are
-            // positioned against the TEXT beside them, which a stack cannot
-            // express. Fixed width so the text column is the same width
-            // whether a paragraph carries one marker or four.
-            // Zero width: the strip is drawn into the page margin rather than
-            // taken out of the measure. `requiredWidth` rather than `width`
-            // so the Row cannot hand it a minimum back.
-            Box(
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .requiredWidth(0.dp),
-            ) {
-                ownMarkers.forEach { a ->
-                    val y = markerYs[a] ?: 0f
-                    Text(
-                        text = if (a.kind == "ask") "?" else "✎",
-                        style = markerStyle,
-                        color = Ink,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .requiredWidth(MARKER_GUTTER_WIDTH * fontScale)
-                            .offset { IntOffset(markerOutsetPx, y.toInt()) }
-                            .onGloballyPositioned { onMarkerBounds(a, it.boundsInRoot()) }
-                            .clickable { onOpenAnnotation(a) }
-                            .padding(vertical = 2.dp, horizontal = 4.dp),
-                    )
                 }
+            },
+    )
+    // Margin markers to the right of the paragraph — one per annotation,
+    // tappable. Sits outside the Text so clicks aren't fighting
+    // SelectionContainer. A written note and a question asked are
+    // different acts and read differently at a glance: ✎ is something you
+    // wrote, ? is something you wanted explained.
+    // ONE PASSAGE, ONE MARK.
+    //
+    // A passage marked across three paragraphs underlines in all three,
+    // but only the block it was ANCHORED to prints a glyph. Three ? down
+    // one margin reads as three questions; the underline already says how
+    // far the passage runs. Same reasoning as the duplicate-ask guard in
+    // `askAbout`: the record belongs in the Q&A, not repeated on the page.
+    val ownMarkers =
+        if (showMarkers) annotations.filter { it.blockIndex == globalIdx } else emptyList()
+    if (ownMarkers.isNotEmpty()) {
+        // A Box with per-marker offsets, not a Column: the markers are
+        // positioned against the TEXT beside them, which a stack cannot
+        // express. Fixed width so the text column is the same width
+        // whether a paragraph carries one marker or four.
+        // Zero width: the strip is drawn into the page margin rather than
+        // taken out of the measure. `requiredWidth` rather than `width`
+        // so the Row cannot hand it a minimum back.
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .requiredWidth(0.dp),
+        ) {
+            ownMarkers.forEach { a ->
+                val y = markerYs[a] ?: 0f
+                Text(
+                    text = if (a.kind == "ask") "?" else "✎",
+                    style = markerStyle,
+                    color = Ink,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .requiredWidth(MARKER_GUTTER_WIDTH * fontScale)
+                        .offset { IntOffset(markerOutsetPx, y.toInt()) }
+                        .onGloballyPositioned { onMarkerBounds(a, it.boundsInRoot()) }
+                        .clickable { onOpenAnnotation(a) }
+                        .padding(vertical = 2.dp, horizontal = 4.dp),
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun ListItemBlock(
-    prefix: String,
-    inlines: List<Inline>,
-    fontScale: Float,
-    lineSpacing: Float,
-    /** A piece carried over a page break: keep the column, drop the mark. */
-    cont: Boolean = false,
-) {
-    // 8dp is less than one character width — the bullets shared a left edge
-    // with the body and the list didn't read as subordinate. One em at the
-    // body size is ~18dp. Items stay tighter to each other than paragraphs
-    // are, which is right within a list; the air around the list as a whole
-    // comes from the paragraphs on either side.
-    Row(modifier = Modifier.padding(start = 18.dp, bottom = 10.dp)) {
-        Text(
-            text = prefix,
-            style = listItemStyle(fontScale, lineSpacing),
-            // Drawn in nothing rather than skipped: the continuation's text
-            // has to stay in the same hanging indent as the lines above it,
-            // and the surest way to reserve exactly the marker's width is
-            // the marker itself.
-            color = if (cont) Color.Transparent else Ink,
-        )
-        Text(
-            text = renderInlines(inlines),
-            style = listItemStyle(fontScale, lineSpacing),
-            color = Ink,
-        )
     }
 }
 
@@ -5198,6 +5307,11 @@ internal fun longestQuoteRun(plain: String, quote: String): Pair<IntRange, Int>?
     var prev = IntArray(needle.size + 1)
     var bestLen = 0
     var bestEndI = -1
+    // The needle end of the best run as well as the hay end. Only the hay
+    // side was kept, and the seam repair below needs to know which token of
+    // the QUOTE sits next to the run before it can ask whether that token
+    // swallowed this block's edge word.
+    var bestEndJ = -1
     for (i in hay.indices) {
         val cur = IntArray(needle.size + 1)
         for (j in needle.indices) {
@@ -5206,15 +5320,61 @@ internal fun longestQuoteRun(plain: String, quote: String): Pair<IntRange, Int>?
                 if (cur[j + 1] > bestLen) {
                     bestLen = cur[j + 1]
                     bestEndI = i
+                    bestEndJ = j
                 }
             }
         }
         prev = cur
     }
-    if (bestLen == 0 || bestEndI < 0) return null
-    val startWord = hay[bestEndI - bestLen + 1]
-    val endWord = hay[bestEndI]
-    return (startWord.from until endWord.to) to bestLen
+    if (bestLen == 0 || bestEndI < 0 || bestEndJ < 0) return null
+    var startI = bestEndI - bestLen + 1
+    var endI = bestEndI
+    var words = bestLen
+
+    // THE SEAM WORD BELONGS TO BOTH BLOCKS.
+    //
+    // A passage marked with the FINGER is not joined the way a margin bar's
+    // is. A bar's fragments arrive separated by spaces; Compose's selection
+    // concatenates each paragraph's share with nothing at all, so the last
+    // word of one block and the first word of the next arrive glued into a
+    // single token — "out.Nobody" — which is a word in neither block.
+    //
+    // Word-wise matching then stops one word short of the boundary at BOTH
+    // ends, and that word is precisely the one [touchesEdge] is looking for:
+    // the first block's run no longer reaches its last word, the second
+    // block's no longer starts at its first. Neither claims its share, so a
+    // passage marked across a paragraph break anchored NOWHERE and was
+    // dropped without a word — no underline, no margin glyph, and a question
+    // in the Q&A with nothing on the page pointing at it. A selection inside
+    // one paragraph was unaffected, which is the asymmetry that was
+    // reported: "when I asked about 1 word it marked". (2026-11-23)
+    //
+    // Only AT THE EDGE, and only by one word. A glued token can only ever
+    // occur where one block stops and the next begins, so a partial match
+    // anywhere else is a coincidence of spelling ("the" inside "theatre")
+    // and is left alone.
+    val nextHay = hay.getOrNull(endI + 1)
+    val nextNeedle = needle.getOrNull(bestEndJ + 1)
+    if (
+        nextHay != null && nextNeedle != null &&
+        endI + 1 == hay.lastIndex &&
+        nextNeedle.text.startsWith(nextHay.text)
+    ) {
+        endI += 1
+        words += 1
+    }
+    val prevHay = hay.getOrNull(startI - 1)
+    val prevNeedle = needle.getOrNull(bestEndJ - bestLen)
+    if (
+        prevHay != null && prevNeedle != null &&
+        startI - 1 == 0 &&
+        prevNeedle.text.endsWith(prevHay.text)
+    ) {
+        startI -= 1
+        words += 1
+    }
+
+    return (hay[startI].from until hay[endI].to) to words
 }
 
 /**
@@ -5921,21 +6081,55 @@ private fun extractStrokeText(
         touched += nearest
     }
 
-    val segments = if (isVerticalMark) {
-        touched.map { line ->
-            plain.substring(layout.getLineStart(line), lineEndOf(layout, plain, line)).trim()
-        }
+    // ONE SUBSTRING, NOT A REJOIN.
+    //
+    // A margin bar marks whole LINES, and the lines it marks are contiguous
+    // — so what the reader ruled beside is one unbroken run of [plain], and
+    // taking it as one substring is both simpler and the only version that
+    // is still FINDABLE afterwards.
+    //
+    // It used to be built per line: each line's text trimmed, then the
+    // pieces joined back with a single space. That reproduces [plain]
+    // exactly while every line break falls on a space — and silently does
+    // not when one does not. Compose breaks after an em dash, a hyphen or a
+    // slash with no space around it, and the rejoin then inserts one that
+    // the paragraph does not contain.
+    //
+    // Nothing downstream can survive that. The quote is stored as TEXT and
+    // found again by searching for it: `holdsPassage` asks whether the block
+    // contains it, and a bar beside the MIDDLE of a paragraph touches
+    // neither of its edges, so `claimsPassage` cannot rescue it either. The
+    // annotation was written and then rendered by nobody — no underline, no
+    // margin glyph, and a question in the Q&A with nothing on the page
+    // pointing at it. Reported from the Boox, 2026-11-23.
+    //
+    // Same shape as the rule the paginator keeps learning: what measures and
+    // what renders must be the same rule, not two that agree in the common
+    // case. Here, what is QUOTED and what is SEARCHED FOR are now the same
+    // characters by construction.
+    //
+    // The newline strip goes with it, for the same reason: a fence's plain
+    // text has real line breaks in it, and removing them from the quote made
+    // the quote unfindable in the very string it was cut from. A multi-line
+    // quote is located by its first line — see [firstLineOf].
+    val result = if (isVerticalMark) {
+        plain.substring(
+            layout.getLineStart(touched.first()),
+            lineEndOf(layout, plain, touched.last()),
+        ).trim()
     } else {
         touched.mapNotNull { line -> wordsUnderStroke(plain, layout, line, minX, maxX) }
+            .joinToString(" ")
+            .filterNot { it == '\n' }
+            .trim()
     }
-    val result = segments.joinToString(" ").filterNot { it == '\n' }.trim()
     android.util.Log.d(
         "InkGesture",
         "extract blk=${stroke.blockIndex} strokeY=$minY..$maxY x=$minX..$maxX " +
             "lines=${layout.lineCount} textH=${layout.size.height} " +
             "touched=$touched vertical=$isVerticalMark -> ${result.take(120)}",
     )
-    if (segments.isEmpty() || result.isBlank()) return null
+    if (result.isBlank()) return null
     return result
 }
 

@@ -87,6 +87,25 @@
         <property
             android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
             android:value="true" />
+        <!--
+            Hands the diagnostic log to a share sheet, and nothing else.
+
+            Scoped to `files/logs/` by @xml/file_paths, so no book, note,
+            stroke or key is reachable through it. `exported="false"` plus
+            per-Intent grants is the standard shape: another app sees the
+            file only because the reader chose it in the chooser, which is
+            also what keeps `docs/play/data-safety.md` true — a user-initiated
+            transfer, not collection.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"

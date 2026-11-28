@@ -52,6 +52,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -234,8 +236,54 @@ private fun Shelf(
     onRemove: (CourseSummary) -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // THE CAPTION BOX IS MEASURED, NOT GUESSED.
+        //
+        // It is still FIXED — the paginator has to know a board block's
+        // height without measuring text, and a fixed box is what keeps every
+        // progress line in a row on one baseline. What changed is where the
+        // number comes from. It was a hardcoded 58 dp holding three lines
+        // that are specified in SP: one of bodySmall and two of titleSmall,
+        // 56 sp at the device's default. Two dp of headroom, which the
+        // system font-size setting eats at about 1.03x — and then the second
+        // title line has nowhere to go and the fixed-height Column clips it.
+        // So a reader who had grown the system type saw exactly one line of
+        // every book's name, which is where "bring back 2 lines for the
+        // title, for readability" came from (2026-11-23).
+        //
+        // Same rule as the reader's own: anything that reserves space for
+        // text is derived from the STYLE that draws it, never from a
+        // constant measured once at one font scale.
+        val captionMeasurer = rememberTextMeasurer()
+        val captionHeight = with(LocalDensity.current) {
+            // MEASURED, not computed from lineHeight. Adding the three line
+            // heights up gets within a few pixels and a few pixels is the
+            // whole bug: a Text is a little taller than its lineHeight once
+            // font padding is in, so the sum came out ~3 px short of two
+            // title lines and Compose quietly dropped the title to ONE —
+            // `maxLines` is a ceiling, and the height constraint is another
+            // one. Measured on the Go 7 at system font scale 1.3, which is
+            // what the device actually ships at.
+            //
+            // The same rule the paginator lives by: ask the thing that will
+            // draw it, with the style it will draw in.
+            val progress = captionMeasurer.measure(
+                AnnotatedString("Ag"),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+            ).size.height
+            val title = captionMeasurer.measure(
+                // A hard break rather than a long string: this asks for the
+                // height of N lines of this type, not for where some sample
+                // sentence happens to wrap.
+                AnnotatedString(List(SHELF_TITLE_LINES) { "Ag" }.joinToString("\n")),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = SHELF_TITLE_LINES,
+            ).size.height
+            (progress + title).toDp() + CAPTION_SLACK
+        }
+
         // The chrome under a cover: the board, and the caption box.
-        val chrome = BOARD_TOP_PAD + BOARD_EDGE + CAPTION_TOP_PAD + CAPTION_HEIGHT
+        val chrome = BOARD_TOP_PAD + BOARD_EDGE + CAPTION_TOP_PAD + captionHeight
 
         // The page indicator is RESERVED whether or not it is drawn. Sizing
         // the page against the full height and then adding a footer is how
@@ -289,11 +337,11 @@ private fun Shelf(
         // The recurring bug in this project is an estimate that computes
         // independently of what draws it. So a board block is measured here
         // out of named constants, and the renderer is given the same numbers
-        // to lay out in — the caption box is FIXED at [CAPTION_HEIGHT]
+        // to lay out in — the caption box is FIXED at [captionHeight]
         // rather than sized by its text, which is also what keeps every
         // progress line in a row on one baseline.
         val boardBlock = faceHeight + BOARD_TOP_PAD + BOARD_EDGE +
-            CAPTION_TOP_PAD + CAPTION_HEIGHT
+            CAPTION_TOP_PAD + captionHeight
 
         // A zero step is an infinite grid. boardBlock is a sum of positive
         // constants so it cannot be zero, but maxHeight can be on the first
@@ -411,7 +459,7 @@ private fun Shelf(
                                 Column(
                                     modifier = Modifier
                                         .width(faceWidth)
-                                        .height(CAPTION_HEIGHT),
+                                        .height(captionHeight),
                                 ) {
                                     // PROGRESS ABOVE THE TITLE, which is the
                                     // app's own block treatment turned on a
@@ -456,7 +504,7 @@ private fun Shelf(
                                         // ellipsising to "Understanding
                                         // Distributed C...", which names
                                         // four different books.
-                                        maxLines = 2,
+                                        maxLines = SHELF_TITLE_LINES,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
@@ -548,13 +596,22 @@ private val CAPTION_TOP_PAD = 9.dp
 
 
 /**
- * The caption box, FIXED rather than sized by its text.
+ * How many lines of a book's name the shelf will print.
  *
- * Two lines of title plus one of progress. Fixing it is what lets the
- * paginator know a board block's height without measuring text, and what
- * keeps every progress line in a row on the same baseline.
+ * ONE NUMBER, read by the renderer's `maxLines` AND by the box that reserves
+ * room for them. They were two — `maxLines = 2` against a height measured for
+ * two lines at one font scale — and the box is the one that lost.
  */
-private val CAPTION_HEIGHT = 58.dp
+private const val SHELF_TITLE_LINES = 2
+
+/**
+ * Headroom in the caption box, over and above the lines it holds.
+ *
+ * Not padding: the line heights already carry their leading. It is slack for
+ * the rounding between three sp-defined lines and a dp-defined box, so a
+ * descender on the last line is never shaved.
+ */
+private val CAPTION_SLACK = 2.dp
 
 /** Below this the header cannot hold mark, tagline and Settings on one line. */
 private val HEADER_ONE_LINE_MIN = 520.dp

@@ -2,6 +2,7 @@ package com.inkfirst.app.ui
 
 import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.layout.onSizeChanged
@@ -69,6 +70,10 @@ internal fun InkOverlay(
     blockVisibleTop: (globalIdx: Int) -> Float? = { null },
     /** Where this block's slice on THIS page stops. Mirrors the Onyx path. */
     blockVisibleBottom: (globalIdx: Int) -> Float? = { null },
+    /** The block, if any, that carries on past the foot of this page. */
+    continuedBlockIndex: Int? = null,
+    /** One line of a split block's text, in px; 0 for a whole block. Mirrors the Onyx path. */
+    splitLineHeight: (globalIdx: Int) -> Float = { 0f },
     pageBlockRange: IntRange,
     /** See the note on OnyxInkOverlay: strokes are stored relative to the TEXT. */
     textInsetPx: Float = 0f,
@@ -164,7 +169,11 @@ internal fun InkOverlay(
                         // gesture. Trade-off: swipes that start ON a drawing
                         // won't page-turn — drawings are small, so this is
                         // rare in practice.
-                        val hitOnDown = hitTestStroke(pageStrokes, at.copy(x = at.x - textInsetPx), blockTopY)
+                        val hitOnDown = hitTestStroke(
+                            pageStrokes, at.copy(x = at.x - textInsetPx), blockTopY,
+                            blockVisibleTop, blockVisibleBottom, continuedBlockIndex,
+                                splitLineHeight,
+                        )
                         if (!shouldHandle && hitOnDown == null) {
                             ownsStream = false
                             return@pointerInteropFilter false
@@ -208,7 +217,11 @@ internal fun InkOverlay(
                         if (isErasing) {
                             // Fire even on miss so the caller can dismiss
                             // an open chip via barrel-button-tap-anywhere.
-                            val hit = hitTestStroke(pageStrokes, at.copy(x = at.x - textInsetPx), blockTopY)
+                            val hit = hitTestStroke(
+                                pageStrokes, at.copy(x = at.x - textInsetPx), blockTopY,
+                                blockVisibleTop, blockVisibleBottom, continuedBlockIndex,
+                                splitLineHeight,
+                            )
                             onStrokeErased(hit)
                         } else if (movedLikeATap) {
                             // Every tap goes through the one decider, whether
@@ -216,7 +229,11 @@ internal fun InkOverlay(
                             // ShowStrokeChip exactly as before; a miss now
                             // resolves to a page turn or the menu instead of
                             // being swallowed here.
-                            val hit = hitTestStroke(pageStrokes, at.copy(x = at.x - textInsetPx), blockTopY)
+                            val hit = hitTestStroke(
+                                pageStrokes, at.copy(x = at.x - textInsetPx), blockTopY,
+                                blockVisibleTop, blockVisibleBottom, continuedBlockIndex,
+                                splitLineHeight,
+                            )
                             onTapAction(
                                 resolveTapAt(at.x, at.y, viewSize.width.toFloat(), viewSize.height.toFloat(), hit),
                             )
@@ -247,10 +264,27 @@ internal fun InkOverlay(
                 }
             },
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize().clipToBounds()) {
             pageStrokes.forEach { s ->
                 val top = blockTopY(s.blockIndex) ?: return@forEach
                 if (s.points.size < 2) return@forEach
+                // THE SAME RULE THE ONYX PATH USES, and it was simply never
+                // asked here: both visible bounds were taken as parameters,
+                // documented, passed in by the reader — and then not read, so
+                // every stroke of a split paragraph was drawn on BOTH of its
+                // pages. [belongsToThisPage] is shared rather than restated;
+                // this file having its own copy of the question is how the
+                // two came to disagree in the first place. (2026-11-23)
+                val bottom = blockVisibleBottom(s.blockIndex) ?: size.height
+                if (
+                    !belongsToThisPage(
+                        s, top, blockVisibleTop, bottom,
+                        continuesOverleaf = s.blockIndex == continuedBlockIndex,
+                        lineHeightPx = splitLineHeight(s.blockIndex),
+                    )
+                ) {
+                    return@forEach
+                }
                 val path = Path().apply {
                     val first = s.points.first()
                     moveTo(first.x + textInsetPx, first.y + top)
@@ -335,11 +369,27 @@ private fun hitTestStroke(
     strokes: List<Stroke>,
     at: Offset,
     blockTopY: (Int) -> Float?,
+    blockVisibleTop: (Int) -> Float? = { null },
+    blockVisibleBottom: (Int) -> Float? = { null },
+    continuedBlockIndex: Int? = null,
+    splitLineHeight: (Int) -> Float = { 0f },
 ): Stroke? {
     val slop = 24f
     val slopSq = slop * slop
     return strokes.firstOrNull { s ->
         val top = blockTopY(s.blockIndex) ?: return@firstOrNull false
+        // Same bounds as the renderer above: ink not DRAWN on this page
+        // cannot be tapped or erased from it either.
+        val bottom = blockVisibleBottom(s.blockIndex) ?: Float.MAX_VALUE
+        if (
+            !belongsToThisPage(
+                s, top, blockVisibleTop, bottom,
+                continuesOverleaf = s.blockIndex == continuedBlockIndex,
+                lineHeightPx = splitLineHeight(s.blockIndex),
+            )
+        ) {
+            return@firstOrNull false
+        }
         s.points.any { p ->
             val dx = p.x - at.x
             val dy = (p.y + top) - at.y

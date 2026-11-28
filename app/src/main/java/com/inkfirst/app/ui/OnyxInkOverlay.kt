@@ -112,6 +112,20 @@ internal fun OnyxInkOverlay(
     blockVisibleTop: (globalIdx: Int) -> Float? = { null },
     /** Where this block's slice on THIS page stops — see [belongsToThisPage]. */
     blockVisibleBottom: (globalIdx: Int) -> Float? = { null },
+    /**
+     * The block, if any, that carries on past the foot of THIS page.
+     *
+     * Its slice stops where its box stops, and everything from there on is
+     * the next page's piece — including the slop band a mark drawn high on
+     * its first line sits in. See [belongsToThisPage].
+     */
+    continuedBlockIndex: Int? = null,
+    /**
+     * One line of a SPLIT block's text, in px, or 0 for a block that is whole
+     * on this page. Lets [belongsToThisPage] tell an underline of the last
+     * line from a ring round the first — see [splitBoundaryShift].
+     */
+    splitLineHeight: (globalIdx: Int) -> Float = { 0f },
     pageBlockRange: IntRange,
     /**
      * Distance from this overlay's left edge to the left edge of the TEXT.
@@ -195,6 +209,8 @@ internal fun OnyxInkOverlay(
     val blockTopYRef = rememberUpdatedState(blockTopY)
     val blockVisibleTopRef = rememberUpdatedState(blockVisibleTop)
     val blockVisibleBottomRef = rememberUpdatedState(blockVisibleBottom)
+    val continuedIndexRef = rememberUpdatedState(continuedBlockIndex)
+    val splitLineHeightRef = rememberUpdatedState(splitLineHeight)
     val rangeRef = rememberUpdatedState(pageBlockRange)
     val insetRef = rememberUpdatedState(textInsetPx)
 
@@ -256,6 +272,11 @@ internal fun OnyxInkOverlay(
      * both questions, and before this it was answering the wipe's.
      */
     val clearWholeRef = remember { mutableStateOf(false) }
+    /**
+     * Whether the owed repaint is putting a CHIP away, and so has to wait for
+     * the panel to show the page without it first. See [CHIP_CLOSE_SETTLE_MS].
+     */
+    val settleBeforeRepaintRef = remember { mutableStateOf(false) }
     /** Overlay size in px, so a repaint can be scoped from outside a gesture. */
     val overlaySizeRef = remember { mutableStateOf(0 to 0) }
     /** Previous value of [chipOpen], to notice the transitions. */
@@ -286,8 +307,7 @@ internal fun OnyxInkOverlay(
      * invalidate, at its own size, and no writer can silently displace
      * another's.
      */
-    fun queueRepaint(rect: AndroidRect?) {
-        if (rect == null) return
+    fun queueClipped(rect: AndroidRect) {
         val queued = repaintRectsRef.value
         if (queued.size >= MAX_REPAINT_RECTS) {
             // Pathological, but a runaway queue of invalidates would be
@@ -298,6 +318,40 @@ internal fun OnyxInkOverlay(
             repaintRectsRef.value = queued + rect
         }
     }
+    fun queueRepaint(rect: AndroidRect?) {
+        if (rect == null) return
+        // A REFRESH AIMED OFF THE PANEL IS A GUARANTEED NO-OP, and it is worse
+        // than no refresh at all because the debt is marked paid.
+        //
+        // Measured on the Go 7, 2026-11-23, from the device's own log:
+        //   repaint(pageInk, GC, rects=[Rect(81, 1740 - 655, 1808)] +0,114)
+        // against an overlay 1497 tall on a panel 1680 tall. That is the
+        // clean-up that wipes ink a page turn left behind, pointed 240px
+        // below the bottom of the screen — so the driver's copy of the stroke
+        // stayed on the glass, invisible to `screencap` (which the driver
+        // bypasses) and therefore invisible to every check made from here.
+        //
+        // It happens when ink can no longer be placed: a stroke is anchored
+        // to a block and an offset, the reader changes type size, and the
+        // offset now names a line the block no longer has. `inkRegion` does
+        // the arithmetic faithfully and gets a region off the page.
+        //
+        // So: clip to the overlay, and DROP a rect with nothing left. The
+        // repaint debt outlives the rect queue, and an empty queue already
+        // means "refresh the panel outright" — which is the right answer for
+        // ink we have lost track of, and the only one that reaches the glass.
+        val (ow, oh) = overlaySizeRef.value
+        if (ow > 0 && oh > 0) {
+            val clipped = AndroidRect(rect)
+            if (!clipped.intersect(0, 0, ow, oh)) {
+                Log.d(TAG, "repaint rect $rect is off the overlay (${ow}x$oh) — full refresh instead")
+                return
+            }
+            return queueClipped(clipped)
+        }
+        queueClipped(rect)
+    }
+
 
     // A chip both APPEARING and DISAPPEARING changes the panel, and neither
     // was being paid for. While raw drawing is live the driver owns the
@@ -368,7 +422,28 @@ internal fun OnyxInkOverlay(
      * observed, the block tops have already moved to the new page and the
      * departed ink can no longer be located.
      */
-    val lastInkRegionRef = remember { mutableStateOf<AndroidRect?>(null) }
+    val lastInkRegionRef = remember { mutableStateOf<List<AndroidRect>>(emptyList()) }
+    /**
+     * Whether [s] is DRAWN on this page — the renderer's own question, asked
+     * for the repaint that follows a page turn.
+     *
+     * A split block's strokes are all handed to both of its pages and only
+     * one page draws each. The region used to be taken from the lot, so the
+     * page a mark was NOT on still paid a GC for it on every turn: measured
+     * 2026-11-26, `repaint(pageInk, GC, rects=[Rect(37, 0 - 930, 15)])` on
+     * leaving a page whose framebuffer held no ink at all.
+     */
+    fun drawnOnThisPage(s: Stroke): Boolean {
+        val top = blockTopYRef.value(s.blockIndex) ?: return false
+        val bottom = blockVisibleBottomRef.value(s.blockIndex)
+            ?: overlaySizeRef.value.second.toFloat().takeIf { it > 0f }
+            ?: Float.MAX_VALUE
+        return belongsToThisPage(
+            s, top, blockVisibleTopRef.value, bottom,
+            continuesOverleaf = s.blockIndex == continuedIndexRef.value,
+            lineHeightPx = splitLineHeightRef.value(s.blockIndex),
+        )
+    }
     LaunchedEffect(pageStrokes, pageBlockRange) {
         // Only within one page. Turning the page changes this list wholesale
         // and the departed strokes belong to blocks that have moved, so their
@@ -376,11 +451,11 @@ internal fun OnyxInkOverlay(
         val samePage = lastRangeRef.value == pageBlockRange
         val gone = if (samePage) lastStrokesRef.value.filter { it !in pageStrokes } else emptyList()
         // The page we just left, and the ink that was on it.
-        val leftBehind = if (samePage) null else lastInkRegionRef.value
+        val leftBehind = if (samePage) emptyList() else lastInkRegionRef.value
         lastStrokesRef.value = pageStrokes
         lastRangeRef.value = pageBlockRange
 
-        if (leftBehind != null) {
+        if (leftBehind.isNotEmpty()) {
             // A page turn wipes the driver's layer but does not refresh the
             // panel — deliberately, because a GC on every turn is unreadable.
             // The assumption was that the new page's own content redraws over
@@ -391,7 +466,7 @@ internal fun OnyxInkOverlay(
             // Scoped to where that ink actually was, so the flash is the size
             // of the marks rather than the size of the page, and a page with
             // no ink on it still costs nothing.
-            queueRepaint(leftBehind)
+            leftBehind.forEach(::queueRepaint)
             unlockRequestRef.value?.invoke("pageInk")
         }
         if (gone.isEmpty()) return@LaunchedEffect
@@ -407,7 +482,7 @@ internal fun OnyxInkOverlay(
         // A backstop for the same pixels: once the stroke is out of the model
         // nothing else can say where it used to be, so if this repaint is
         // somehow missed the page turn after it has no way to clean up.
-        lastInkRegionRef.value = union(lastInkRegionRef.value, region)
+        lastInkRegionRef.value = lastInkRegionRef.value + region
         unlockRequestRef.value?.invoke("inkRemoved")
     }
 
@@ -417,7 +492,9 @@ internal fun OnyxInkOverlay(
     LaunchedEffect(pageStrokes, pageBlockRange) {
         withFrameNanos {}
         withFrameNanos {}
-        lastInkRegionRef.value = inkRegion(pageStrokes, blockTopYRef.value, insetRef.value)
+        lastInkRegionRef.value = inkRegions(
+            pageStrokes.filter(::drawnOnThisPage), blockTopYRef.value, insetRef.value,
+        )
     }
 
     LaunchedEffect(chipOpen) {
@@ -427,10 +504,10 @@ internal fun OnyxInkOverlay(
             // fallback band — a quarter of the screen — because the effect
             // ran before onGloballyPositioned had said where the chip was.
             //
-            // Deliberately NOT done on close: see IMMEDIATE_REASONS, where
-            // "chipClose" is held out of the immediate set so its unlock waits
-            // out the debounce. Two frames here would only delay QUEUEING the
-            // rect, which risks another scheduleUnlock running first.
+            // Deliberately NOT done on close: the pill's bounds are already
+            // known, and two frames here would only delay QUEUEING the rect,
+            // which risks another scheduleUnlock running first. What the
+            // close waits for is the panel — see [CHIP_CLOSE_SETTLE_MS].
             if (chipOpen) {
                 withFrameNanos {}
                 withFrameNanos {}
@@ -438,13 +515,15 @@ internal fun OnyxInkOverlay(
             val (w, h) = overlaySizeRef.value
             val known = chipRectRef.value
             if (known != null) {
-                // The pill itself, padded the same as an erase rect.
+                // The pill, padded — generously on the way OUT, because that
+                // is the direction that ghosts. See [CHIP_CLOSE_PAD_PX].
+                val pad = (if (chipOpen) REPAINT_PAD_PX else CHIP_CLOSE_PAD_PX).toInt()
                 queueRepaint(
                     AndroidRect(
-                        (known.left - REPAINT_PAD_PX.toInt()).coerceAtLeast(0),
-                        (known.top - REPAINT_PAD_PX.toInt()).coerceAtLeast(0),
-                        known.right + REPAINT_PAD_PX.toInt(),
-                        known.bottom + REPAINT_PAD_PX.toInt(),
+                        (known.left - pad).coerceAtLeast(0),
+                        (known.top - pad).coerceAtLeast(0),
+                        known.right + pad,
+                        known.bottom + pad,
                     ),
                 )
             } else if (w > 0 && h > 0) {
@@ -542,6 +621,8 @@ internal fun OnyxInkOverlay(
                                     strokesRef.value, x - insetRef.value, y, getTop,
                                     blockVisibleTop = blockVisibleTopRef.value,
                                     blockVisibleBottom = blockVisibleBottomRef.value,
+                                    continuedBlockIndex = continuedIndexRef.value,
+                                    splitLineHeight = splitLineHeightRef.value,
                                 )?.let(doomed::add)
                             }
                             Log.d(TAG, "erase trail pts=${eraseTrail.size} removed=${doomed.size}")
@@ -641,6 +722,8 @@ internal fun OnyxInkOverlay(
                                 TAP_SLOP_PX,
                                 blockVisibleTopRef.value,
                                 blockVisibleBottomRef.value,
+                                continuedIndexRef.value,
+                                splitLineHeightRef.value,
                             )
                             Log.d(
                                 TAG,
@@ -738,10 +821,16 @@ internal fun OnyxInkOverlay(
                                 } else {
                                     resolveTapRef.value(at.x, at.y, w, h, hit)
                                 }
+                                // The ACTION'S NAME, never the action. A
+                                // `ShowStrokeChip` carries a whole Stroke, and
+                                // a data class prints every InkPoint it holds:
+                                // measured at 4100 bytes for ONE line, which
+                                // is most of a diagnostic log and shoves the
+                                // lines worth reading out of it. (2026-11-23)
                                 Log.d(
                                     TAG,
                                     "finger ${if (dragging) "drag d=($dx,$dy)" else "tap at=(${at.x},${at.y})"} " +
-                                        "w=$w h=$h -> $action",
+                                        "w=$w h=$h -> ${action.label()}",
                                 )
                                 when (action) {
                                     is TapAction.ShowStrokeChip -> {
@@ -774,12 +863,12 @@ internal fun OnyxInkOverlay(
                                         queueRepaint(
                                             chipRectRef.value?.let { r ->
                                                 AndroidRect(
-                                                    (r.left - REPAINT_PAD_PX.toInt())
+                                                    (r.left - CHIP_CLOSE_PAD_PX.toInt())
                                                         .coerceAtLeast(0),
-                                                    (r.top - REPAINT_PAD_PX.toInt())
+                                                    (r.top - CHIP_CLOSE_PAD_PX.toInt())
                                                         .coerceAtLeast(0),
-                                                    r.right + REPAINT_PAD_PX.toInt(),
-                                                    r.bottom + REPAINT_PAD_PX.toInt(),
+                                                    r.right + CHIP_CLOSE_PAD_PX.toInt(),
+                                                    r.bottom + CHIP_CLOSE_PAD_PX.toInt(),
                                                 )
                                             } ?: AndroidRect(
                                                 0,
@@ -950,6 +1039,7 @@ internal fun OnyxInkOverlay(
                             repaintPendingRef.value = true
                             Log.d(TAG, "repaint armed($reason)")
                         }
+                        if (reason == "chipClose") settleBeforeRepaintRef.value = true
                         if (reason in CLEAR_REASONS) {
                             clearPendingRef.value = true
                             // A page turn replaces the whole page, so the
@@ -1004,7 +1094,13 @@ internal fun OnyxInkOverlay(
                                     // Not unconditional: an unlock that
                                     // fires while a dialog is open must not
                                     // hand the pen back to the page beneath it.
-                                    if (drawEnabledRef.value) it.setRawDrawingEnabled(true)
+                                    //
+                                    // AND NOT YET WHEN A CHIP IS LEAVING: the
+                                    // pen stays stood down until the refresh
+                                    // has gone out. See [CHIP_CLOSE_SETTLE_MS].
+                                    if (drawEnabledRef.value && !settleBeforeRepaintRef.value) {
+                                        it.setRawDrawingEnabled(true)
+                                    }
                                 }
                                 Log.d(TAG, "unlock($reason)")
                                 // Releasing the panel is not repainting it.
@@ -1025,6 +1121,17 @@ internal fun OnyxInkOverlay(
                                 // stroke, which would flash the page on every
                                 // pen lift.
                                 if (repaintPendingRef.value) {
+                                    // FIRST the panel shows the page without
+                                    // the chip, THEN it is refreshed. The
+                                    // debt stays armed across the wait, so a
+                                    // job cancelled here leaves it for the
+                                    // next unlock. See [CHIP_CLOSE_SETTLE_MS].
+                                    val settling = settleBeforeRepaintRef.value
+                                    if (settling) {
+                                        withFrameNanos {}
+                                        delay(CHIP_CLOSE_SETTLE_MS)
+                                        settleBeforeRepaintRef.value = false
+                                    }
                                     repaintPendingRef.value = false
                                     // Repaint the ROOT view, not this one.
                                     // The SurfaceView is transparent and sits
@@ -1069,9 +1176,30 @@ internal fun OnyxInkOverlay(
                                         Log.d(TAG, "repaint($reason, $mode, everything)")
                                     }
                                     repaintRectsRef.value = emptyList()
+                                    if (settling) {
+                                        // Let the refresh start before the
+                                        // driver is handed the panel again.
+                                        delay(CHIP_CLOSE_REARM_MS)
+                                    }
                                 }
+                            } catch (c: kotlinx.coroutines.CancellationException) {
+                                // A later unlock superseded this one mid-wait.
+                                // It runs the same sequence and pays the debt;
+                                // rethrow so the coroutine really stops.
+                                throw c
                             } catch (t: Throwable) {
                                 Log.w(TAG, "unlock($reason) failed", t)
+                            } finally {
+                                // THE PEN ALWAYS COMES BACK. The chip-close
+                                // path leaves the driver stood down across its
+                                // wait, and a cancelled job must not leave the
+                                // page unable to take ink. Idempotent, and
+                                // `finally` runs on cancellation too.
+                                if (drawEnabledRef.value) {
+                                    try {
+                                        touchHelperRef.value?.setRawDrawingEnabled(true)
+                                    } catch (_: Throwable) {}
+                                }
                             }
                         }
                     }
@@ -1433,7 +1561,15 @@ internal fun OnyxInkOverlay(
                 // below that belongs to the next piece — which is how one
                 // drawing came to be rendered on two pages.
                 val bottom = blockVisibleBottom(s.blockIndex) ?: size.height
-                if (!belongsToThisPage(s, top, blockVisibleTop, bottom)) return@forEach
+                if (
+                    !belongsToThisPage(
+                        s, top, blockVisibleTop, bottom,
+                        continuesOverleaf = s.blockIndex == continuedBlockIndex,
+                        lineHeightPx = splitLineHeight(s.blockIndex),
+                    )
+                ) {
+                    return@forEach
+                }
                 val path = Path().apply {
                     val first = s.points.first()
                     moveTo(first.x + textInsetPx, first.y + top)
@@ -1538,10 +1674,62 @@ private const val ERASE_COMMIT_GRACE_MS = 150L
  * waiting to see or to see gone, rather than ink being committed.
  */
 private val IMMEDIATE_REASONS =
-    setOf("chip", "chipShow", "overlay", "inkRemoved")
+    setOf("chip", "chipShow", "chipClose", "overlay", "inkRemoved")
+
+/**
+ * How long the panel is given to show the page WITHOUT a chip before the
+ * refresh that cleans up after it.
+ *
+ * THE GHOST WAS THE ORDER, AND ONLY ONE WAY OF CLOSING A CHIP GOT IT WRONG.
+ * Reported 2026-11-26: a chip closed by tapping the page ghosts almost every
+ * time; a chip closed by one of its own buttons never does, and neither did
+ * the Cancel button while there was one. The device's log holds the
+ * difference. A tap on the PAGE is a contact inside the pen's region, so it
+ * opens a raw-drawing cycle (`onBeginRawDrawing` … `onEndRawDrawing`, then
+ * "dropped — tool=1 not a pen") and the driver takes the panel: Compose
+ * removes the pill in the framebuffer and nobody sees it. A press on a chip
+ * BUTTON logs no such cycle, so the pill visibly goes at once and the GC
+ * arrives ~280ms later over a panel that already shows white.
+ *
+ * On the tap path the unlock and the GC were issued in the same breath: the
+ * refresh went out against a panel still holding the pill, and its removal
+ * followed as an ordinary partial update — which is what leaves residue.
+ * The debounce in front of the unlock could not help, because while the
+ * panel is frozen waiting changes nothing on the glass.
+ *
+ * So the close unlocks IMMEDIATELY (it is UI the reader is waiting to see
+ * gone) and the refresh waits out this settle AFTER the unlock — the same
+ * interval the button path has always had by accident. The debt stays armed
+ * through the wait, so an unlock that supersedes this one still pays it.
+ *
+ * NOT YET SEEN ON THE GLASS. `screencap` cannot judge this one.
+ */
+private const val CHIP_CLOSE_SETTLE_MS = 250L
+
+/**
+ * How long after that refresh is issued the pen stays stood down.
+ *
+ * SECOND ATTEMPT, same evening. With the settle alone the ghost became
+ * INTERMITTENT rather than constant: two rings dismissed four seconds apart
+ * by the same kind of tap, logging the same rects and the same timings to
+ * within a millisecond (unlock +79ms, GC +254ms) — one clean, one ghosted.
+ * Nothing the app can log separates them, so what differs is below it, and
+ * the one thing the sequence still did inside that window was hand the panel
+ * BACK to the pen driver in the same breath as taking it away. The button
+ * path does that too and is clean, but it never had a finger's raw-drawing
+ * cycle ending ~80ms earlier for the re-enable to race.
+ *
+ * So across a chip close the driver stays off: stand down, let the panel
+ * show the page, refresh, and only then re-arm. The cost is that the pen
+ * cannot ink for about half a second after a chip is dismissed.
+ *
+ * AN EXPERIMENT, NOT A MEASURED CURE — it has to be judged on the glass.
+ */
+private const val CHIP_CLOSE_REARM_MS = 150L
 
 /*
- * "chipClose" was in that set and has been taken out.
+ * HISTORY — "chipClose" was once taken OUT of the immediate set, for a reason
+ * that was half right; the note is kept because the measurement in it stands.
  *
  * A chip APPEARING wants to be immediate — it is UI the reader is waiting to
  * see, and the two frames are enough because the thing being refreshed is the
@@ -1619,6 +1807,34 @@ private val REPAINT_MODE = UpdateMode.GC
 private const val REPAINT_PAD_PX = 12f
 
 /**
+ * How far OUTSIDE a chip's own pixels the panel is refreshed when it closes.
+ *
+ * MEASURED, 2026-11-23, on the Go 7. A chip is a solid black pill and it
+ * ghosts; the same gesture on a text SELECTION does not. Both issue a GC,
+ * both land after Compose has stopped drawing the pill, and the framebuffer
+ * is identical afterwards — `screencap` over the chip band came back pure
+ * white, one grey level, zero non-white pixels. So the residue is on the
+ * GLASS and not in the app, and the only thing separating the two paths is
+ * AREA:
+ *
+ *   stroke chip   GC x 199..1066  y 1442..1572   (the pill + [REPAINT_PAD_PX])
+ *   selection     GC x   0..1264  y 1236..1611   (the whole band, because no
+ *                                                 pill had ever been measured
+ *                                                 and it fell back)
+ *
+ * The pill itself measured x 212..1052, y 1454..1559 — so twelve pixels of
+ * margin, and twelve pixels is not enough to take the halo a solid black
+ * shape leaves at its own edge. The band is, which is why the path that
+ * accidentally used it is the path that never ghosted.
+ *
+ * So the close pays for a wider margin while the OPEN keeps the tight one:
+ * showing a chip has never ghosted, and widening that would be a flash
+ * bought for nothing. Still far short of the full band — a quarter of the
+ * page to put one pill away is the flash this file keeps removing.
+ */
+private const val CHIP_CLOSE_PAD_PX = 72f
+
+/**
  * How many separate regions one unlock will refresh before merging.
  *
  * Two is the number real actions ask for — deleting a stroke refreshes the
@@ -1694,6 +1910,8 @@ private fun hitTestForErase(
     slop: Float = ERASE_SLOP_PX,
     blockVisibleTop: (Int) -> Float? = { null },
     blockVisibleBottom: (Int) -> Float? = { null },
+    continuedBlockIndex: Int? = null,
+    splitLineHeight: (Int) -> Float = { 0f },
 ): Stroke? {
     val slopSq = slop * slop
     return strokes.firstOrNull { s ->
@@ -1701,7 +1919,15 @@ private fun hitTestForErase(
         // Same bounds as the renderer: ink that is not DRAWN on this page
         // cannot be tapped or erased from it either.
         val bottom = blockVisibleBottom(s.blockIndex) ?: Float.MAX_VALUE
-        if (!belongsToThisPage(s, top, blockVisibleTop, bottom)) return@firstOrNull false
+        if (
+            !belongsToThisPage(
+                s, top, blockVisibleTop, bottom,
+                continuesOverleaf = s.blockIndex == continuedBlockIndex,
+                lineHeightPx = splitLineHeight(s.blockIndex),
+            )
+        ) {
+            return@firstOrNull false
+        }
         val pts = s.points
         if (pts.isEmpty()) return@firstOrNull false
         if (distSq(pts[0].x, pts[0].y + top, atX, atY) <= slopSq) {
@@ -1757,6 +1983,28 @@ private fun inkRegion(
 ): AndroidRect? = eraseRegion(emptyList(), strokes, blockTopY, textInsetPx)
 
 /**
+ * Where a page's ink sits, ONE RECT PER BLOCK rather than one box round all
+ * of it.
+ *
+ * The flash is the SCOPE, and this was the last place still merging. A page
+ * turn refreshes what the departed ink occupied, and the bounding box of a
+ * scribble in one paragraph and an underline in another is everything in
+ * between: measured 2026-11-26, `Rect(40, 881 - 1196, 1497)` — the full
+ * width and 616px of a 1497px page, flashed on every turn away from it — for
+ * marks that together cover a tenth of that. Ink is anchored to a block, so
+ * a block is the natural grain; [queueRepaint] merges past
+ * [MAX_REPAINT_RECTS], which only ever costs area, never a missed region.
+ */
+private fun inkRegions(
+    strokes: List<Stroke>,
+    blockTopY: (Int) -> Float?,
+    textInsetPx: Float = 0f,
+): List<AndroidRect> = strokes
+    .groupBy { it.blockIndex }
+    .values
+    .mapNotNull { inkRegion(it, blockTopY, textInsetPx) }
+
+/**
  * [trail] arrives in overlay space (it comes from MotionEvents) and [removed]
  * in text space (that is how strokes are stored), so the two are brought into
  * overlay space here — which is the space a repaint rect is measured in.
@@ -1806,19 +2054,33 @@ private fun eraseRegion(
  * across the turn. Clipping cannot catch that; only the block's real visible
  * edge can.
  */
-private fun belongsToThisPage(
+internal fun belongsToThisPage(
     s: Stroke,
     virtualTop: Float,
     blockVisibleTop: (Int) -> Float?,
     /** Where this piece of the block stops: the next block's top, or the page's. */
     pieceBottom: Float,
+    /**
+     * Whether [pieceBottom] is a SPLIT rather than the block's own end — i.e.
+     * another piece of this same block opens the next page and will be asked
+     * the same question about the same stroke.
+     */
+    continuesOverleaf: Boolean = false,
+    /**
+     * One line of this block's text, in pixels — what makes a mark an
+     * UNDERLINE rather than a ring. Zero when unknown, which leaves every
+     * mark to the plain middle rule. See [splitBoundaryShift].
+     */
+    lineHeightPx: Float = 0f,
 ): Boolean {
     val points = s.points
-    val mid = points.let { pts ->
-        val lo = pts.minOfOrNull { it.y } ?: return true
-        val hi = pts.maxOfOrNull { it.y } ?: return true
-        (lo + hi) / 2f + virtualTop
-    }
+    val lo = points.minOfOrNull { it.y } ?: return true
+    val hi = points.maxOfOrNull { it.y } ?: return true
+    val mid = (lo + hi) / 2f + virtualTop
+    // Where the break between two pieces falls FOR THIS MARK, relative to
+    // the break in the text. Both ends below add the same number, which is
+    // what keeps the two answers a partition.
+    val shift = splitBoundaryShift(hi - lo, lineHeightPx)
     // THE OTHER END OF THE SAME QUESTION, and it was missing. The test below
     // keeps a stroke off a CONTINUATION whose line it was not drawn on; this
     // keeps it off the HEAD when it belongs to a piece further on. Without
@@ -1826,7 +2088,22 @@ private fun belongsToThisPage(
     // a reader who drew a mug and then opened the answer — which repaginates,
     // which can split the block — saw the mug on both pages. Reported from
     // the Boox: "now I have 2 mugs on p5 and 6."
-    if (mid >= pieceBottom) return false
+    //
+    // THE TWO ENDS HAVE TO GIVE UP THE SAME BAND. The continuation's test
+    // below is slop-generous on purpose — a ring round the first word is
+    // started from the margin above it — and this one was not, so a stroke
+    // whose middle landed in the [split − slop, split) band satisfied BOTH
+    // and was drawn twice: once on the line it was made on, and once on the
+    // last line of the page before. Reported from the Boox, 2026-11-23:
+    // "stroke from the first word seems duplicated to the prev page last
+    // line." The band is 24px against a ~56px line, so it is most of the
+    // room a generously drawn mark has above its word.
+    //
+    // Only when the block CONTINUES. Where pieceBottom is the block's own
+    // end, nothing overleaf will claim what this gives up, and a mark under
+    // the last line of a paragraph would simply stop being drawn.
+    val headEnd = if (continuesOverleaf) pieceBottom + shift else pieceBottom
+    if (mid >= headEnd) return false
     val visibleTop = blockVisibleTop(s.blockIndex) ?: return true
     if (visibleTop <= virtualTop) return true  // not a continuation
     // Judged by the stroke's MIDDLE, not its top.
@@ -1845,8 +2122,48 @@ private fun belongsToThisPage(
     // The middle is the same end anchoring already picks, and for the same
     // reason. A mark genuinely made on a line now shown on the previous page
     // has its middle up there too, so it is still excluded.
-    return mid >= visibleTop - PAGE_OWNERSHIP_SLOP_PX
+    return mid >= visibleTop + shift
 }
+
+/**
+ * How far from the break in the TEXT the break in the INK falls, for a mark
+ * [strokeHeight] tall.
+ *
+ * AN UNDERLINE SITS BELOW ITS LINE, so the underline of a page's last line
+ * lies at or past the foot of the head's box — in the band every earlier
+ * version of this rule handed to the piece overleaf. Measured on the Go 7,
+ * 2026-11-26: five underlines under the last line of a split recap, middles
+ * from 11px above the break to 7px below it, and the head drew none of them.
+ * The pen driver showed them until the page turned, and then they were gone
+ * from the page they were made on ("put a stroke, go forward and back, it
+ * will be gone") or sitting above the first line of the next ("wrong anchor,
+ * repeats on both pages").
+ *
+ * So a FLAT mark near the break belongs to the line ABOVE it, and the
+ * boundary for it moves half a line DOWN: an underline of the last line
+ * stays with the head, while an underline of the continuation's first line —
+ * a whole line further on — still clears it comfortably.
+ *
+ * A TALL mark keeps the old rule, because it is a ring and a ring is judged
+ * by the line its middle is in: the boundary sits [PAGE_OWNERSHIP_SLOP_PX]
+ * ABOVE the break, since a ring round the first word of a page is started
+ * from the margin above it.
+ *
+ * In LINES, never pixels — a body line runs ~40px to ~100px across the type
+ * settings, so no absolute height separates an underline from a ring twice.
+ */
+internal fun splitBoundaryShift(strokeHeight: Float, lineHeightPx: Float): Float =
+    if (lineHeightPx > 0f && strokeHeight < lineHeightPx * FLAT_MARK_LINES) {
+        lineHeightPx * UNDERLINE_REACH_LINES
+    } else {
+        -PAGE_OWNERSHIP_SLOP_PX
+    }
+
+/** Shorter than this share of a line, a mark is an underline and not a ring. */
+private const val FLAT_MARK_LINES = 0.6f
+
+/** How far below the break an underline of the line above it may sit. */
+private const val UNDERLINE_REACH_LINES = 0.5f
 
 private fun distSq(x1: Float, y1: Float, x2: Float, y2: Float): Float {
     val dx = x1 - x2

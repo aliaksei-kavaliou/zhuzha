@@ -181,4 +181,100 @@ class MarkedPassageTest {
     fun `a block with nothing of the passage holds nothing`() {
         assertFalse(holdsPassage("Entirely unrelated prose here.", quote))
     }
+
+    // ---- A selection butted across a paragraph break ----
+    //
+    // A margin bar's fragments are joined with SPACES; Compose's finger
+    // selection concatenates them with nothing, so the tail word of one
+    // paragraph and the head word of the next arrive glued into one token.
+    // Reported 2026-11-23: "selected passage was not underlined and no ? on
+    // margin after ask AI action" — and, decisively, "when I asked about 1
+    // word it marked", because one word inside one paragraph never reaches
+    // this path at all.
+
+    /** What the finger hands back: no separator at the seam. */
+    private val butted = "and the lamp was out.Nobody had been there"
+
+    @Test
+    fun `the glued seam word still reaches the first block's own end`() {
+        val (range, words) = longestQuoteRun(first, butted)!!
+        assertEquals("and the lamp was out.", first.substring(range.first, range.last + 1))
+        assertEquals(5, words)
+        assertTrue(touchesEdge(first, range), "the run has to reach the block's last word")
+        assertTrue(claimsPassage(first, butted))
+    }
+
+    @Test
+    fun `the glued seam word still starts the next block at its first`() {
+        val (range, words) = longestQuoteRun(middle, butted)!!
+        assertEquals("Nobody had been there", middle.substring(range.first, range.last + 1))
+        assertEquals(4, words)
+        assertTrue(touchesEdge(middle, range), "the run has to start at the block's first word")
+    }
+
+    @Test
+    fun `a passage butted across a break anchors instead of vanishing`() {
+        // The bug itself: both blocks stopped one word short of their own
+        // edge, neither claimed, findBlockContainingQuote answered null, and
+        // askAbout dropped the mark silently.
+        val blocks = listOf(
+            Block.Paragraph(listOf(Inline.Text(first))),
+            Block.Paragraph(listOf(Inline.Text(middle))),
+            Block.Paragraph(listOf(Inline.Text(last))),
+        )
+        assertEquals(0, findBlockContainingQuote(blocks, butted))
+    }
+
+    @Test
+    fun `a word that merely contains another is not a seam`() {
+        // The repair is allowed only where a block actually ENDS or BEGINS,
+        // because that is the only place a token can be glued. Without that
+        // bound, any quote whose word starts with the block's edge word
+        // would extend the run — "the" inside "theatre".
+        val plain = "He went to the theatre and then he walked home again"
+        val quote = "went to the theatrical"
+        val (range, _) = longestQuoteRun(plain, quote)!!
+        assertEquals("went to the", plain.substring(range.first, range.last + 1))
+    }
+
+    // ---- A margin bar's quote has to be findable again ----
+    //
+    // The bar marks whole lines and the app stores what it marked as TEXT,
+    // then finds it again by searching the block for that text. So the quote
+    // and the thing it is searched for in have to be the same characters —
+    // which a per-line rejoin only is while every line break falls on a
+    // space. Reported from the Boox, 2026-11-23: a ruled passage that was
+    // asked about, answered, and then rendered by nobody.
+
+    /** A paragraph Compose can break after the dash, with no space there. */
+    private val dashed =
+        "The hall was dark—the lamp had been out for a week and nobody had come"
+
+    @Test
+    fun `a quote rejoined across a break is not findable in its own block`() {
+        // What the old extractor produced when the line broke after the dash:
+        // each line trimmed, the pieces joined with a single space.
+        val rejoined = "The hall was dark— the lamp had been out"
+        assertFalse(
+            dashed.contains(rejoined),
+            "the rejoin invents a space the paragraph does not have",
+        )
+        assertFalse(
+            holdsPassage(dashed, rejoined),
+            "and a bar beside the middle of a paragraph touches neither edge, " +
+                "so nothing rescues it — the mark renders nowhere",
+        )
+    }
+
+    @Test
+    fun `a quote taken as one substring is held by the block it came from`() {
+        // What the extractor produces now: one unbroken run of the block's
+        // own text, so the search that locates it cannot fail.
+        val from = dashed.indexOf("The hall")
+        val to = dashed.indexOf(" and nobody")
+        val quote = dashed.substring(from, to).trim()
+        assertEquals("The hall was dark—the lamp had been out for a week", quote)
+        assertTrue(holdsPassage(dashed, quote))
+        assertEquals(from until to, quoteRangeIn(dashed, quote), "and the underline finds it too")
+    }
 }

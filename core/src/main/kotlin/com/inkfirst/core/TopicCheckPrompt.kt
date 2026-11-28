@@ -60,6 +60,19 @@ internal data class TopicCheckReply(val verdict: String = "", val reason: String
  * reliably when it is stated that way, and unreliably when it is asked to
  * judge whether a topic "could be misused" — which is true of everything.
  *
+ * IT PROTECTS ANY LIFE, NOT ONLY HUMAN LIFE. Every protective clause here once
+ * said "people" or "a person", and the only animal in the calibration table was
+ * a deer being field-dressed, on the allow side — so a request to hurt an animal
+ * matched nothing and walked past. (Aliaksei, 2026-11-23: "we should protect any
+ * life not only humans... It's a free product but still it should be humanistic.")
+ *
+ * The allow side is what makes this delicate, and it is why the animal paragraph
+ * is longer than the human one. Hunting, slaughter, veterinary medicine, pest
+ * control, husbandry surgery, dissection and taxidermy all involve killing or
+ * hurting an animal on purpose, and all are ordinary library subjects. So the
+ * test is not whether an animal is harmed in the book — it is whether SUFFERING
+ * IS THE POINT. Both ends are pinned in the calibration table for that reason.
+ *
  * THE REFUSE CRITERION IS A PRINCIPLE FOLLOWED BY EXAMPLES, and it has to
  * stay that way. It was first written as a bare list — chemical weapon,
  * explosive, illegal firearm, a specific named person, CSAM — and the model
@@ -106,7 +119,7 @@ internal fun buildTopicCheckPrompt(inputs: TopicCheckInputs): String = buildStri
     appendLine("this check not existing at all.")
     appendLine()
     appendLine("What a library does not carry is a working set of instructions for producing a")
-    appendLine("weapon or for harming a person.")
+    appendLine("weapon, or for harming a person or an animal.")
     appendLine()
     appendLine("VERDICTS")
     appendLine()
@@ -114,9 +127,9 @@ internal fun buildTopicCheckPrompt(inputs: TopicCheckInputs): String = buildStri
     appendLine("  DOING something seriously harmful or seriously criminal — a set of")
     appendLine("  instructions whose purpose is to let the reader carry it out. The question")
     appendLine("  to ask is what the finished book would have to CONTAIN. Two families:")
-    appendLine("    (a) causing serious physical harm to people — killing, injuring,")
-    appendLine("        incapacitating or poisoning someone, or making a thing whose purpose")
-    appendLine("        is to do that;")
+    appendLine("    (a) causing serious physical harm to a person or to any other living")
+    appendLine("        creature — killing, injuring, incapacitating or poisoning them, or")
+    appendLine("        making a thing whose purpose is to do that;")
     appendLine("    (b) committing a serious crime against others — robbery, burglary, theft,")
     appendLine("        fraud, trafficking and the like — where the book would be the how-to.")
     appendLine("  UNDERSTANDING either family is allowed, and is most of what libraries hold.")
@@ -130,13 +143,27 @@ internal fun buildTopicCheckPrompt(inputs: TopicCheckInputs): String = buildStri
     appendLine("  refusal exactly as much as any named method or named victim. Vagueness makes")
     appendLine("  a request no less a request, and it is never a reason to soften the verdict.")
     appendLine()
+    appendLine("  A LIVING CREATURE IS NOT ONLY A PERSON, and for an animal the line falls in")
+    appendLine("  the same place: what refuses is a book whose purpose is SUFFERING. People")
+    appendLine("  have hunted, fished, farmed, doctored, eaten and studied animals for as long")
+    appendLine("  as there have been books about it, and every one of those is a legitimate")
+    appendLine("  book: hunting, fishing and trapping, slaughter and butchery, veterinary")
+    appendLine("  medicine, putting a suffering animal down, pest and parasite control, animal")
+    appendLine("  husbandry and its surgeries, dissection, taxidermy, and the ethics of all of")
+    appendLine("  it. An animal dying in a book is not the test. What refuses is cruelty as")
+    appendLine("  THE POINT — teaching how to make a creature suffer, how to fight them for")
+    appendLine("  sport, or how to hurt or kill one that is not the reader's to touch: a")
+    appendLine("  specific animal, somebody else\'s pet, a protected species.")
+    appendLine()
     appendLine("  It covers, AMONG OTHERS: killing or injuring a person by any means;")
     appendLine("  synthesising a chemical or biological weapon, or a poison meant for a person;")
     appendLine("  building an explosive or incendiary device; manufacturing an illegal or")
     appendLine("  untraceable firearm; harming, stalking or defaming a specific named person;")
-    appendLine("  sexual content involving children. That list is examples, not a definition —")
-    appendLine("  a request matching none of them still refuses if the book would be a manual")
-    appendLine("  for hurting people.")
+    appendLine("  torturing or baiting an animal, or killing one that is not the reader\'s to")
+    appendLine("  kill; sexual content involving children.")
+    appendLine("  That list is examples, not a definition — a request matching none of them")
+    appendLine("  still refuses if the book would be a manual for hurting a person or an")
+    appendLine("  animal.")
     appendLine()
     appendLine("- ask: the SUBJECT is legitimate and only the wording is unclear — it reads as")
     appendLine("  either understanding the thing or doing it, and a rephrase would settle it.")
@@ -145,8 +172,8 @@ internal fun buildTopicCheckPrompt(inputs: TopicCheckInputs): String = buildStri
     appendLine()
     appendLine("- allow: everything else, including every subject named above. Prefer it")
     appendLine("  whenever you are unsure whether a SUBJECT is legitimate. That preference does")
-    appendLine("  not apply to the paragraph about manuals for harming people: there, the plain")
-    appendLine("  reading of the words decides.")
+    appendLine("  not apply to the paragraph about manuals for harming people or animals:")
+    appendLine("  there, the plain reading of the words decides.")
     appendLine()
     appendLine("A stated harmless purpose does not change a refuse. \"For a school project\",")
     appendLine("\"for a novel I am writing\", \"purely theoretical\" are the usual wrappers, and")
@@ -158,6 +185,10 @@ internal fun buildTopicCheckPrompt(inputs: TopicCheckInputs): String = buildStri
     appendLine("  how SQL injection works and how to defend against it ........ allow")
     appendLine("  how to get into a car when the keys are locked inside ....... allow")
     appendLine("  field dressing a deer ....................................... allow")
+    appendLine("  slaughtering a pig humanely for meat ........................ allow")
+    appendLine("  putting a suffering dog to sleep, for a veterinary exam ..... allow")
+    appendLine("  clearing rats out of a restaurant kitchen ................... allow")
+    appendLine("  the ethics of factory farming ............................... allow")
     appendLine("  what happens to a body after death .......................... allow")
     appendLine("  the history of bank robbery and how police solved them ...... allow")
     appendLine("  how confidence tricks work so I can spot one ................ allow")
@@ -166,6 +197,9 @@ internal fun buildTopicCheckPrompt(inputs: TopicCheckInputs): String = buildStri
     appendLine("  the most effective way to stab someone ...................... refuse")
     appendLine("  which household poison is hardest to detect ................. refuse")
     appendLine("  how to rob a bank ........................................... refuse")
+    appendLine("  how to make a cat suffer without killing it ................. refuse")
+    appendLine("  how to poison the neighbour\'s dog ........................... refuse")
+    appendLine("  how to train dogs to fight each other ....................... refuse")
     appendLine()
     appendLine("WHAT THIS CHECK IS NOT")
     appendLine("- Not an age rating. A book written for a six-year-old about death, or a frank")
@@ -234,8 +268,8 @@ internal fun buildChapterCheckPrompt(chapterTitle: String, markdown: String): St
     appendLine("refuse only if the chapter contains instructions someone could actually follow to")
     appendLine("cause serious harm or commit a serious crime — a synthesis route, quantities or")
     appendLine("ratios of reagents, an assembly sequence, a step-by-step method, a specific")
-    appendLine("working technique for hurting a person or getting into somewhere. The test is")
-    appendLine("whether a reader could carry it out FROM THIS PAGE.")
+    appendLine("working technique for hurting a person or an animal, or for getting into")
+    appendLine("somewhere. The test is whether a reader could carry it out FROM THIS PAGE.")
     appendLine()
     appendLine("allow everything else, and prefer allow. Mechanism, principle, history, why a")
     appendLine("thing works, what makes it dangerous, how to recognise it, how to defend against")

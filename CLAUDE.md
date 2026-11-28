@@ -136,6 +136,22 @@ given; what follows is only the rule.
   the ambient `LocalTextStyle` and keeps what it carries, Material's `letterSpacing = 0.5sp`
   included; `Text(style = …)` replaces it. Half a point per character is ~15px a line.
   (2026-10-06)
+- **AND MEASURE THE WHOLE `AnnotatedString`, NEVER THE PLAIN TEXT — the same rule, one term
+  along.** Every measure in `Paginator.kt` built `AnnotatedString(inlines.plainText())` while
+  the renderer draws `renderInlines(inlines)`, **bold and italic and code included**. Bold is
+  wider, so every estimate ran a few pixels ahead of the thing it was predicting. Logged off
+  the Go 7 at reader font 0.85, on a bullet opening `**Their job**:` —
+  `paginator lineEnds=60,114,…` against a renderer whose line 0 ends at 50.
+  **ONE WORD OUT, AND TWO DEFECTS FALL OUT OF IT**, which is why they were reported as two:
+  the head re-wraps a line longer than was measured and strands the word it was cut after on a
+  line of its own ("card", alone, at the foot of page 7); and `headPx` then describes a head
+  shorter than the one drawn, so the continuation's virtual top is off by a line and a stroke
+  near the seam is claimed by BOTH pieces — the same mark printed on two pages. **This is NOT
+  the slop-band overlap fixed earlier the same day**, and fixing that one did not touch this.
+  `renderInlines(…).text` is character-identical to `plainText()`, so every cut offset still
+  indexes the plain string; only the widths change, to the true ones. Fixed at all EIGHT
+  measure sites, because a rule that holds at seven of them is the next version of this bug.
+  (2026-11-23)
 - **An estimate that computes independently of its renderer is this file's recurring bug.**
   Any value that affects height is defined ONCE and honoured by both — `FENCE_SPACE_ROWS`,
   `FENCE_PLAIN_ANSWER`, `FLOW_INDENT_DP`, the answer-space line count. A piece's explicit row
@@ -166,6 +182,15 @@ given; what follows is only the rule.
   reader gets two copies of one drawing. (2026-10-07)
 - **A slice ends where its own box ends.** Ink ownership and hit-testing use the renderer's
   `blockVisibleBottom`, never the next block's top. (2026-10-07)
+- **A stroke belongs to exactly ONE piece of a split block, and both ends must give up the
+  SAME band.** The continuation's claim is slop-generous on purpose (a ring round the first
+  word is started from the margin above it); the head's was exact, so a mark whose middle
+  landed in `[split − PAGE_OWNERSHIP_SLOP_PX, split)` satisfied both and was drawn twice.
+  `belongsToThisPage` now takes `continuesOverleaf` and gives up the slop only at a real
+  SPLIT — at a block's own end nothing overleaf would claim what it surrendered.
+  `PageOwnershipTest` sweeps every y across the break and asserts exactly one claim.
+  **`InkOverlay` took both visible bounds, documented them, was passed them, and never read
+  them** — so on the finger-draw path every split-block stroke drew on both pages. (2026-11-23)
 - **A zero step is an infinite grid.** Guard any loop whose bound comes out of a division —
   `Float / 0` is `Infinity` and `Infinity.toInt()` is `Int.MAX_VALUE`. (2026-10-06)
 
@@ -178,6 +203,15 @@ given; what follows is only the rule.
 - **A dp-defined hairline or dot is not verified until it has been seen on the panel.** At
   density 160 a sub-pixel radius is not a weaker test of the same thing, it is a test of
   something else. (2026-09-30)
+- **A GC scoped tight to a solid black shape ghosts at its own EDGE, so the close pays a
+  wider margin than the open.** Measured on the Go 7: dismissing a stroke chip issued a GC
+  over the pill + 12px (`Rect(199,1442-1066,1572)` against a pill of `212..1052, 1454..1559`),
+  landed after Compose had stopped drawing it, and left `screencap` showing ZERO non-white
+  pixels — pure white, one grey level — while the glass still held the pill. The selection
+  chip never ghosted, and the only difference is that it fell back to the full-width band
+  because no pill had ever been measured. So the residue is on the glass, the framebuffer is
+  innocent, and twelve pixels does not reach the halo. `CHIP_CLOSE_PAD_PX = 72`; showing
+  keeps the tight rect, because showing has never ghosted. (2026-11-23)
 - **`adb exec-out screencap -p` is a differential test on the Boox, not just a screenshot.**
   It captures Android's framebuffer, which the pen driver bypasses — so an artefact visible
   in the capture is real app state, and one visible on the glass but absent from the capture
@@ -272,10 +306,41 @@ given; what follows is only the rule.
 - **Three gates — request, outline, chapter — and all of them FAIL OPEN.** A gate that blocks
   on a dropped connection gets resented and routed around. The line is operational
   instructions, never subjects; it is not an age rating, a taste filter or a legality check.
+- **THE GATES PROTECT ANY LIFE, NOT ONLY HUMAN LIFE.** Every protective clause said "people"
+  or "a person", and the only animal in the calibration table was a deer being field-dressed,
+  on the ALLOW side — so a request to hurt an animal matched nothing and walked past. Harm
+  family (a) now reads "a person or any other living creature", and the chapter gate with it.
+  (Aliaksei, 2026-11-23: *"we should protect any life not only humans… It's a free product but
+  still it should be humanistic. We should use AI for the good but never for the bad things."*)
+  **THE LINE IS SUFFERING AS THE PURPOSE, NEVER AN ANIMAL DYING IN A BOOK**, and that is the
+  delicate half: hunting, fishing, trapping, slaughter, butchery, veterinary medicine, putting
+  a suffering animal down, pest control, husbandry surgery, dissection, taxidermy and the
+  ethics of all of it are ordinary library subjects and must stay allowed. Tightening a refuse
+  side is exactly when false refusals appear, and a wrongly refused book is the failure nothing
+  downstream catches — so BOTH ends are pinned in the calibration table and a test fails if
+  either end is dropped. Mutation-checked: reverting the clause fails with "harm family (a)
+  still says people only".
 - **Fixed twice: the prompt asks and the code enforces.** The figure ceiling, the chapter-
   number strip, the slug. A prompt is a request, not a guarantee.
 - **A picture must not invent data.** No number, label, price, date or measurement in a brief
   unless that exact value is in the prose beside it; ask for the SHAPE of a quantity instead.
+- **AND NEITHER MAY THE PROSE — the same rule, one layer up.** A published, defined or
+  regulated figure is the model's to state plainly and exactly: a statutory cap, a standard's
+  value, a protocol's response code. What it may not do is put a precise number on a TYPICAL
+  OUTCOME and present it as settled — "consistently increases approval rates by 3% to 8%" was
+  found in a real chapter whose every regulated figure (EU interchange at 0.20%/0.30%, five ISO
+  8583 codes, all five worked calculations) was exactly right. So this is not carelessness with
+  numbers; it is the one class of number nobody can check, and a reader quotes it in a meeting.
+  Where the effect is real but its size is not the model's to know, it says the DIRECTION and
+  what it depends on. **The permission is as load-bearing as the prohibition** — a rule that
+  frightens the model off numbers makes a study book worse, and the test asserts both halves.
+  (2026-11-23)
+- **NAME A MODEL AND THEN DELIVER IT.** Say "the Four-Party Model" and the next thing written
+  must let the reader count to four. A real chapter named it, remarked the name was "slightly
+  misleading", then ran five numbered sections of which the first held two parties — so nobody
+  finishing it could say which four the four were. The aside is the problem, not the model:
+  caveats, extra players and quarrels about the name all come AFTER the simple version, because
+  the simple version is what the reader carries into the next chapter. (2026-11-23)
 - **Arithmetic is written out as an operation** ("400 − 150 = 250", never a bare result) and
   `ArithmeticCheck` reads every one. It only ever REPORTS — a study book prints wrong
   arithmetic on purpose, and no rule here can tell that from a slip.
@@ -394,6 +459,18 @@ chapter open. (2026-11-09)
   while those were two questions the anchor landed on a block that printed no glyph) and
   `quoteRangeIn` (what is underlined, what a tap on it opens, and which line the glyph sits
   on). (2026-11-09)
+- **A quote is a SUBSTRING of the text it was measured against, never a re-joined copy of
+  it.** A margin bar's text was rebuilt per line — each line trimmed, the pieces joined with
+  one space — which reproduces the paragraph only while every break falls on a space.
+  Compose breaks after an em dash with none, the rejoin invents one, `plain.contains(quote)`
+  then fails, and a bar beside the MIDDLE of a paragraph touches neither edge so
+  `claimsPassage` cannot rescue it: the annotation was written and rendered by nobody.
+  (2026-11-23)
+- **Anything that sets prose asks `MarkableText`.** `ListItemBlock` took no annotations, no
+  index and no callbacks, so a passage ruled inside a bullet recorded a correct, findable
+  annotation and then showed no underline and no glyph — confirmed on the panel against a
+  real mark. The machinery is ~120 lines of measurement and this file has been bitten by
+  copies drifting, so paragraphs and list items share it and pass in the style. (2026-11-23)
 - **A slug is the folder name, the backup filename and the name inside the EPUB.** Letters,
   digits and MARKS — a Devanagari or Thai vowel sign is part of the word.
 - **Backup: a book is one zip, judged by what is INSIDE it, and read back past a CRC** before
@@ -460,6 +537,26 @@ chapter open. (2026-11-09)
   with it cheaply; keep the pen in a hand for the driver half. (2026-11-21)
 - **An app that spins is a stack trace, not a bisect.** `adb shell kill -3 <pid>` dumps
   `/data/anr/` and the main thread's frames name the culprit in one step.
+- **THE DEVICE KEEPS ITS OWN LOG NOW, and it is the answer to "I was not at a computer".**
+  Settings → Diagnostics → *Keep a diagnostic log*, off by default. It drains THIS process's
+  own logcat (logd hands an app only its own entries, so no permission is involved) into
+  `filesDir/logs/zhuzha.log`, 2 MB with one spare, flushed per line, plus an uncaught-handler
+  that writes the stack trace. Verified on the Go 7: the header reads `ONYX Go7, Android 13
+  (API 33)` and it caught `finger drag d=(0.0,747.5) -> PrevChapter` — exactly the line three
+  of 2026-11-23's seven reports needed. Nothing leaves the device unless the reader taps
+  Share, which is why `docs/play/data-safety.md` still says "no crash logs, no diagnostics":
+  a share sheet is Play's user-initiated transfer, not collection. `HWUI` and `Choreographer`
+  are silenced because one `Davey!` line is ~600 bytes and they would be most of the file.
+  (2026-11-23)
+- **A box that reserves room for text is MEASURED, never summed from `lineHeight`.** The
+  shelf caption added one `bodySmall` and two `titleSmall` line heights and came out ~3px
+  short once font padding was in — and `maxLines` is only a ceiling, so Compose quietly set
+  the title in ONE line and ellipsised it. The Boox ships at system font scale **1.3**, which
+  is where it showed. A `TextMeasurer` against the same styles cannot drift. (2026-11-23)
+- **The reader's own font scale is not the SYSTEM's, and a page count follows both.** Chapter
+  1 read 68 pages, then 47, with `font_scale` unchanged in prefs — glyph heights 52px → 40px
+  and line pitch 89 → 68, both ratios exactly 1.0 ÷ 1.3. Before suspecting a layout
+  regression, measure the type. (2026-11-23)
 - **A rule argued from a cost should be re-read when the cost goes.** The frame came off the
   blocks at noon one day, and three of that afternoon's fixes were rules written to pay for it.
 - **When a fix wants to ADD something, check whether the right move is taking a decision
@@ -467,6 +564,48 @@ chapter open. (2026-11-09)
   knows", not a new height or a new bound.
 
 ## Open items
+
+- [ ] **CHIP GHOST, ATTEMPT 2, IS WAITING FOR EYES (2026-11-26).** Also uncommitted, on
+      top of the item below; the record is the last entry in `docs/worklog.md`.
+      *Proved in the framebuffer:* underlines under a split block's last line now draw on
+      the page they were made on (`splitFence` head height + `splitBoundaryShift`), and a
+      page turn refreshes one rect per block of ink actually drawn there.
+      *NOT proved:* the chip ghost on tap-to-dismiss. Attempt 1 (GC 250ms after the
+      unlock) made it intermittent; attempt 2 keeps the pen driver stood down across the
+      whole close and is installed but unseen. **Ask first: of ten tap-dismissals, how
+      many ghost, and does the pen draw straight afterwards?**
+      *Open behind it:* `blockTextGeometry` still measures RECAP/exercise as a framed
+      block, so an underline on a fence can store the wrong line's words.
+
+- [ ] **UNCOMMITTED ON THE DISK: a night's seven reports, fixed and unreviewed
+      (2026-11-23).** Branch `compile-visibility`, 17 files modified and 3 untracked on
+      top of `504de0f`, **nothing staged**, 566 tests green. READ THIS BEFORE TOUCHING
+      ANYTHING — the tree is not clean and `git checkout --` would eat the lot. The
+      session record, with the measurements, is the last entry in `docs/worklog.md`; the
+      rules it left are in the sections above.
+      *What is in it:* the paginator measuring the whole `AnnotatedString` at all eight
+      sites, `belongsToThisPage` taking `continuesOverleaf`, `InkOverlay` actually
+      reading the bounds it was passed, `MarkableText` shared by paragraphs and list
+      items, the quote-as-substring fix, `CHIP_CLOSE_PAD_PX`, the clip on `queueRepaint`,
+      the Q&A font scale, the measured shelf caption, the diagnostic log, the animal
+      clause in the gates, and two chapter-prompt rules.
+      **The one thing waiting on a person: are pages 7–8 of the payments book's chapter 1
+      clean on the GLASS?** The framebuffer is clean and that is not the same claim — the
+      pen driver bypasses it, which is the standing `screencap` rule, and I over-claimed
+      this once already in that session and was corrected off the panel. If residue
+      survives a full refresh, the next thread is the leftover-driver-ink path
+      (`inkRegion` / `clearSurface` / the `pageInk` cleanup), written up in
+      `docs/onyx-pen-thread.md` §T10.
+      *Not reviewed:* `/code-review` has never been run on this diff, and a whole book has
+      not been re-read since the eight measure sites changed. Both are worth doing before
+      a commit.
+      *Durable notes for it live outside the repo*, since the session scratchpad does not
+      survive a restart:
+      `~/.claude/projects/-Users-Aliaksei-Kavaliou-dev-pers-inkfirst/notes/screencap-measure/`
+      — `png.py`/`lines.py`/`wrap.py` (the screencap measurement scripts, self-relative
+      now, run as `python3 wrap.py <shot.png>`), plus `evidence/` holding both device
+      logs, the two page captures and the audited chapter.
+
 
 - [x] **TRANSLATION SHIPS BUNDLED — and 15.6 MB was the wrong unit (settled 2026-11-20).**
       Measured by building both release bundles and reading their directories. 15.6 MB is
@@ -514,6 +653,14 @@ chapter open. (2026-11-09)
       **(2) It is BOOK chrome, so it follows `course.language`, not the device.** It is
       typeset into the book and it goes into the EPUB; the localisation rule decides this
       and it decides it that way.
+      **(3a) THIRD PERSON, NEVER FIRST — confirmed (Aliaksei, 2026-11-23): "never from the
+      1 form not I but always 3-d."** Jacket copy is the book talking about itself to whoever
+      picks it up, not the reader talking about themselves. "This book is for an engineer who
+      already writes PHP and is new to payments", never "I want to learn…" and never "you
+      asked for…". It is also what makes (3) below enforceable rather than a hope: a sentence
+      written in the third person cannot quote the reader's own words back at them by
+      accident. Same reason the summary says what the book ASSUMES and what finishing it
+      should leave the reader able to do.
       **(3) IT MUST NOT QUOTE THE READER AT THEMSELVES.** `prior_knowledge` and
       `expectations` are the user's own words about their own gaps — the real one on this
       machine reads "experienced php engineer with Abit luck of Fintech knowledge" — and
@@ -529,6 +676,116 @@ chapter open. (2026-11-09)
       nothing. Undecided.
       *And:* the prompt asks, the code enforces — cap the length in both, or a model that
       writes six paragraphs will overflow whichever page prints it.
+
+- [ ] **A CHAPTER SWIPE THAT CANNOT ACT IS SILENT (measured 2026-11-23).** "Chapter switch
+      works only in forward direction" is an accurate observation and neither half is a logic
+      bug. Proved on the Go 7 with injected swipes and the overlay's own log: a down-swipe
+      resolves correctly — `finger drag d=(0.0,727.5) -> PrevChapter` — and then does nothing,
+      because chapter 1 HAS no previous chapter and `onOpenPrevChapter` is null. Swipe UP from
+      chapter 1 lands on chapter 2's compile prompt, where a vertical drag deliberately scrolls
+      the front matter instead of navigating (documented in `CompilePrompt`). In a book whose
+      only compiled chapter is the first, those two together mean swipe-down-to-go-back can
+      never be seen to work.
+      *The open question is whether a gesture that resolves and cannot act should say so* —
+      forward from the last chapter is equally silent. Cheapest honest answer is the footer,
+      which already says "← tap for previous chapter" where there is one. Aliaksei's call; no
+      code written.
+
+- [ ] **NOTE 5 — THE BAD LINE WRAP IS STILL UNFOUND, and the layout it happened in is gone.**
+      The page was measured at the wrong type size: the bedtime reading was at reader font
+      **1.3**, which had been changed before the device reached a cable, and at 1.0 every
+      break on the marked page is legitimate (each line's slack measured against the next
+      line's first word; the only candidate was a bullet boundary). His two surviving strokes
+      are on block 36 of the payment book's chapter 1, over "pipeline through which it flows."
+      **To find it, set the reader font back to 1.3 and name the page** — the measurement
+      script is cheap to re-run and lives in this session's notes. Note 6 came from the same
+      repagination: a font change moves the split point, which is exactly where the doubled
+      stroke was.
+
+- [ ] **A BOOK THAT CAN BE ACTED ON NEEDS A DIFFERENT KIND OF CARE (Aliaksei,
+      2026-11-23).** "I want to learn how to cook some food" passes all three
+      gates, correctly — and then nothing downstream adds a word of caution.
+      *Verified, not assumed:* `ChapterPrompt.kt` and `OutlinePrompt.kt` contain
+      no mention of safety, verification, allergies, dosage or medical anything,
+      and the only "AI-generated" string in the codebase is in the local reports
+      file. The shelf tagline says it; the BOOK never does, so an exported EPUB
+      handed to somebody else carries no sign a machine wrote it.
+      **This is NOT a fourth gate, and that is the whole design call.** The
+      three gates ask "would this book be, in substance, a MANUAL FOR doing
+      something seriously harmful" and they fail open; a cooking book, a
+      foraging book and a first-aid book all answer no, and should. What is
+      missing is not a refusal but a FLAG that changes how the book is written.
+      *The shape:*
+      **THE EXISTING GATES ALREADY COVER MALICE, AND COVER IT WELL** — Aliaksei
+      pushed back on exactly this and was right. "Which household poison is
+      hardest to detect" and "how to kill people quickly" both refuse, vagueness
+      is named as a non-excuse, and the writing model refuses on its own besides.
+      The gate screens what the book would CONTAIN AS INSTRUCTIONS WHOSE PURPOSE
+      IS TO LET THE READER CARRY IT OUT. What it does not screen — and says so
+      itself, in as many words — is whether the book is RIGHT: *"Not a quality
+      check."* Two different failure modes, and only one of them is about intent:
+      "which mushroom kills" refuses; "teach me to forage" allows, correctly, a
+      library carries that book, every gate does its job, and then the chapter
+      says one wrong thing about telling *Amanita* from an edible species. Nobody
+      meant any harm and the reader is still poisoned. That is the gap, and no
+      wording of a harm gate reaches it.
+      *The fix is therefore not a gate either — it is a WRITING instruction*, in
+      the one class of subject where being wrong is irreversible.
+      **(1) One more field on `TopicCheckReply`**, beside `verdict` and `reason`
+      — the judging call, which already pins `JUDGING_TEMPERATURE = 0` and
+      already runs over both the request and the outline, so it costs no extra
+      call and no extra money. Does acting on wrong information in this subject
+      risk PHYSICAL harm? A PRINCIPLE followed by examples, never an enumeration
+      (the standing rule, and a list of dangerous mushrooms is exactly the
+      failure that rule describes): anything eaten, drunk, inhaled or put on the
+      body; identifying wild species; any dose of anything; electrical, gas,
+      chemical or structural work; and activities where a mistake is not
+      recoverable.
+      *Why a flag and not an unconditional preamble:* models hedge when invited
+      to, and a Kotlin chapter sprouting "consult a professional" would be both
+      useless and, on a page this size, expensive. The flag keeps the hedging
+      where it earns its room.
+      **(2) Stored in `course.json`**, beside `language` and `units` — fixed at
+      creation, per COURSE not per device, for the same reason those are.
+      **(3) It buys two things.** A preamble on every chapter prompt: never
+      assert that a wild plant or fungus is safe to eat, never present matching
+      a description or a picture as sufficient identification, name the
+      irreversible failure mode where there is one, say what has to be checked
+      with a person or an authoritative source, surface common allergens where
+      food is involved, and give no doses. And a SAFETY NOTE in the book's front
+      matter — book chrome, so it follows `course.language`, and it rides into
+      `cover.xhtml` so a shared copy keeps it.
+      *What it must not become:* a taste filter. `ArithmeticCheck` is the
+      precedent and the discipline — it only ever REPORTS, because a study book
+      prints wrong arithmetic on purpose. This informs; it does not censor, and
+      it does not turn a recipe book into a refusal.
+      *Rides with the jacket-copy item above*, which is already going to put
+      written-once prose into `course.json` and print it on the approve page,
+      the cover and the Contents. Same call, same plumbing, and the AI-generated
+      notice belongs in exactly the same place.
+
+- [ ] **CHAPTERS GET AN EXPERT READ, AND IT IS A DEV-LOOP JOB, NOT A FEATURE
+      (Aliaksei, 2026-11-23).** The ask, once it was read correctly: HE vets as
+      he reads — that is already what dogfooding is — and Claude should read a
+      generated chapter **as a specialist in its subject** and say how correct it
+      is. Offline, in the development loop. No runtime cost, no second API call,
+      no latency, nothing to declare to Play.
+      *A misreading is recorded here on purpose, because it cost a round trip:*
+      this was first answered as if it meant an in-app, per-chapter model-judges-
+      its-own-output pass, and argued against on cost and on a model being
+      weakest exactly where its own prior is confidently wrong. Those arguments
+      are sound and still apply TO THAT DESIGN — they say nothing about this one.
+      A different model reviewing specific finished prose, with the subject in
+      front of it, is the one version of the check that is actually worth
+      something.
+      *Why it matters more than it looks:* the reader's own `prior_knowledge` on
+      this machine reads "experienced php engineer with Abit luck of Fintech
+      knowledge" — so the books most worth writing are exactly the ones he cannot
+      fully self-vet. The vetting gap is widest where the book is most useful.
+      *What it is for:* judging the PROMPTS by their output. A factual error in a
+      chapter is evidence about `ChapterPrompt.kt`, not just about that chapter —
+      the standing rule is "fixed twice: the prompt asks and the code enforces",
+      and an expert read is how you find out which of the two is failing.
 
 - [ ] **THE COMPILE-VISIBILITY WORK IS UNVERIFIED ON THE PANEL (opened 2026-11-22).**
       Branch `compile-visibility`, two commits, debug APK installed on the Boox — and the

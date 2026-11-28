@@ -115,6 +115,33 @@ class ChapterPromptTest {
         assertTrue(prompt.contains("an unused grid costs a little blank space"))
     }
 
+    /**
+     * Both of these came out of READING a generated chapter as a specialist in
+     * its subject — the payment-orchestrator book, 2026-11-23 — rather than out
+     * of a defect report. An audit's output is a prompt change; these are the
+     * two it earned, and the tests exist so they are not quietly dropped.
+     */
+    @Test
+    fun `the writer may state a regulated figure but not invent a typical one`() {
+        val prompt = buildChapterPrompt(course, course.chapters[0], memory = "")
+        assertTrue(prompt.contains("NOT A FACT YOU MAY INVENT A NUMBER FOR"))
+        // The permission matters as much as the prohibition. The audited chapter
+        // had every regulated figure exactly right — a rule that frightened the
+        // model off numbers altogether would have made the book worse.
+        assertTrue(prompt.contains("yours to state plainly"), "exact facts must stay allowed")
+        assertTrue(prompt.contains("TYPICAL OUTCOME"), "the banned kind has to be named")
+        assertTrue(prompt.contains("say the DIRECTION"), "no way out means the rule gets ignored")
+    }
+
+    @Test
+    fun `a model that is named has to be delivered before it is complicated`() {
+        val prompt = buildChapterPrompt(course, course.chapters[0], memory = "")
+        assertTrue(prompt.contains("NAME A MODEL AND THEN DELIVER IT"))
+        assertTrue(prompt.contains("count to that number"))
+        // The ordering is the rule — the caveats are allowed, just not first.
+        assertTrue(prompt.contains("belong AFTER"))
+    }
+
     @Test
     fun `the figure section names the ceiling the illustrator will enforce`() {
         val prompt = buildChapterPrompt(course, course.chapters[0], memory = "")
