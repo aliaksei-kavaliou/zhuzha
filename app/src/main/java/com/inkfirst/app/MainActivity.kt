@@ -5,8 +5,21 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -191,10 +204,28 @@ private fun InkFirstApp() {
     // Net effect on heights: unchanged. A non-reader screen had
     // screen − status − nav and still does; the reader had screen − nav and
     // still does. The migration itself repaginates nothing.
+    // Read OUTSIDE the padded Box below, so nothing has consumed it yet.
+    // Snapshot-backed, which is what lets the reader's entry wait on it.
+    val statusBarTop = rememberUpdatedState(
+        WindowInsets.statusBars.getTop(LocalDensity.current),
+    )
     val barInsets =
         if (route == Routes.READER) WindowInsets.navigationBars else WindowInsets.systemBars
     Box(Modifier.windowInsetsPadding(barInsets)) {
-    NavHost(navController = nav, startDestination = Routes.LIBRARY) {
+    // NO TRANSITIONS. Navigation-compose fades by default (~700 ms), and for
+    // that whole fade BOTH screens are on the panel while `route` already
+    // names the new one — so tapping a book hid the status bar and switched
+    // the insets to the reader's while the SHELF was still showing, and the
+    // shelf, sized from both axes, visibly re-laid itself out before the book
+    // arrived. Reported 2026-11-28. E-ink has no business with a fade anyway.
+    NavHost(
+        navController = nav,
+        startDestination = Routes.LIBRARY,
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None },
+    ) {
         composable(Routes.LIBRARY) {
             LibraryScreen(
                 onNewCourse = { nav.navigate(Routes.NEW_COURSE) },
@@ -339,31 +370,53 @@ private fun InkFirstApp() {
             val courseSlug = entry.arguments?.getString("courseSlug").orEmpty()
             val chapterSlug = entry.arguments?.getString("chapterSlug").orEmpty()
             val blockIndex = entry.arguments?.getString("blockIndex")?.toIntOrNull() ?: 0
-            ReaderScreen(
-                courseSlug = courseSlug,
-                chapterSlug = chapterSlug,
-                startBlockIndex = blockIndex,
-                onBack = { nav.popBackStack() },
-                onSettings = { nav.navigate(Routes.SETTINGS) },
-                onOpenContents = {
-                    // Reader → Contents shouldn't stack a new Contents entry each
-                    // time; pop any existing Contents off first so the back stack
-                    // stays flat (Library → Contents → Reader), and the new
-                    // Contents entry can pass the current-chapter highlight.
-                    nav.navigate(Routes.courseDetail(courseSlug, chapterSlug)) {
-                        popUpTo(Routes.COURSE_DETAIL) { inclusive = true }
-                        launchSingleTop = true
+            // WHITE FIRST, THEN THE PAGE. The reader is laid out edge to edge
+            // and hides the status bar, but the bar goes a moment AFTER the
+            // screen arrives — so the page was drawn under the clock and the
+            // two showed mixed until it went. Reported 2026-11-28, once the
+            // fade that used to cover it came out. So the entry shows a blank
+            // page until the bar has actually gone, and only then sets the
+            // book. Chapter-to-chapter arrives with the bar already hidden and
+            // skips the wait; the timeout is for a device that never reports it.
+            var revealed by remember { mutableStateOf(statusBarTop.value == 0) }
+            if (!revealed) {
+                LaunchedEffect(Unit) {
+                    withTimeoutOrNull(READER_REVEAL_TIMEOUT_MS) {
+                        snapshotFlow { statusBarTop.value }.first { it == 0 }
                     }
-                },
-                onOpenReaderNotes = { nav.navigate(Routes.readerNotes(courseSlug)) },
-                onSearch = { nav.navigate(Routes.search(courseSlug)) },
-                onOpenChapter = { newChapterSlug, newBlockIndex ->
-                    nav.navigate(Routes.reader(courseSlug, newChapterSlug, newBlockIndex)) {
-                        popUpTo(Routes.READER) { inclusive = true }
-                    }
-                },
-            )
+                    revealed = true
+                }
+                Box(Modifier.fillMaxSize().background(Color.White))
+            } else {
+                ReaderScreen(
+                    courseSlug = courseSlug,
+                    chapterSlug = chapterSlug,
+                    startBlockIndex = blockIndex,
+                    onBack = { nav.popBackStack() },
+                    onSettings = { nav.navigate(Routes.SETTINGS) },
+                    onOpenContents = {
+                        // Reader → Contents shouldn't stack a new Contents entry each
+                        // time; pop any existing Contents off first so the back stack
+                        // stays flat (Library → Contents → Reader), and the new
+                        // Contents entry can pass the current-chapter highlight.
+                        nav.navigate(Routes.courseDetail(courseSlug, chapterSlug)) {
+                            popUpTo(Routes.COURSE_DETAIL) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenReaderNotes = { nav.navigate(Routes.readerNotes(courseSlug)) },
+                    onSearch = { nav.navigate(Routes.search(courseSlug)) },
+                    onOpenChapter = { newChapterSlug, newBlockIndex ->
+                        nav.navigate(Routes.reader(courseSlug, newChapterSlug, newBlockIndex)) {
+                            popUpTo(Routes.READER) { inclusive = true }
+                        }
+                    },
+                )
+            }
         }
     }
     }
 }
+
+/** How long a reader entry waits for the status bar to go before setting the page anyway. */
+private const val READER_REVEAL_TIMEOUT_MS = 600L

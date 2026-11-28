@@ -1554,6 +1554,7 @@ fun ReaderScreen(
                 // to read, and the explanation of that page still arrived at
                 // 15 sp. Reported 2026-11-23.
                 fontScale = fontScale,
+                lineSpacing = lineSpacing,
             )
         }
 

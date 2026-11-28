@@ -112,6 +112,13 @@ fun ChatPanel(
      * rule draws between what gets typeset and what is a control.
      */
     fontScale: Float = 1f,
+    /**
+     * The reader's line spacing, for the same reason. Reported 2026-11-28:
+     * the panel followed the type SIZE from a smaller base (15 sp against
+     * the page's 18) and ignored spacing entirely, so a reader who had grown
+     * the book to read it still met a smaller, tighter answer.
+     */
+    lineSpacing: Float = 1f,
 ) {
     val context = LocalContext.current
     val store = rememberCourseStore()
@@ -368,21 +375,21 @@ fun ChatPanel(
             ) {
                 items(rows.size) { i ->
                     when (val row = rows[rows.size - 1 - i]) {
-                        is ChatRow.Passage -> PassageTurn(row.text, fontScale)
-                        is ChatRow.Question -> QuestionTurn(row.text, fontScale)
+                        is ChatRow.Passage -> PassageTurn(row.text, fontScale, lineSpacing)
+                        is ChatRow.Question -> QuestionTurn(row.text, fontScale, lineSpacing)
                         is ChatRow.Answer ->
-                            AnswerTurn(row.text, fontScale) { reportingAnswer = row.text }
+                            AnswerTurn(row.text, fontScale, lineSpacing) { reportingAnswer = row.text }
                         is ChatRow.Note -> Text(
                             text = row.text,
                             fontFamily = FontFamily.Serif,
                             fontStyle = FontStyle.Italic,
-                            fontSize = 13.sp * fontScale,
+                            fontSize = 16.sp * fontScale,
                             color = Muted,
                         )
                         is ChatRow.Problem -> Text(
                             text = row.text,
                             fontFamily = FontFamily.Serif,
-                            fontSize = 13.sp * fontScale,
+                            fontSize = 16.sp * fontScale,
                             color = MaterialTheme.colorScheme.error,
                         )
                         ChatRow.Thinking -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -395,7 +402,7 @@ fun ChatPanel(
                                 text = "Thinking…",
                                 fontFamily = FontFamily.Serif,
                                 fontStyle = FontStyle.Italic,
-                                fontSize = 14.sp * fontScale,
+                                fontSize = 16.sp * fontScale,
                                 color = Muted,
                             )
                         }
@@ -494,7 +501,7 @@ fun ChatPanel(
  * the low contrast.
  */
 @Composable
-private fun PassageTurn(passage: String, fontScale: Float) {
+private fun PassageTurn(passage: String, fontScale: Float, lineSpacing: Float) {
     Row(modifier = Modifier.height(IntrinsicSize.Min)) {
         Box(
             modifier = Modifier
@@ -508,8 +515,8 @@ private fun PassageTurn(passage: String, fontScale: Float) {
                 text = passage,
                 fontFamily = FontFamily.Serif,
                 fontStyle = FontStyle.Italic,
-                fontSize = 15.sp * fontScale,
-                lineHeight = 22.sp * fontScale,
+                fontSize = BOOK_BODY_SP.sp * fontScale,
+                lineHeight = BOOK_LEADING_SP.sp * fontScale * lineSpacing,
                 color = Ink,
             )
         }
@@ -518,14 +525,14 @@ private fun PassageTurn(passage: String, fontScale: Float) {
 
 /** The question, in the sans face so it reads as the reader's own voice. */
 @Composable
-private fun QuestionTurn(question: String, fontScale: Float) {
+private fun QuestionTurn(question: String, fontScale: Float, lineSpacing: Float) {
     SelectionContainer {
         Text(
             text = question,
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Bold,
-            fontSize = 14.sp * fontScale,
-            lineHeight = 20.sp * fontScale,
+            fontSize = 16.sp * fontScale,
+            lineHeight = 26.sp * fontScale * lineSpacing,
             color = Ink,
         )
     }
@@ -541,15 +548,20 @@ private fun QuestionTurn(question: String, fontScale: Float) {
  * renderer would drag chapter typography into a side panel.
  */
 @Composable
-private fun AnswerTurn(answer: String, fontScale: Float, onReport: () -> Unit) {
+private fun AnswerTurn(
+    answer: String,
+    fontScale: Float,
+    lineSpacing: Float,
+    onReport: () -> Unit,
+) {
     if (answer.isBlank()) return
     Column {
         SelectionContainer {
             Text(
                 text = renderInlines(parseInlines(answer)),
                 fontFamily = FontFamily.Serif,
-                fontSize = 15.sp * fontScale,
-                lineHeight = 22.sp * fontScale,
+                fontSize = BOOK_BODY_SP.sp * fontScale,
+                lineHeight = BOOK_LEADING_SP.sp * fontScale * lineSpacing,
                 color = Ink,
             )
         }
@@ -565,7 +577,7 @@ private fun AnswerTurn(answer: String, fontScale: Float, onReport: () -> Unit) {
         Text(
             text = stringResource(R.string.report),
             fontFamily = FontFamily.Serif,
-            fontSize = 12.sp * fontScale,
+            fontSize = 14.sp * fontScale,
             color = Muted,
             modifier = Modifier
                 .padding(top = 6.dp)
@@ -584,3 +596,12 @@ private sealed interface ChatRow {
     data object Thinking : ChatRow
     data object Rule : ChatRow
 }
+
+/**
+ * The page's body type, which the panel's passage and answer are set in —
+ * the same numbers as the reader's `ParagraphBlock` (18 sp on 30 sp leading,
+ * both times the reader's scale, the leading times their spacing). The panel
+ * is a place to READ an explanation of the page, so it is set like the page.
+ */
+private const val BOOK_BODY_SP = 18f
+private const val BOOK_LEADING_SP = 30f
