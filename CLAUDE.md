@@ -73,6 +73,14 @@ accounts/sync/backend (never, unless this becomes a product).
 
 ## Where things stand (2026-11-10)
 
+**2026-11-28: THE FOURTEEN DAYS ARE DONE AND PRODUCTION ACCESS IS APPLIED FOR.** Testing
+was nominal — twelve opted in, light use, no written feedback, and Play Vitals has NO data
+(too few users, so it cannot back a "no crashes" claim). **Do not touch the closed track
+until Google answers.** Production starts from a NEW versionCode carrying everything on
+`compile-visibility` (shelf, bookmarks, translation, today's fixes), never v4 promoted as
+is — and that branch has never had a `/code-review`. If the answer is "testers not
+engaged", it is another fourteen days, not the end.
+
 The app is **built and in daily use on the Boox Go 7**. MVP items 1–7 all ship, and a long
 run of post-MVP slices ship on top: figures, badges, chapter covers, Onyx handwriting with
 erase, selection precision, reader signals, search, rewrite, backup/restore, themed palette,
