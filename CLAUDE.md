@@ -269,6 +269,11 @@ given; what follows is only the rule.
 - **Both overlays take `drawingEnabled`** and stand down for a menu, dialog or panel. An
   overlay that can claim the pointer stream must also be able to let it go, or the only
   dismiss target on the screen stops working. **Taps navigate, drags draw.** (2026-10-20)
+- **ANY FLOATING UI A FINGER DISMISSES BY TAPPING THE PAGE MUST HAVE THE PEN OFF FOR ITS
+  WHOLE LIFE**, not just while it closes. A tap on the page while raw drawing is live opens
+  a driver cycle, and anything removed after that ghosts on the glass whatever order the
+  app does things in — measured 10 of 10 with the pen turned off before the removal, 0 of
+  10 with the pen off while the chip was up. `penEnabled` is that list. (2026-11-28)
 - A mark whose vertical CENTRE is in an exercise's working room is the reader answering, not
   selecting. Decided at the dispatch site, geometrically, whatever shape the stroke had.
   (2026-10-02)
@@ -565,47 +570,38 @@ chapter open. (2026-11-09)
 
 ## Open items
 
-- [ ] **CHIP GHOST, ATTEMPT 2, IS WAITING FOR EYES (2026-11-26).** Also uncommitted, on
-      top of the item below; the record is the last entry in `docs/worklog.md`.
-      *Proved in the framebuffer:* underlines under a split block's last line now draw on
-      the page they were made on (`splitFence` head height + `splitBoundaryShift`), and a
-      page turn refreshes one rect per block of ink actually drawn there.
-      *NOT proved:* the chip ghost on tap-to-dismiss. Attempt 1 (GC 250ms after the
-      unlock) made it intermittent; attempt 2 keeps the pen driver stood down across the
-      whole close and is installed but unseen. **Ask first: of ten tap-dismissals, how
-      many ghost, and does the pen draw straight afterwards?**
-      *Open behind it:* `blockTextGeometry` still measures RECAP/exercise as a framed
+- [x] **THE CHIP GHOST IS CURED, seen on the glass (2026-11-28): 10 of 10 tap-dismissals
+      clean.** The cause was never the order of the close — it was the driver SEEING THE
+      TAP. A finger on the page while raw drawing is live opens a driver cycle
+      (`onBeginRawDrawing` at the finger), and a pill removed after that ghosts whatever
+      the app does next. Experiment A turned the pen off after the tap and before the pill
+      went — the log shows that order on every close — and it ghosted 10 of 10. Experiment
+      B puts `viewingStroke` and `pendingGestureStroke` in `penEnabled`, so the pen is off
+      for the chip's whole life; the log then shows `finger tap -> DismissChip` with NO
+      `onBeginRawDrawing` in front, and nothing ghosts. Aliaksei found the lead: a chip's
+      own BUTTON never ghosted, and finger-draw mode (no driver at all) never ghosted.
+      *Cost:* no drawing while a chip is up, and turning the pen off refreshes the page's
+      ink regions as the chip opens (`overlay` stand-down) — measured one GC over
+      `Rect(168,151-1221,1150)` on top of the chip's own. Ask whether that blinks.
+      *Re-read now the cost has gone:* attempts 1 and 2 (`CHIP_CLOSE_SETTLE_MS`,
+      `CHIP_CLOSE_REARM_MS`, the held-off re-enable) were written to fight this and may
+      no longer earn their half-second of no ink.
+      *Still open from 2026-11-26:* `blockTextGeometry` measures RECAP/exercise as a framed
       block, so an underline on a fence can store the wrong line's words.
 
-- [ ] **UNCOMMITTED ON THE DISK: a night's seven reports, fixed and unreviewed
-      (2026-11-23).** Branch `compile-visibility`, 17 files modified and 3 untracked on
-      top of `504de0f`, **nothing staged**, 566 tests green. READ THIS BEFORE TOUCHING
-      ANYTHING — the tree is not clean and `git checkout --` would eat the lot. The
-      session record, with the measurements, is the last entry in `docs/worklog.md`; the
-      rules it left are in the sections above.
-      *What is in it:* the paginator measuring the whole `AnnotatedString` at all eight
-      sites, `belongsToThisPage` taking `continuesOverleaf`, `InkOverlay` actually
-      reading the bounds it was passed, `MarkableText` shared by paragraphs and list
-      items, the quote-as-substring fix, `CHIP_CLOSE_PAD_PX`, the clip on `queueRepaint`,
-      the Q&A font scale, the measured shelf caption, the diagnostic log, the animal
-      clause in the gates, and two chapter-prompt rules.
-      **The one thing waiting on a person: are pages 7–8 of the payments book's chapter 1
-      clean on the GLASS?** The framebuffer is clean and that is not the same claim — the
-      pen driver bypasses it, which is the standing `screencap` rule, and I over-claimed
-      this once already in that session and was corrected off the panel. If residue
-      survives a full refresh, the next thread is the leftover-driver-ink path
-      (`inkRegion` / `clearSurface` / the `pageInk` cleanup), written up in
-      `docs/onyx-pen-thread.md` §T10.
-      *Not reviewed:* `/code-review` has never been run on this diff, and a whole book has
-      not been re-read since the eight measure sites changed. Both are worth doing before
-      a commit.
-      *Durable notes for it live outside the repo*, since the session scratchpad does not
-      survive a restart:
-      `~/.claude/projects/-Users-Aliaksei-Kavaliou-dev-pers-inkfirst/notes/screencap-measure/`
-      — `png.py`/`lines.py`/`wrap.py` (the screencap measurement scripts, self-relative
-      now, run as `python3 wrap.py <shot.png>`), plus `evidence/` holding both device
-      logs, the two page captures and the audited chapter.
+- [x] **The two nights of uncommitted Boox fixes are committed** — `b15daed`
+      (2026-11-28), with the underline-on-a-split fix confirmed on the glass. Still never
+      `/code-review`ed, and a whole book has not been re-read since the eight measure
+      sites changed. Measurement scripts and evidence:
+      `~/.claude/projects/-Users-Aliaksei-Kavaliou-dev-pers-inkfirst/notes/screencap-measure/`.
 
+- [ ] **A FRESH STROKE CAN VANISH UNTIL THE NEXT ONE (reported 2026-11-28, not caught).**
+      On one or two pages a stroke disappeared on pen lift; a second stroke in the same
+      place brought both back, and two deletes were needed because there WERE two. The
+      hypothesis, from reading only: enrichment + `saveStrokes` run on the main thread
+      before Compose draws the stroke, and the 200ms unlock debounce can hand the panel
+      back first. To catch it: `InkGesture stroke …` LATER than `unlock(draw)` in the log,
+      and `screencap` showing the stroke while the glass does not.
 
 - [x] **TRANSLATION SHIPS BUNDLED — and 15.6 MB was the wrong unit (settled 2026-11-20).**
       Measured by building both release bundles and reading their directories. 15.6 MB is
@@ -854,7 +850,8 @@ chapter open. (2026-11-09)
       install was always happy and always proved nothing. Confirm which link before anyone
       is recruited — a tester who taps a link and meets "not available" goes quiet and does
       not come back.
-- [ ] **Chip ghost: diagnosed, the first cure REVERTED (2026-10-05)** — Aliaksei, after a
+- [x] **Chip ghost: diagnosed, the first cure REVERTED (2026-10-05)** — *closed 2026-11-28 by
+      putting the chips in `penEnabled`; see the first open item.* — Aliaksei, after a
       weekend of reading: "now you block the whole space where it can appear... but when there
       is no chip I still can't draw. Only some lines first appeared but on page back and force
       the image appeare. I would say current decision worth than bug we are trying to fix."

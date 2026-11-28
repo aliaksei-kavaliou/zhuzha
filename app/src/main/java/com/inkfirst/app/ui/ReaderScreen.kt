@@ -1333,7 +1333,21 @@ fun ReaderScreen(
                         // Onyx overlay never runs. Standing the pen down
                         // hands the taps back to Compose, which is the same
                         // bargain the menu and the dialogs make.
-                        gloss == null,
+                        gloss == null &&
+                        // THE STROKE CHIPS TOO — the chip-ghost cure, 10 of 10 clean on the
+                        // glass (2026-11-28).
+                        // A tap on the page that dismisses a chip opened a
+                        // raw-drawing cycle (`onBeginRawDrawing` at the
+                        // finger) and that is the only dismissal that ghosts:
+                        // the chip's buttons sit in a hole the driver never
+                        // sees, and finger-draw mode has no driver at all —
+                        // neither ever ghosted. Experiment A turned the pen
+                        // off AFTER that tap and before the pill went, in the
+                        // right order every time per the log, and it ghosted
+                        // 10 of 10. So the driver must not see the tap at all.
+                        // Cost: no drawing while a chip is up.
+                        viewingStroke == null &&
+                        pendingGestureStroke == null,
                     onAnchorChange = {
                         anchorBlockIndex = it
                         anchorMoved = true
