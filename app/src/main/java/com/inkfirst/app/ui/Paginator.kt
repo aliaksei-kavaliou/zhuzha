@@ -103,6 +103,31 @@ internal fun continuedBlockOf(pages: List<List<PageItem>>, pageIndex: Int): Int?
     return last.index.takeIf { pages.getOrNull(pageIndex + 1)?.firstOrNull()?.index == it }
 }
 
+/**
+ * Which piece of a split block page [pageIndex] shows — [start] is its offset
+ * into the block — and where every piece of that block starts. Null when the
+ * block is not split, or not on this page.
+ *
+ * The piece offsets are [PageItem.skippedPx], integers straight out of the
+ * pagination, so the page that RECORDS a piece on a stroke and the page that
+ * later ASKS about it compare the same number, not two measurements of it.
+ */
+internal data class PieceInfo(val start: Int, val starts: List<Int>)
+
+internal fun pieceOf(pages: List<List<PageItem>>, pageIndex: Int, blockIndex: Int): PieceInfo? {
+    val here = pages.getOrNull(pageIndex)
+        ?.firstOrNull { it.index == blockIndex && !isAnswerPiece(it.block) }
+        ?: return null
+    val starts = pages.asSequence()
+        .flatten()
+        .filter { it.index == blockIndex && !isAnswerPiece(it.block) }
+        .map { it.skippedPx }
+        .distinct()
+        .toList()
+    if (starts.size < 2) return null
+    return PieceInfo(here.skippedPx, starts)
+}
+
 fun paginate(
     blocks: List<Block>,
     contentWidthPx: Int,
@@ -853,11 +878,19 @@ private fun splitParagraph(
  * Deliberately crude: a full stop, question mark or exclamation followed by a
  * space. It does not need to be right about abbreviations — the worst case is
  * a cut one sentence earlier than ideal, which still reads as a whole thought.
+ *
+ * A LINE BREAK IN THE SOURCE IS A CLEAN CUT TOO. A fence keeps its newlines,
+ * so a task ending in a numbered list breaks before "1." as naturally as
+ * after a full stop. Without it, refusing the "1." as a sentence end (see
+ * [isListOrdinalAt]) left the backup with no stop inside its two-line budget
+ * and the cut fell through to the line end — mid-question, "…balance at the"
+ * at the foot and "ATM?" overleaf. Measured on the Boox, 2026-11-30.
  */
-private fun sentenceCutAtOrBefore(text: String, limit: Int, budgetChars: Int): Int {
+internal fun sentenceCutAtOrBefore(text: String, limit: Int, budgetChars: Int): Int {
     val floor = (limit - budgetChars).coerceAtLeast(0)
     var i = limit - 1
     while (i > floor) {
+        if (text[i] == '\n') return i
         if (text.endsSentenceAt(i)) return sentenceEndAfter(text, i)
         i--
     }
@@ -879,9 +912,29 @@ private const val SENTENCE_CLOSERS = "\"'\u201d\u2019)]\u00bb"
  */
 private fun String.endsSentenceAt(i: Int): Boolean {
     if (this[i] != '.' && this[i] != '!' && this[i] != '?') return false
+    if (this[i] == '.' && isListOrdinalAt(i)) return false
     var j = i + 1
     while (j < length && this[j] in SENTENCE_CLOSERS) j++
     return j < length && this[j].isWhitespace()
+}
+
+/**
+ * Whether the full stop at [i] closes a list NUMBER at the start of a line —
+ * the "1." of "1. Who is the Issuer?" — rather than a sentence.
+ *
+ * A stop followed by a space is all [endsSentenceAt] asks for, and a numbered
+ * item's marker is exactly that. So an exercise whose task ended in a
+ * numbered list could be cut straight after the number: "1." alone at the
+ * foot of the page and its question overleaf. Seen on the Boox, 2026-11-30,
+ * page 27 of the payments book at reader font 1.3. Only a line's FIRST word
+ * counts, so "chapter 1. Next" mid-line is still a sentence end.
+ */
+private fun String.isListOrdinalAt(i: Int): Boolean {
+    var k = i - 1
+    while (k >= 0 && this[k].isDigit()) k--
+    if (k == i - 1) return false            // no digits before the stop
+    while (k >= 0 && (this[k] == ' ' || this[k] == '\t')) k--
+    return k < 0 || this[k] == '\n'
 }
 
 private fun sentenceEndAfter(text: String, i: Int): Int {

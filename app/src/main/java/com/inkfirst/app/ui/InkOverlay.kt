@@ -74,6 +74,11 @@ internal fun InkOverlay(
     continuedBlockIndex: Int? = null,
     /** One line of a split block's text, in px; 0 for a whole block. Mirrors the Onyx path. */
     splitLineHeight: (globalIdx: Int) -> Float = { 0f },
+    /**
+     * This page's piece of a SPLIT block — see [belongsToThisPage] and
+     * [Stroke.piecePx]. Null for a block that is whole.
+     */
+    pieceOf: (globalIdx: Int) -> PieceInfo? = { null },
     pageBlockRange: IntRange,
     /** See the note on OnyxInkOverlay: strokes are stored relative to the TEXT. */
     textInsetPx: Float = 0f,
@@ -173,6 +178,7 @@ internal fun InkOverlay(
                             pageStrokes, at.copy(x = at.x - textInsetPx), blockTopY,
                             blockVisibleTop, blockVisibleBottom, continuedBlockIndex,
                                 splitLineHeight,
+                                pieceOf,
                         )
                         if (!shouldHandle && hitOnDown == null) {
                             ownsStream = false
@@ -221,6 +227,7 @@ internal fun InkOverlay(
                                 pageStrokes, at.copy(x = at.x - textInsetPx), blockTopY,
                                 blockVisibleTop, blockVisibleBottom, continuedBlockIndex,
                                 splitLineHeight,
+                                pieceOf,
                             )
                             onStrokeErased(hit)
                         } else if (movedLikeATap) {
@@ -233,6 +240,7 @@ internal fun InkOverlay(
                                 pageStrokes, at.copy(x = at.x - textInsetPx), blockTopY,
                                 blockVisibleTop, blockVisibleBottom, continuedBlockIndex,
                                 splitLineHeight,
+                                pieceOf,
                             )
                             onTapAction(
                                 resolveTapAt(at.x, at.y, viewSize.width.toFloat(), viewSize.height.toFloat(), hit),
@@ -281,6 +289,7 @@ internal fun InkOverlay(
                         s, top, blockVisibleTop, bottom,
                         continuesOverleaf = s.blockIndex == continuedBlockIndex,
                         lineHeightPx = splitLineHeight(s.blockIndex),
+                        piece = pieceOf(s.blockIndex),
                     )
                 ) {
                     return@forEach
@@ -373,6 +382,7 @@ private fun hitTestStroke(
     blockVisibleBottom: (Int) -> Float? = { null },
     continuedBlockIndex: Int? = null,
     splitLineHeight: (Int) -> Float = { 0f },
+    pieceOf: (Int) -> PieceInfo? = { null },
 ): Stroke? {
     val slop = 24f
     val slopSq = slop * slop
@@ -386,6 +396,7 @@ private fun hitTestStroke(
                 s, top, blockVisibleTop, bottom,
                 continuesOverleaf = s.blockIndex == continuedBlockIndex,
                 lineHeightPx = splitLineHeight(s.blockIndex),
+                piece = pieceOf(s.blockIndex),
             )
         ) {
             return@firstOrNull false

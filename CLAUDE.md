@@ -180,7 +180,9 @@ given; what follows is only the rule.
   whole. You cannot draw across a page break, so half a grid is worth nothing. (2026-10-07)
 - **`MIN_SPLIT_LINES = 1`** — one line carries; paper books do this, and the hole costs more
   than the widow on a single column with no facing page. A heading keeps the stricter
-  `MIN_LINES_UNDER_HEADING = 2`. (2026-10-07)
+  `MIN_LINES_UNDER_HEADING = 2`. (2026-10-07) **It binds list items too**: a numbered
+  item's last line carried alone, indented under an invisible "3.", was raised from the
+  Boox and kept on purpose — "paper book does the same" (Aliaksei, 2026-11-30).
 - **Prose splits; a figure and a code fence move whole.** A flow block (exercise, recap) has
   no frame, label or padding to pay again, so it splits freely and must not claim a fresh
   page. Cuts land on a sentence boundary, with the backup budget measured off the layout, and
@@ -199,6 +201,18 @@ given; what follows is only the rule.
   `PageOwnershipTest` sweeps every y across the break and asserts exactly one claim.
   **`InkOverlay` took both visible bounds, documented them, was passed them, and never read
   them** — so on the finger-draw path every split-block stroke drew on both pages. (2026-11-23)
+- **INK DRAWN ON A PAGE STAYS ON THAT PAGE — the white beside a split block has an owner.**
+  A block-relative y cannot tell the white under a split head from the continuation's lines
+  overleaf; both are "below the split", so ink drawn there went to the next page and was
+  clipped away — saved and drawn nowhere (30 strokes, Boox). Where height would send a new
+  stroke to another piece, `claimForThisPiece` records the piece under the pen as
+  `piece_px` (a `PageItem.skippedPx`, so writer and reader compare one integer); that piece
+  wins while the block is cut the same way, and a font change falls back to height. Written
+  only when needed, never as null. (2026-11-30)
+- **A list number is not a sentence end, and a source line break is a clean cut.** The
+  flow splitter took "1. " for a full stop and left "1." alone at a page foot; refusing it
+  alone moved the cut mid-question, because the backup budget could not reach the stop
+  before. (2026-11-30)
 - **A zero step is an infinite grid.** Guard any loop whose bound comes out of a division —
   `Float / 0` is `Infinity` and `Infinity.toInt()` is `Int.MAX_VALUE`. (2026-10-06)
 

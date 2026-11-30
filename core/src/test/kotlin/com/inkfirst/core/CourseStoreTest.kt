@@ -801,6 +801,21 @@ class CourseStoreTest {
     }
 
     @Test
+    fun `a stroke's piece is written only when set, and round-trips`(@TempDir tmp: File) {
+        // Defaults ARE encoded by this store, so without the NEVER rule every
+        // stroke ever saved would grow a "piece_px": null on its next save.
+        val store = CourseStore(tmp)
+        store.createTest("kotlin")
+        val plain = Stroke(blockIndex = 3, points = listOf(InkPoint(1f, 2f)), created = "2026-11-30")
+        val marked = plain.copy(blockIndex = 4, piecePx = 412)
+        store.saveStrokes("kotlin", "01-intro", listOf(plain, marked))
+
+        val onDisk = File(tmp, "kotlin/ink/01-intro.ink.json").readText()
+        assertEquals(1, Regex("piece_px").findAll(onDisk).count(), onDisk)
+        assertEquals(listOf(plain, marked), store.readStrokes("kotlin", "01-intro"))
+    }
+
+    @Test
     fun `addAnnotation appends and removeAnnotation deletes by key`(@TempDir tmp: File) {
         val store = CourseStore(tmp)
         store.createTest("kotlin")

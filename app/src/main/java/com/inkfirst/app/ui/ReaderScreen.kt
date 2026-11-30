@@ -2807,7 +2807,41 @@ private fun PagedContent(
                         }
                     }
                     val splitLineHeightOf: (Int) -> Float = { idx -> splitLineHeights[idx] ?: 0f }
-                    val onStrokeAddedEnriched: (InkStroke) -> Unit = { raw ->
+                    val pieceOfBlock: (Int) -> PieceInfo? = { idx -> pieceOf(pages, pageIndex, idx) }
+                    val onStrokeAddedEnriched: (InkStroke) -> Unit = { drawn ->
+                            // INK DRAWN ON THIS PAGE STAYS ON THIS PAGE.
+                            //
+                            // A stroke is stored by its height inside its
+                            // block, and for a SPLIT block that height cannot
+                            // say which page it was made on: the white under
+                            // the first piece and the second piece's lines
+                            // overleaf are both "below the split". So a mark
+                            // made in that white was handed to the next page,
+                            // which clipped it away — saved, and drawn
+                            // nowhere (Boox, 2026-11-30: 30 strokes at the
+                            // foot of page 30, then page 28 again). Ask the
+                            // renderer's own question, and where it would
+                            // send the stroke elsewhere, record the piece
+                            // that was under the pen. See [Stroke.piecePx].
+                            val raw = claimForThisPiece(
+                                drawn,
+                                piece = pieceOfBlock(drawn.blockIndex),
+                                virtualTop = blockTopsInRoot[drawn.blockIndex]
+                                    ?.minus(overlayTopInRoot),
+                                blockVisibleTop = { idx ->
+                                    blockVisibleTopsInRoot[idx]?.minus(overlayTopInRoot)
+                                },
+                                pieceBottom = blockVisibleBottomOf(drawn.blockIndex),
+                                continuesOverleaf = drawn.blockIndex == continuedBlockIndex,
+                                lineHeightPx = splitLineHeightOf(drawn.blockIndex),
+                            )
+                            if (raw.piecePx != null) {
+                                android.util.Log.d(
+                                    "InkGesture",
+                                    "claim blk=${raw.blockIndex} piece=${raw.piecePx} " +
+                                        "— height alone would draw it on another page",
+                                )
+                            }
                             // Enrich with the text the stroke actually sits
                             // over, so Ask/Add-note from a stroke-tap gets
                             // the specific text the user marked instead of
@@ -2943,6 +2977,7 @@ private fun PagedContent(
                             blockVisibleBottom = blockVisibleBottomOf,
                             continuedBlockIndex = continuedBlockIndex,
                             splitLineHeight = splitLineHeightOf,
+                            pieceOf = pieceOfBlock,
                             pageBlockRange = pageBlockRange,
                             onStrokeAdded = onStrokeAddedEnriched,
                             onStrokeErased = onStrokeErased,
@@ -3007,6 +3042,7 @@ private fun PagedContent(
                             blockVisibleBottom = blockVisibleBottomOf,
                             continuedBlockIndex = continuedBlockIndex,
                             splitLineHeight = splitLineHeightOf,
+                            pieceOf = pieceOfBlock,
                             pageBlockRange = pageBlockRange,
                             allowFingerDraw = fingerDraws,
                             // Same gate the Onyx overlay has always had.

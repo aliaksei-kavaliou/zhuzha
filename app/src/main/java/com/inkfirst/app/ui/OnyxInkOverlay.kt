@@ -126,6 +126,11 @@ internal fun OnyxInkOverlay(
      * line from a ring round the first — see [splitBoundaryShift].
      */
     splitLineHeight: (globalIdx: Int) -> Float = { 0f },
+    /**
+     * This page's piece of a SPLIT block — see [belongsToThisPage] and
+     * [Stroke.piecePx]. Null for a block that is whole.
+     */
+    pieceOf: (globalIdx: Int) -> PieceInfo? = { null },
     pageBlockRange: IntRange,
     /**
      * Distance from this overlay's left edge to the left edge of the TEXT.
@@ -211,6 +216,7 @@ internal fun OnyxInkOverlay(
     val blockVisibleBottomRef = rememberUpdatedState(blockVisibleBottom)
     val continuedIndexRef = rememberUpdatedState(continuedBlockIndex)
     val splitLineHeightRef = rememberUpdatedState(splitLineHeight)
+    val pieceOfRef = rememberUpdatedState(pieceOf)
     val rangeRef = rememberUpdatedState(pageBlockRange)
     val insetRef = rememberUpdatedState(textInsetPx)
 
@@ -442,6 +448,7 @@ internal fun OnyxInkOverlay(
             s, top, blockVisibleTopRef.value, bottom,
             continuesOverleaf = s.blockIndex == continuedIndexRef.value,
             lineHeightPx = splitLineHeightRef.value(s.blockIndex),
+            piece = pieceOfRef.value(s.blockIndex),
         )
     }
     LaunchedEffect(pageStrokes, pageBlockRange) {
@@ -623,6 +630,7 @@ internal fun OnyxInkOverlay(
                                     blockVisibleBottom = blockVisibleBottomRef.value,
                                     continuedBlockIndex = continuedIndexRef.value,
                                     splitLineHeight = splitLineHeightRef.value,
+                                    pieceOf = pieceOfRef.value,
                                 )?.let(doomed::add)
                             }
                             Log.d(TAG, "erase trail pts=${eraseTrail.size} removed=${doomed.size}")
@@ -724,6 +732,7 @@ internal fun OnyxInkOverlay(
                                 blockVisibleBottomRef.value,
                                 continuedIndexRef.value,
                                 splitLineHeightRef.value,
+                                pieceOfRef.value,
                             )
                             Log.d(
                                 TAG,
@@ -1566,6 +1575,7 @@ internal fun OnyxInkOverlay(
                         s, top, blockVisibleTop, bottom,
                         continuesOverleaf = s.blockIndex == continuedBlockIndex,
                         lineHeightPx = splitLineHeight(s.blockIndex),
+                        piece = pieceOf(s.blockIndex),
                     )
                 ) {
                     return@forEach
@@ -1912,6 +1922,7 @@ private fun hitTestForErase(
     blockVisibleBottom: (Int) -> Float? = { null },
     continuedBlockIndex: Int? = null,
     splitLineHeight: (Int) -> Float = { 0f },
+    pieceOf: (Int) -> PieceInfo? = { null },
 ): Stroke? {
     val slopSq = slop * slop
     return strokes.firstOrNull { s ->
@@ -1924,6 +1935,7 @@ private fun hitTestForErase(
                 s, top, blockVisibleTop, bottom,
                 continuesOverleaf = s.blockIndex == continuedBlockIndex,
                 lineHeightPx = splitLineHeight(s.blockIndex),
+                piece = pieceOf(s.blockIndex),
             )
         ) {
             return@firstOrNull false
@@ -2044,6 +2056,38 @@ private fun eraseRegion(
 }
 
 /**
+ * [s] as it should be SAVED, having just been drawn on this page.
+ *
+ * Asks [belongsToThisPage] — the renderer's own question, with the
+ * renderer's own arguments — and when the answer is "no, another piece",
+ * records this piece on the stroke so the answer becomes yes. A stroke
+ * that already belongs here, or sits on a block that is not split, is
+ * returned untouched: the field is written only where height cannot
+ * decide, which keeps it off nearly every stroke in the file.
+ *
+ * [pieceBottom] null means this block owns the page's blank tail, which is
+ * the same unbounded claim the hit-test makes.
+ */
+internal fun claimForThisPiece(
+    s: Stroke,
+    piece: PieceInfo?,
+    virtualTop: Float?,
+    blockVisibleTop: (Int) -> Float?,
+    pieceBottom: Float?,
+    continuesOverleaf: Boolean,
+    lineHeightPx: Float,
+): Stroke {
+    if (piece == null || virtualTop == null) return s
+    val drawnHere = belongsToThisPage(
+        s, virtualTop, blockVisibleTop, pieceBottom ?: Float.MAX_VALUE,
+        continuesOverleaf = continuesOverleaf,
+        lineHeightPx = lineHeightPx,
+        piece = piece,
+    )
+    return if (drawnHere) s else s.copy(piecePx = piece.start)
+}
+
+/**
  * Whether a stroke was drawn on a line this page is showing.
  *
  * Only ever false for the continuation of a split paragraph, where ink drawn
@@ -2072,7 +2116,18 @@ internal fun belongsToThisPage(
      * mark to the plain middle rule. See [splitBoundaryShift].
      */
     lineHeightPx: Float = 0f,
+    /**
+     * This page's piece of a SPLIT block, or null when the block is whole.
+     * See [Stroke.piecePx]: a stroke that recorded the piece it was drawn on
+     * belongs to that piece and no other, whatever its height says — so long
+     * as the block is still cut into the pieces it was cut into then.
+     */
+    piece: PieceInfo? = null,
 ): Boolean {
+    val recorded = s.piecePx
+    if (recorded != null && piece != null && recorded in piece.starts) {
+        return piece.start == recorded
+    }
     val points = s.points
     val lo = points.minOfOrNull { it.y } ?: return true
     val hi = points.maxOfOrNull { it.y } ?: return true

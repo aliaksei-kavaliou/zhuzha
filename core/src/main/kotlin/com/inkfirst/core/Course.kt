@@ -1,5 +1,7 @@
 package com.inkfirst.core
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -135,6 +137,25 @@ data class Stroke(
     // Locked at draw time so a later font-scale change doesn't drift the
     // meaning of "what I drew over".
     @SerialName("annotated_text") val annotatedText: String? = null,
+    /**
+     * Which PIECE of a split block this was drawn on, when its height alone
+     * would hand it to another — the piece's offset into the block, in
+     * pixels (0 for the first piece). Null for nearly every stroke.
+     *
+     * A block-relative y cannot tell the white under the first piece of a
+     * split paragraph from the second piece's lines overleaf: both are
+     * "below the split". So ink drawn in that white went to the next page,
+     * where the continuation clipped it away — drawn, saved, and visible
+     * nowhere (Boox, 2026-11-30, 30 strokes at the foot of page 30). The
+     * piece that was under the pen is recorded and wins while the book is
+     * paginated the same way; when it is not (a font change), the stroke
+     * falls back to its height like any other.
+     *
+     * Not written at all when null, so existing ink files are unchanged.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("piece_px") val piecePx: Int? = null,
 )
 
 @Serializable
