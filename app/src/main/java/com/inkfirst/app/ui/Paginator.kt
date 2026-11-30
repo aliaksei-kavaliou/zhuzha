@@ -1803,8 +1803,8 @@ private fun estimateHeight(
             // Matches ParagraphBlock's bottom padding.
             result.size.height + 20.dp.toPx().toInt()
         }
-        // A short centred hairline plus the air around it. Fixed cost.
-        is Block.Rule -> 1.dp.toPx().toInt() + 28.dp.toPx().toInt()
+        // Whitespace only — see [RULE_SPACE], which the renderer reads too.
+        is Block.Rule -> RULE_SPACE.toPx().toInt()
         is Block.BulletItem -> measureListItem(block.inlines, "• ", widthPx, density, measurer, fontScale, lineSpacing)
         is Block.OrderedItem -> measureListItem(block.inlines, "${block.n}. ", widthPx, density, measurer, fontScale, lineSpacing)
         is Block.CustomFence -> {
@@ -1812,25 +1812,15 @@ private fun estimateHeight(
             if (block.kind == "meta") {
                 val result = measurer.measure(
                     text = AnnotatedString(block.body),
-                    style = TextStyle(
-                        fontSize = 13.sp * fontScale,
-                        lineHeight = 17.sp * fontScale,
-                        fontFamily = FontFamily.Serif,
-                    ),
+                    style = bylineStyle(fontScale),
                     constraints = Constraints(maxWidth = widthPx),
                 )
                 // A chapter whose Markdown had no heading carries its title
-                // here instead — measured at h1 size to match MetaBlock.
+                // here instead — in the h1's own style, as MetaBlock sets it.
                 val standInTitle = block.params["title"]?.let { title ->
-                    val size = 30.sp * fontScale
                     measurer.measure(
                         text = AnnotatedString(title),
-                        style = TextStyle(
-                            fontSize = size,
-                            lineHeight = size * 1.2f,
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold,
-                        ),
+                        style = headingSpec(1, fontScale).style,
                         constraints = Constraints(maxWidth = widthPx),
                     ).size.height + 16.dp.toPx().toInt()
                 } ?: 0
@@ -1841,11 +1831,12 @@ private fun estimateHeight(
                 } else {
                     0
                 }
-                // Same one-line allowance as a heading, and measured the
-                // same way: estimate 21px against 32px drawn.
-                val metaSlack = (13.sp.toPx() * fontScale * 1.2f).toInt()
-                return@with result.size.height + 8.dp.toPx().toInt() + standInTitle + cover +
-                    metaSlack
+                // NO SLACK. There was a line of it — "estimate 21px against
+                // 32px drawn" — for the same reason as the heading's: the
+                // renderer set the byline in parts and inherited a line
+                // height and a letter spacing this never measured. One style
+                // now, read from [bylineStyle].
+                return@with result.size.height + BYLINE_GAP.toPx().toInt() + standInTitle + cover
             }
             // The closing picture: a fixed-ratio image with air above it.
             if (block.kind == "tail") {

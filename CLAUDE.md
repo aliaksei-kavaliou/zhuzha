@@ -73,6 +73,16 @@ accounts/sync/backend (never, unless this becomes a product).
 
 ## Where things stand (2026-11-10)
 
+**2026-11-30: GOOGLE APPROVED PRODUCTION.** `compile-visibility` has now had its
+`/code-review` (high): nine findings, all confirmed against the code, eight fixed and #9
+(any announce bumps `pictureVersion`) left on purpose — badges are book-level. The same day
+fixed, from Boox reports: a stranded "1." at a page foot, ink lost in the white under a split
+paragraph (`piece_px`), the Compile chapter page paged instead of scrolled so drag-down goes
+back a chapter, black writing lines, and the page-fill estimate (headings, rules, byline —
+every one now within 2px of its drawn height, measured over 57 pages). **Unseen on the
+panel:** review fixes 1, 2, 5, 7, 8 (they need a failed rewrite, a compile, a cover draw, a
+log rollover). Production starts from a NEW versionCode built from this branch.
+
 **2026-11-28: THE FOURTEEN DAYS ARE DONE AND PRODUCTION ACCESS IS APPLIED FOR.** Testing
 was nominal — twelve opted in, light use, no written feedback, and Play Vitals has NO data
 (too few users, so it cannot back a "no crashes" claim). **Do not touch the closed track

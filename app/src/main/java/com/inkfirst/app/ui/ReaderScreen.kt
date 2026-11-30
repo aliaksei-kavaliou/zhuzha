@@ -4917,22 +4917,16 @@ private fun MetaBlock(
     // block.
     Text(
         text = f.body,
-        fontFamily = FontFamily.Serif,
-        fontStyle = FontStyle.Italic,
-        fontSize = 13.sp * fontScale,
-        color = Muted,
-        modifier = Modifier.padding(bottom = 8.dp),
+        style = bylineStyle(fontScale).copy(color = Muted),
+        modifier = Modifier.padding(bottom = BYLINE_GAP),
     )
-    // Stand-in title for a chapter whose Markdown never wrote one. Styled to
-    // match a real h1 so the two cases are indistinguishable on the page.
+    // Stand-in title for a chapter whose Markdown never wrote one. Set in the
+    // h1's own style ([headingSpec]) so the two cases are indistinguishable
+    // on the page — and measured in it too.
     f.params["title"]?.let { title ->
         Text(
             text = title,
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Bold,
-            fontSize = 30.sp * fontScale,
-            lineHeight = 30.sp * fontScale * 1.2f,
-            color = Ink,
+            style = headingSpec(1, fontScale).style.copy(color = Ink),
         )
         Spacer(Modifier.height(16.dp))
     }
@@ -5288,8 +5282,33 @@ private fun TailBlock(f: Block.CustomFence, loadFigure: (String) -> ImageBitmap?
  */
 @Composable
 private fun RuleBlock() {
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(RULE_SPACE))
 }
+
+/**
+ * The whole height of a thematic break — read by [RuleBlock] and by the
+ * paginator's estimate. The estimate still charged for the hairline this
+ * used to draw, 29dp against the 10dp drawn: 34px of white on any page
+ * holding one, twelve times in one chapter (measured on the Go 7,
+ * 2026-11-30).
+ */
+internal val RULE_SPACE = 10.dp
+
+/**
+ * How the chapter byline is set. A whole [TextStyle], passed with `style =`:
+ * [MetaBlock] set it in parts, which merged onto the ambient style — its
+ * line height and Material's letter spacing — so the paginator measured one
+ * thing and charged a line of slack to cover the other. Read by both now.
+ */
+internal fun bylineStyle(fontScale: Float): TextStyle = TextStyle(
+    fontFamily = FontFamily.Serif,
+    fontStyle = FontStyle.Italic,
+    fontSize = 13.sp * fontScale,
+    lineHeight = 17.sp * fontScale,
+)
+
+/** Air under the byline, read by [MetaBlock] and the paginator alike. */
+internal val BYLINE_GAP = 8.dp
 
 /**
  * Extract long-pressable plain text from a block. Only prose blocks are
