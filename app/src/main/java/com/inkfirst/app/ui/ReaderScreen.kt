@@ -2807,7 +2807,15 @@ private fun PagedContent(
                         }
                     }
                     val splitLineHeightOf: (Int) -> Float = { idx -> splitLineHeights[idx] ?: 0f }
-                    val pieceOfBlock: (Int) -> PieceInfo? = { idx -> pieceOf(pages, pageIndex, idx) }
+                    // Once per page, not per stroke per frame: the finger
+                    // overlay redraws on every pointer move and asks this
+                    // for every stroke on the page.
+                    val piecesHere = remember(pages, pageIndex) {
+                        pages.getOrNull(pageIndex).orEmpty()
+                            .mapNotNull { item -> pieceOf(pages, pageIndex, item.index)?.let { item.index to it } }
+                            .toMap()
+                    }
+                    val pieceOfBlock: (Int) -> PieceInfo? = { idx -> piecesHere[idx] }
                     val onStrokeAddedEnriched: (InkStroke) -> Unit = { drawn ->
                             // INK DRAWN ON THIS PAGE STAYS ON THIS PAGE.
                             //
@@ -6359,16 +6367,30 @@ private fun CompilePrompt(
     // attachment, and an unhandled throw here takes the whole screen down.
     LaunchedEffect(chapter.slug) { runCatching { keyFocus.requestFocus() } }
 
-    // Swipe support on the compile prompt, so a pending chapter is not a dead
-    // end until it is compiled.
+    // THE FRONT MATTER IS PAGINATED, NOT SCROLLED — this is a page of a book.
     //
-    // A VERTICAL swipe used to navigate here too. It no longer does: the front
-    // matter scrolls now, and a vertical drag inside it is the scroll. That is
-    // the conventional reading of a drag on a scrolling page, and one rule
-    // beats "sometimes scrolls, sometimes turns the chapter" — but it IS a
-    // capability this screen used to have, so the ways out were checked rather
-    // than assumed. Edge taps navigate, horizontal swipes navigate, the side
-    // buttons navigate, and the footer says so in words.
+    // It scrolled for a while, so that several objectives could never push
+    // "Compile chapter" off a short screen. That cost the vertical swipe: the
+    // scroll took every vertical drag, even with nothing to scroll, so "drag
+    // down for the previous chapter" — which the manual promises — silently
+    // did nothing here (Boox, 2026-11-30). A page that does not fit now turns
+    // like any other: edges, horizontal drags and side buttons turn ITS pages
+    // first and then the chapter, and a vertical drag is always the chapter.
+    // The action and the footer sit below the pages, so the button still
+    // cannot be the thing that moved away.
+    var frontPage by remember(chapter.slug) { mutableIntStateOf(0) }
+    var frontPageCount by remember(chapter.slug) { mutableIntStateOf(1) }
+    val goForward = {
+        if (frontPage < frontPageCount - 1) frontPage++ else onOpenNextChapter?.invoke()
+    }
+    val goBack = {
+        if (frontPage > 0) frontPage-- else onOpenPrevChapter?.invoke()
+    }
+    // The gesture block below is keyed only on the chapter callbacks, and a
+    // `pointerInput` CAPTURES what it reads (CLAUDE.md, pen and touch). Read
+    // the page through these so it always sees the current one.
+    val goForwardNow by rememberUpdatedState(goForward)
+    val goBackNow by rememberUpdatedState(goBack)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -6378,11 +6400,11 @@ private fun CompilePrompt(
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (event.key) {
                     Key.VolumeUp, Key.PageUp, Key.DirectionUp -> {
-                        onOpenPrevChapter?.invoke()
+                        goBack()
                         true
                     }
                     Key.VolumeDown, Key.PageDown, Key.DirectionDown -> {
-                        onOpenNextChapter?.invoke()
+                        goForward()
                         true
                     }
                     else -> false
@@ -6398,11 +6420,11 @@ private fun CompilePrompt(
                     var dx = 0f
                     var dy = 0f
                     var isDrag = false
-                    // Set when a child consumed part of the DRAG — in practice
-                    // the scrolling content below. Without it a swipe that
-                    // scrolled the objectives also turned the chapter, which
-                    // is the same "two things owned one contact" mistake the
-                    // reader's own tap ladder exists to prevent.
+                    // Set when a child consumed part of the contact — a button
+                    // that is being pressed. Without it a press that wandered
+                    // also turned the page, which is the same "two things
+                    // owned one contact" mistake the reader's own tap ladder
+                    // exists to prevent.
                     var childTookIt = false
                     while (true) {
                         val ev = awaitPointerEvent()
@@ -6413,8 +6435,8 @@ private fun CompilePrompt(
                             if (ch.isConsumed || childTookIt) break
                             if (isDrag) {
                                 if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
-                                    if (dx <= -hDrag) onOpenNextChapter?.invoke()
-                                    else if (dx >= hDrag) onOpenPrevChapter?.invoke()
+                                    if (dx <= -hDrag) goForwardNow()
+                                    else if (dx >= hDrag) goBackNow()
                                 } else {
                                     if (dy <= -vDrag) onOpenNextChapter?.invoke()
                                     else if (dy >= vDrag) onOpenPrevChapter?.invoke()
@@ -6437,8 +6459,8 @@ private fun CompilePrompt(
                                     // inert here rather than doing something
                                     // different from the reader.
                                     TapZone.MENU -> Unit
-                                    TapZone.PREV -> onOpenPrevChapter?.invoke()
-                                    TapZone.NEXT -> onOpenNextChapter?.invoke()
+                                    TapZone.PREV -> goBackNow()
+                                    TapZone.NEXT -> goForwardNow()
                                     TapZone.NONE -> Unit
                                 }
                             }
@@ -6478,71 +6500,78 @@ private fun CompilePrompt(
         )
     }
 
-    // The front matter scrolls; the action below never does.
+    // The front matter is PAGED; the action below never moves.
     //
-    // It used to be one column that sized to its content, so a chapter with
-    // several objectives pushed "Compile chapter" off the bottom of a short
-    // screen and the chapter could not be written at all. Invisible on the
-    // Boox, which is tall enough, and found on a 320x640 emulator — the same
-    // shape of defect as the New course form, and fixed the same way it was:
-    // the button must never be the thing that scrolled away.
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .verticalScroll(rememberScrollState()),
-    ) {
-    Spacer(Modifier.height(20.dp))
-    Text(
-        text = buildString {
-            append("~${chapter.estMinutes} min")
-            if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
-            append(" · not compiled")
+    // The button must never be the thing that runs off the screen — found on
+    // a 320x640 emulator, where several objectives pushed "Compile chapter"
+    // below the fold and the chapter could not be written at all. So the
+    // pages take whatever height is left above it, and turn.
+    PagedFrontMatter(
+        page = frontPage,
+        onPageCount = { n ->
+            if (n != frontPageCount) frontPageCount = n
+            if (frontPage > n - 1) frontPage = n - 1
         },
-        fontFamily = FontFamily.Serif,
-        fontStyle = FontStyle.Italic,
-        fontSize = 13.sp,
-        color = Muted,
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        text = "Chapter ${chapter.n}: ${chapter.title}",
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        color = Ink,
-    )
-
-    if (chapter.objectives.isNotEmpty()) {
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = "What you'll learn",
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            color = Muted,
-        )
-        Spacer(Modifier.height(8.dp))
-        chapter.objectives.forEach { obj ->
-            Row(modifier = Modifier.padding(bottom = 4.dp)) {
+        // "What you'll learn" is never the last thing on a page.
+        keepWithNext = listOf(false) +
+            if (chapter.objectives.isEmpty()) emptyList()
+            else listOf(true) + chapter.objectives.map { false },
+        modifier = Modifier.weight(1f),
+    ) {
+        Column {
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = buildString {
+                    append("~${chapter.estMinutes} min")
+                    if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
+                    append(" · not compiled")
+                },
+                fontFamily = FontFamily.Serif,
+                fontStyle = FontStyle.Italic,
+                fontSize = 13.sp,
+                color = Muted,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Chapter ${chapter.n}: ${chapter.title}",
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 26.sp,
+                lineHeight = 32.sp,
+                color = Ink,
+            )
+        }
+        if (chapter.objectives.isNotEmpty()) {
+            Column {
+                Spacer(Modifier.height(20.dp))
                 Text(
-                    text = "• ",
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 16.sp,
-                    color = Ink,
+                    text = "What you'll learn",
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = Muted,
                 )
-                Text(
-                    text = obj,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
-                    color = Ink,
-                )
+                Spacer(Modifier.height(8.dp))
+            }
+            chapter.objectives.forEach { obj ->
+                Row(modifier = Modifier.padding(bottom = 4.dp)) {
+                    Text(
+                        text = "• ",
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 16.sp,
+                        color = Ink,
+                    )
+                    Text(
+                        text = obj,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 16.sp,
+                        lineHeight = 22.sp,
+                        color = Ink,
+                    )
+                }
             }
         }
     }
-
-    }  // close the scrolling front matter
 
     Spacer(Modifier.height(28.dp))
 
@@ -6593,9 +6622,19 @@ private fun CompilePrompt(
     // Discoverability: the reader teaches "tap the edges to turn", and this
     // screen honours that, but with no page footer there was nothing saying so.
     if (onOpenPrevChapter != null || onOpenNextChapter != null) {
-        // No weight spacer any more: the scrolling region above takes the
-        // slack, and a second weight in the same column would fight it.
+        // No weight spacer: the pages above take the slack, and a second
+        // weight in the same column would fight it.
         Spacer(Modifier.height(16.dp))
+        if (frontPageCount > 1) {
+            Text(
+                text = "Page ${frontPage + 1} of $frontPageCount",
+                fontFamily = FontFamily.Serif,
+                fontSize = 12.sp,
+                color = Muted,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                textAlign = TextAlign.Center,
+            )
+        }
         Text(
             text = buildString {
                 if (onOpenPrevChapter != null) append("← tap for previous chapter")
@@ -6610,6 +6649,77 @@ private fun CompilePrompt(
         )
     }
     }  // close Column
+}
+
+/**
+ * Shows page [page] of its children, one page being as many as fit the
+ * height it is given, top to bottom. Reports how many pages there are.
+ *
+ * Every child is measured at its natural height and the breaks come from
+ * [frontMatterPages], so the page count follows the type and the screen and
+ * nothing the reader does. Children not on this page are measured but not
+ * placed, which is how Compose leaves something undrawn.
+ */
+@Composable
+private fun PagedFrontMatter(
+    page: Int,
+    onPageCount: (Int) -> Unit,
+    /** Per child: never end a page on it. */
+    keepWithNext: List<Boolean>,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
+        val placeables = measurables.map { it.measure(loose) }
+        val pages = frontMatterPages(
+            heights = placeables.map { it.height },
+            keepWithNext = keepWithNext,
+            available = constraints.maxHeight,
+        )
+        onPageCount(pages.size)
+        val shown = pages[page.coerceIn(0, pages.lastIndex)]
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            var y = 0
+            for (i in shown) {
+                placeables[i].placeRelative(0, y)
+                y += placeables[i].height
+            }
+        }
+    }
+}
+
+/**
+ * Splits items of [heights] into pages of at most [available] each, greedily
+ * and in order. An item marked in [keepWithNext] never ends a page: it moves
+ * over with the item after it. An item taller than a page gets a page to
+ * itself rather than an empty one before it. Always at least one page.
+ */
+internal fun frontMatterPages(
+    heights: List<Int>,
+    keepWithNext: List<Boolean>,
+    available: Int,
+): List<IntRange> {
+    if (heights.isEmpty() || available == Int.MAX_VALUE) {
+        return listOf(0 until heights.size.coerceAtLeast(0))
+    }
+    val pages = mutableListOf<IntRange>()
+    var start = 0
+    var used = 0
+    var i = 0
+    while (i < heights.size) {
+        val keep = keepWithNext.getOrElse(i) { false } && i + 1 < heights.size
+        val need = heights[i] + if (keep) heights[i + 1] else 0
+        if (used > 0 && used + need > available) {
+            pages += start until i
+            start = i
+            used = 0
+        }
+        used += heights[i]
+        i++
+    }
+    pages += start until heights.size
+    return pages
 }
 
 /**
