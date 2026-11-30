@@ -168,17 +168,46 @@ internal fun parseFenceInfo(info: String): Pair<String, Map<String, String>> {
  * reader has to parse those spans itself — an exercise says "call
  * `torch.tensor()`" as readily as a paragraph does.
  */
-fun parseInlines(text: String): List<Inline> {
+fun parseInlines(text: String): List<Inline> = parseInlineRuns(text).map { it.inline }
+
+/**
+ * One inline run and where it came from: [contentStart] is the raw index of
+ * its first character of TEXT (after any opening [delimiter]), and
+ * [plainStart] is where that text begins in the plain string the reader sets.
+ */
+private class InlineRun(
+    val inline: Inline,
+    val delimiter: String,
+    val contentStart: Int,
+    val plainStart: Int,
+) {
+    val length get() = inline.plainText().length
+}
+
+private fun parseInlineRuns(text: String): List<InlineRun> {
     if (text.isEmpty()) return emptyList()
-    val out = mutableListOf<Inline>()
+    val out = mutableListOf<InlineRun>()
     val buf = StringBuilder()
+    var bufStart = 0
+    var plain = 0
     var i = 0
 
     fun flushText() {
         if (buf.isNotEmpty()) {
-            out += Inline.Text(buf.toString())
+            out += InlineRun(Inline.Text(buf.toString()), "", bufStart, plain)
+            plain += buf.length
             buf.clear()
         }
+    }
+    fun literal(c: Char) {
+        if (buf.isEmpty()) bufStart = i
+        buf.append(c); i++
+    }
+    fun run(inline: Inline, delimiter: String, end: Int) {
+        flushText()
+        out += InlineRun(inline, delimiter, i + delimiter.length, plain)
+        plain += inline.plainText().length
+        i = end + delimiter.length
     }
 
     while (i < text.length) {
@@ -186,41 +215,51 @@ fun parseInlines(text: String): List<Inline> {
         when {
             c == '*' && i + 1 < text.length && text[i + 1] == '*' -> {
                 val end = text.indexOf("**", startIndex = i + 2)
-                if (end == -1) {
-                    buf.append(c); i++
-                } else {
-                    flushText()
-                    out += Inline.Bold(text.substring(i + 2, end))
-                    i = end + 2
-                }
+                if (end == -1) literal(c) else run(Inline.Bold(text.substring(i + 2, end)), "**", end)
             }
             c == '*' -> {
                 val end = text.indexOf('*', startIndex = i + 1)
-                if (end == -1) {
-                    buf.append(c); i++
-                } else {
-                    flushText()
-                    out += Inline.Italic(text.substring(i + 1, end))
-                    i = end + 1
-                }
+                if (end == -1) literal(c) else run(Inline.Italic(text.substring(i + 1, end)), "*", end)
             }
             c == '`' -> {
                 val end = text.indexOf('`', startIndex = i + 1)
-                if (end == -1) {
-                    buf.append(c); i++
-                } else {
-                    flushText()
-                    out += Inline.Code(text.substring(i + 1, end))
-                    i = end + 1
-                }
+                if (end == -1) literal(c) else run(Inline.Code(text.substring(i + 1, end)), "`", end)
             }
-            else -> {
-                buf.append(c); i++
-            }
+            else -> literal(c)
         }
     }
     flushText()
     return out
+}
+
+/**
+ * Cuts inline Markdown at [plainCut], an offset into the text as the reader
+ * SEES it — markup dropped — and returns the two halves as Markdown again,
+ * trimmed at the cut.
+ *
+ * A cut is chosen against a layout of the plain text, and the plain text is
+ * shorter than the source by every `**`, `*` and backtick before the cut. A
+ * fence split used the layout's offset straight on the source, so a task with
+ * `**Issuer**` in it was cut a few characters early and its head was charged
+ * the wrong number of lines — the continuation's virtual top off by a line,
+ * and the ink drift that fix existed to stop (code review, 2026-11-30).
+ *
+ * A cut inside emphasis closes it on the head and reopens it on the tail, so
+ * neither half shows a stray `**`.
+ */
+fun splitInlineMarkdownAt(text: String, plainCut: Int): Pair<String, String> {
+    val runs = parseInlineRuns(text)
+    val run = runs.firstOrNull { plainCut >= it.plainStart && plainCut < it.plainStart + it.length }
+        ?: return text.trimEnd() to ""
+    val offset = plainCut - run.plainStart
+    if (offset == 0) {
+        val rawCut = run.contentStart - run.delimiter.length
+        return text.substring(0, rawCut).trimEnd() to text.substring(rawCut).trimStart()
+    }
+    val rawCut = run.contentStart + offset
+    val head = text.substring(0, rawCut).trimEnd()
+    val tail = text.substring(rawCut).trimStart()
+    return (head + run.delimiter) to (run.delimiter + tail)
 }
 
 /**

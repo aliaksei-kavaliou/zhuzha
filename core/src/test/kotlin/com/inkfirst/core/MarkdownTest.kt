@@ -195,4 +195,56 @@ class MarkdownTest {
         // Two dashes is not a break — CommonMark wants three.
         assertTrue(parseMarkdown("--").single() is Block.Paragraph)
     }
+
+    // --- cutting a fence body at an offset the READER sees ---------------
+
+    private fun plainOf(md: String) = parseInlines(md).joinToString("") { it.plainText() }
+
+    @Test
+    fun `a cut after markup lands where the reader sees it, not markers early`() {
+        // Code review, 2026-11-30: a fence split took the layout's offset
+        // straight into the Markdown, which is longer by every ** and `.
+        val md = "The **Issuer** holds it. The `ISO 8583` code is 05. Then we wait."
+        val plain = plainOf(md)
+        val cut = plain.indexOf(" Then")
+        val (head, tail) = splitInlineMarkdownAt(md, cut)
+        assertEquals("The **Issuer** holds it. The `ISO 8583` code is 05.", head)
+        assertEquals("Then we wait.", tail)
+        assertEquals(plain.substring(0, cut).trimEnd(), plainOf(head))
+    }
+
+    @Test
+    fun `a cut inside bold closes it on the head and reopens it on the tail`() {
+        val md = "It places **an authorization hold on the account** today."
+        val cut = plainOf(md).indexOf(" hold")
+        val (head, tail) = splitInlineMarkdownAt(md, cut)
+        assertEquals("It places **an authorization**", head)
+        assertEquals("**hold on the account** today.", tail)
+        assertEquals(listOf(Inline.Text("It places "), Inline.Bold("an authorization")), parseInlines(head))
+    }
+
+    @Test
+    fun `a cut at the start of a run keeps its markers whole`() {
+        val md = "First. **Second** part."
+        val cut = plainOf(md).indexOf("Second")
+        assertEquals("First." to "**Second** part.", splitInlineMarkdownAt(md, cut))
+    }
+
+    @Test
+    fun `unmatched markers stay literal and still cut in the right place`() {
+        val md = "A * lone star. And `more"
+        val cut = plainOf(md).indexOf(" And")
+        assertEquals("A * lone star." to "And `more", splitInlineMarkdownAt(md, cut))
+    }
+
+    @Test
+    fun `parseInlines is unchanged by the bookkeeping`() {
+        assertEquals(
+            listOf(
+                Inline.Text("a "), Inline.Bold("b"), Inline.Text(" "),
+                Inline.Italic("c"), Inline.Text(" "), Inline.Code("d"), Inline.Text(" **e"),
+            ),
+            parseInlines("a **b** *c* `d` **e"),
+        )
+    }
 }

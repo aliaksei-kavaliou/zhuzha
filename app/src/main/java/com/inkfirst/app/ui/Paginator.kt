@@ -18,6 +18,7 @@ import com.inkfirst.core.FIGURE_ASPECT
 import com.inkfirst.core.badgeKindFor
 import com.inkfirst.core.splitExerciseBody
 import com.inkfirst.core.parseInlines
+import com.inkfirst.core.splitInlineMarkdownAt
 import com.inkfirst.core.Inline
 
 /**
@@ -1117,6 +1118,13 @@ private fun splitFence(
     val (question, answer) = splitExerciseBody(block.body)
     val text = question.trim()
     if (text.isBlank()) return null
+    // THE TEXT THE LAYOUT INDEXES. [text] is Markdown and still carries its
+    // `**` and backticks; the layout below is of what the reader SEES. Every
+    // offset this function takes from the layout is an offset into [plain],
+    // and the cut is carried back into Markdown in exactly one place,
+    // [splitInlineMarkdownAt]. They were used interchangeably, which charged
+    // the head the wrong lines whenever the task had markup before the cut.
+    val plain = parseInlines(text).plainText()
 
     // The full measure, exactly as the renderer sets it.
     val innerWidth = widthPx.coerceAtLeast(1)
@@ -1243,7 +1251,7 @@ private fun splitFence(
     if (fitting < MIN_SPLIT_LINES) return null
 
     val lineCut = layout.getLineEnd(fitting - 1, visibleEnd = true)
-    if (lineCut <= 0 || lineCut >= text.length) return null
+    if (lineCut <= 0 || lineCut >= plain.length) return null
 
     // CUT AT A SENTENCE, not at a line. The piece that carries the writing
     // space is necessarily short — it is sharing its page with the grid, the
@@ -1269,7 +1277,7 @@ private fun splitFence(
     // stranded a one-line piece under a mascot at the foot of page 9.
     val backstopLine = (fitting - 2).coerceAtLeast(0)
     val backstop = layout.getLineStart(backstopLine.coerceAtMost(fitting - 1))
-    val cut = sentenceCutAtOrBefore(text, lineCut, budgetChars = (lineCut - backstop).coerceAtLeast(0))
+    val cut = sentenceCutAtOrBefore(plain, lineCut, budgetChars = (lineCut - backstop).coerceAtLeast(0))
     // THE HEAD IS AS TALL AS THE LINES IT KEEPS, NOT THE LINES THAT FITTED.
     //
     // `headPx` used to be the bottom of line `fitting - 1`, which is right
@@ -1284,10 +1292,11 @@ private fun splitFence(
     // and refused them as belonging to the page before. The same error put
     // ink extraction one line out on the tail: an underline under its
     // first line read back the words of its second.
-    val headEnd = text.substring(0, cut).trimEnd().length
+    val headEnd = plain.substring(0, cut).trimEnd().length
+    val (headText, tailText) = splitInlineMarkdownAt(text, cut)
     val headLastLine = layout.getLineForOffset((headEnd - 1).coerceAtLeast(0))
     val tailBody = buildString {
-        append(text.substring(cut).trimStart())
+        append(tailText)
         if (answer.isNotBlank()) {
             append("\n")
             append("answer: ")
@@ -1302,7 +1311,7 @@ private fun splitFence(
     // is what lets the bits accumulate across repeated splits.
     return SplitFence(
         head = block.copy(
-            body = text.substring(0, cut).trimEnd(),
+            body = headText,
             // NO WORKING ROOM ON A HEAD THE TASK RUNS PAST. `block.params`
             // may already carry a row count — the ladder writes one, and the
             // split now works on the relaxed form — and the renderer draws

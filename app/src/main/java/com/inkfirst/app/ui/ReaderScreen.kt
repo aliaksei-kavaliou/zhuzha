@@ -130,6 +130,7 @@ import com.inkfirst.app.data.geminiErrorLabel
 import com.inkfirst.app.data.rememberCourseStore
 import com.inkfirst.core.ArithmeticCheck
 import com.inkfirst.core.Block
+import com.inkfirst.core.sameTextIgnoringFigureSrc
 import com.inkfirst.core.BADGE_KINDS
 import com.inkfirst.core.badgeKindFor
 import com.inkfirst.core.badgeKindsIn
@@ -573,6 +574,8 @@ fun ReaderScreen(
      * start resumed at page 1.
      */
     var anchorMoved by remember(chapterSlug) { mutableStateOf(false) }
+    /** The anchor of this chapter's last page, once the pager has said; -1 until then. */
+    var lastPageAnchor by remember(chapterSlug) { mutableIntStateOf(-1) }
     // PICTURE WORK THE READER ASKED FOR, from this screen's own menu — a
     // figure, a cover, the badges. Screen-scoped on purpose: it belongs to
     // the menu that started it and is meaningless once that menu is gone.
@@ -603,8 +606,31 @@ fun ReaderScreen(
     // is what makes this screen able to show a compile it never saw start.
     val chapterCompileState =
         chapter?.let { ChapterCompiles.stateOf(courseSlug, it.n) } ?: CompileState.Idle
-    val compileState =
-        if (chapterCompileState !is CompileState.Idle) chapterCompileState else localCompileState
+    //
+    // BUT A REMEMBERED FAILURE DOES NOT OUTRANK WORK YOU HAVE JUST STARTED.
+    // The registry keeps a failure for the next screen to show, and nothing
+    // on a written chapter put it down: a rewrite that failed or was refused
+    // left its message over every picture row and hid the progress of any
+    // picture work started after it, until the app was killed (code review,
+    // 2026-11-30). Work in flight in the registry still wins; a failure in
+    // it wins only over nothing.
+    val compileState = when {
+        chapter != null && ChapterCompiles.isBusy(courseSlug, chapter.n) -> chapterCompileState
+        localCompileState !is CompileState.Idle -> localCompileState
+        else -> chapterCompileState
+    }
+    // A failure shown on this screen has been read once the reader leaves
+    // the chapter — so it is put down then, and not shown again to the next
+    // screen to ask. A compile still RUNNING is left alone.
+    val chapterNForCleanup = chapter?.n
+    DisposableEffect(courseSlug, chapterNForCleanup) {
+        onDispose {
+            val n = chapterNForCleanup ?: return@onDispose
+            if (ChapterCompiles.stateOf(courseSlug, n) is CompileState.Failed) {
+                ChapterCompiles.clear(courseSlug, n)
+            }
+        }
+    }
     /** Puts down a failure the reader has read, wherever it came from. */
     val dismissCompileState: () -> Unit = {
         localCompileState = CompileState.Idle
@@ -657,10 +683,19 @@ fun ReaderScreen(
         // book-wide: compiling chapter 5 must not throw away the reader's
         // place in chapter 2, and it does not, because chapter 2's file is
         // byte-for-byte what it was.
+        //
+        // AND THE TEXT, NOT THE FILE. A compile saves the prose and then
+        // spends minutes drawing, writing each picture's `src=` back into the
+        // same file — so a reader who opened the freshly written chapter and
+        // turned six pages was sent back to page one when their own pictures
+        // landed. Pictures move no block: take them, keep the place.
         if (fresh != markdown) {
+            val samePlace = sameTextIgnoringFigureSrc(fresh, markdown)
             markdown = fresh
-            strokes = store.readStrokes(courseSlug, chapterSlug)
-            anchorBlockIndex = 0
+            if (!samePlace) {
+                strokes = store.readStrokes(courseSlug, chapterSlug)
+                anchorBlockIndex = 0
+            }
         }
         // Unconditional: badges are book-level and a compile of any chapter
         // can have drawn the ones this page is waiting on. Everything that
@@ -1087,7 +1122,16 @@ fun ReaderScreen(
     // chapter could in principle have been marked DONE while recording the
     // end as its bookmark, which is precisely the state the reader
     // complained about.
-    val atChapterEnd = blocks.isNotEmpty() && effectiveAnchor >= blocks.lastIndex
+    //
+    // ASKED OF THE PAGER, NOT OF THE BLOCK LIST. The anchor a page reports is
+    // the first block that BEGINS on it, so comparing it with the chapter's
+    // last block was true only when the last page held a single block — and
+    // the closing picture alone is a block of its own. On most chapters the
+    // tick never came and the finished page was kept as the bookmark (code
+    // review, 2026-11-30). Until the pager has reported, the last block is
+    // the best answer there is.
+    val endAnchor = if (lastPageAnchor >= 0) lastPageAnchor else blocks.lastIndex
+    val atChapterEnd = blocks.isNotEmpty() && effectiveAnchor >= endAnchor
 
     // Persist the anchor whenever it changes — this is the "last block read"
     // that Contents uses to put you back, and [placeToRemember] is where the
@@ -1101,7 +1145,7 @@ fun ReaderScreen(
             store.updateChapterProgress(
                 courseSlug,
                 chapter.n,
-                placeToRemember(effectiveAnchor, blocks.lastIndex),
+                placeToRemember(effectiveAnchor, endAnchor),
             )
         }
     }
@@ -1297,6 +1341,7 @@ fun ReaderScreen(
                         gloss = null
                     },
                     onFirstBlockChange = { headerFirstBlock = it },
+                    onLastPageAnchor = { lastPageAnchor = it },
                     status = readerStatus,
                     bookmarkedBlocks = course?.bookmarks
                         ?.filter { it.chapterSlug == chapterSlug }
@@ -1958,6 +2003,7 @@ fun ReaderScreen(
                     )
                 },
                 hasBookCover = hasBookCover,
+                courseSlugForCover = courseSlug,
                 onDrawBookCover = {
                     val c = course ?: return@ChapterToolsMenu
                     // The process scope, like the Contents' copy: this one
@@ -2085,6 +2131,8 @@ private fun PagedContent(
     onDismissChip: () -> Unit,
     onToggleMenu: () -> Unit,
     onFirstBlockChange: (Int) -> Unit,
+    /** The anchor of the chapter's last page — what "the reader is at the end" means. */
+    onLastPageAnchor: (Int) -> Unit = {},
     /** A line of chrome for the footer — what the app is doing, or null. */
     status: String?,
     /** Block indices of this chapter's bookmarks, for resolving against pages. */
@@ -2379,6 +2427,8 @@ private fun PagedContent(
             // as the first block: see [anchorForPage].
             val pageAnchorIndex = anchorForPage(pages.getOrNull(pageIndex))
             LaunchedEffect(pageAnchorIndex) { onFirstBlockChange(pageAnchorIndex) }
+            val lastPageAnchor = anchorForPage(pages.lastOrNull())
+            LaunchedEffect(lastPageAnchor) { onLastPageAnchor(lastPageAnchor) }
 
             // Which bookmark, if any, this page is the destination of —
             // asked exactly the way the jump asks it, so a bookmark shows its
@@ -3659,6 +3709,8 @@ private fun ChapterToolsMenu(
     onDrawBadges: () -> Unit,
     /** Whether the book already has a face of its own. */
     hasBookCover: Boolean,
+    /** The book, so the cover row can ask [BookCovers] about a draw it did not start. */
+    courseSlugForCover: String,
     onDrawBookCover: () -> Unit,
     onDrawCover: () -> Unit,
     onDrawTail: () -> Unit,
@@ -3768,7 +3820,7 @@ private fun ChapterToolsMenu(
                                 stringResource(R.string.draw_n, pendingFigures) +
                                     " · ${pictureCost(pendingFigures)}"
                         },
-                        enabled = !busyDrawing && status == null,
+                        enabled = !busyDrawing,
                         onClick = if (pendingFigures > 0) onIllustrate else onPickRedraw,
                     )
                 }
@@ -3796,7 +3848,7 @@ private fun ChapterToolsMenu(
                     text = status
                         ?: if (hasCover) stringResource(R.string.redraw) + " · ${pictureCost(1)}"
                         else stringResource(R.string.draw_opening_picture) + " · ${pictureCost(1)}",
-                    enabled = !busyDrawing && status == null,
+                    enabled = !busyDrawing,
                     onClick = if (hasCover) onRedrawCover else onDrawCover,
                 )
             }
@@ -3817,7 +3869,7 @@ private fun ChapterToolsMenu(
                         !hasCover -> stringResource(R.string.needs_the_chapter_picture_first)
                         else -> stringResource(R.string.draw_closing_picture) + " · ${pictureCost(1)}"
                     },
-                    enabled = !busyDrawing && hasCover && status == null,
+                    enabled = !busyDrawing && hasCover,
                     onClick = if (hasTail) onRedrawTail else onDrawTail,
                 )
             }
@@ -3834,7 +3886,7 @@ private fun ChapterToolsMenu(
                         stringResource(R.string.draw_n, pendingBadges) +
                             " · ${pictureCost(pendingBadges)}"
                     },
-                    enabled = !busyDrawing && pendingBadges > 0 && status == null,
+                    enabled = !busyDrawing && pendingBadges > 0,
                     onClick = onDrawBadges,
                 )
             }
@@ -3853,13 +3905,19 @@ private fun ChapterToolsMenu(
             // chapter you are reading.
             MenuRow(label = stringResource(R.string.book_cover)) {
                 val status = statusOf(PictureWork.BOOK_COVER)
+                // A draw started by ANOTHER screen — the Contents draws a new
+                // book's cover by itself — is reported here too, and not
+                // offered a second time. See [BookCovers].
+                val elsewhere = BookCovers.isDrawing(courseSlugForCover)
                 MenuAction(
-                    text = status ?: if (hasBookCover) {
+                    text = status ?: if (elsewhere) {
+                        stringResource(R.string.drawing_the_cover)
+                    } else if (hasBookCover) {
                         stringResource(R.string.redraw) + " · ${pictureCost(1)}"
                     } else {
                         stringResource(R.string.draw_book_cover) + " · ${pictureCost(1)}"
                     },
-                    enabled = !busyDrawing && status == null,
+                    enabled = !busyDrawing && !elsewhere,
                     onClick = onDrawBookCover,
                 )
             }
@@ -4661,19 +4719,26 @@ private fun AnswerSpace(lines: Int, fontScale: Float, ruled: Boolean) {
             }
             return@Canvas
         }
-        val stroke = 1.dp.toPx()
+        // BLACK, LIKE THE GRID — the same defect one branch along. The dots
+        // were made black when the panel thresholded their grey away; these
+        // rules stayed Hairline (0xFF888888), and on the Boox they were
+        // "almost invisible" (2026-11-30). A grey dash is dithered to a
+        // scatter of pixels or to nothing. So: black, at least two WHOLE
+        // pixels thick, and the weight kept light by spacing rather than by
+        // colour — a short dash with a long gap, which reads as a guide.
+        val stroke = maxOf(1.dp.toPx(), 2f)
         // Dotted, not solid. The box around this already has solid hairline
         // borders, so solid rules inside it read as table rows — structure
         // rather than an invitation. A dotted rule is the established "fill
         // this in" mark and cannot be mistaken for the frame.
         val dots = PathEffect.dashPathEffect(
-            floatArrayOf(2.dp.toPx(), 4.dp.toPx()),
+            floatArrayOf(1.5.dp.toPx(), 4.5.dp.toPx()),
             0f,
         )
         for (i in 1..lines) {
             val y = step * i
             drawLine(
-                color = Hairline,
+                color = Ink,
                 start = Offset(0f, y),
                 end = Offset(size.width, y),
                 strokeWidth = stroke,

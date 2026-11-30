@@ -84,21 +84,21 @@ class CourseStoreTest {
         // Reported as "from the Contents it always opens at the end", which
         // it did: reaching the last page is what marks a chapter DONE, and
         // the position saved with it was that last page.
-        assertEquals(0, placeToRemember(pageStartsAt = 40, lastBlock = 40))
+        assertEquals(-1, placeToRemember(pageStartsAt = 40, lastPageStartsAt = 40))
     }
 
     @Test
     fun `a page in the middle of a chapter is remembered`() {
         // The half the reader kept: "we can follow reading until it's not
         // finished".
-        assertEquals(17, placeToRemember(pageStartsAt = 17, lastBlock = 40))
+        assertEquals(17, placeToRemember(pageStartsAt = 17, lastPageStartsAt = 40))
     }
 
     @Test
     fun `a page past the end is still no place at all`() {
         // The -1 sentinel resolves to blocks.lastIndex, and a stale anchor
         // in a chapter that shrank can overshoot. Both mean "the end".
-        assertEquals(0, placeToRemember(pageStartsAt = 99, lastBlock = 40))
+        assertEquals(-1, placeToRemember(pageStartsAt = 99, lastPageStartsAt = 40))
     }
 
     @Test
@@ -106,6 +106,7 @@ class CourseStoreTest {
         val store = CourseStore(tmp)
         store.createTest("kotlin")
         store.updateChapterStatus("kotlin", 1, ChapterStatus.DONE)
+        store.updateChapterProgress("kotlin", 1, placeToRemember(40, 40))
 
         // The Contents opens this at the beginning; resuming the BOOK is a
         // different question, and the answer is the page with "next chapter
@@ -121,6 +122,27 @@ class CourseStoreTest {
         store.updateChapterProgress("kotlin", 1, 17)
 
         assertEquals(17, store.load("kotlin")?.chapters?.first()?.resumeBlock)
+    }
+
+    @Test
+    fun `a finished chapter re-read and left on page one resumes on page one`(@TempDir tmp: File) {
+        // 0 used to mean both "finished" and "page one", so this resumed at
+        // the END of a chapter the reader had just turned back to the start
+        // of (code review, 2026-11-30). Finished is -1 now.
+        val store = CourseStore(tmp)
+        store.createTest("kotlin")
+        store.updateChapterStatus("kotlin", 1, ChapterStatus.DONE)
+        store.updateChapterProgress("kotlin", 1, placeToRemember(0, 40))
+
+        assertEquals(0, store.load("kotlin")?.chapters?.first()?.resumeBlock)
+    }
+
+    @Test
+    fun `a last page holding several blocks is still the last page`() {
+        // The last page starts at block 57 and also holds 58 and 59. Its
+        // anchor is 57, and that is the end — not "a place two blocks short".
+        assertEquals(-1, placeToRemember(pageStartsAt = 57, lastPageStartsAt = 57))
+        assertEquals(50, placeToRemember(pageStartsAt = 50, lastPageStartsAt = 57))
     }
 
     @Test

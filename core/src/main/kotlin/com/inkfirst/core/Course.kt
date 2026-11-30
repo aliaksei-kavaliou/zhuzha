@@ -190,6 +190,7 @@ data class PersistedChapter(
     val status: ChapterStatus = ChapterStatus.PENDING,
     // Index into the chapter's parsed Block list — NOT a page number. Pages
     // recompute with font/spacing/screen changes; block index stays valid.
+    // -1 means FINISHED, no place: see [placeToRemember]. 0 is page one.
     @SerialName("last_block_index") val lastBlockIndex: Int = 0,
 )
 
@@ -236,7 +237,15 @@ val Course.currentChapter: PersistedChapter?
  * A FINISHED PAGE IS NOT A BOOKMARK. In a paper book the slip comes out
  * when you reach the end of the chapter; it does not stay wedged against
  * the last page waiting to send you back there. So the last page records
- * 0, and the Contents opens a chapter you have finished at its beginning.
+ * -1, and the Contents opens a chapter you have finished at its beginning.
+ *
+ * -1, NOT 0. It was 0, and 0 is also page one — so a finished chapter
+ * re-read and left on its first page was indistinguishable from one
+ * finished, and resuming the book sent the reader to the END of a chapter
+ * they had just turned back to the start of (code review, 2026-11-30). -1
+ * is already the reader's own "open at the end" sentinel, so it needs no
+ * translating on the way back in. Chapters finished before this hold 0 and
+ * now read as page one; a stored place is not rewritten to heal it.
  *
  * This replaces a rule that rewound the PREVIOUS chapter when you opened
  * the next one (2026-11-22, same day). That one needed a next chapter to
@@ -250,12 +259,14 @@ val Course.currentChapter: PersistedChapter?
  * place it remembers is wherever you stopped this time, and only the end
  * counts as no place at all.
  *
- * [lastBlock] is the chapter's final block as the READER numbers them — the
- * same number the DONE transition compares against, so the two can never
- * disagree about which page is the last one.
+ * [lastPageStartsAt] is the anchor of the chapter's LAST PAGE, as the pager
+ * reports it — the same number the DONE transition compares against, so the
+ * two can never disagree about which page is the last one. Not the last
+ * block: a page's anchor is the first block that begins on it, and a last
+ * page holding several blocks never reports the final one.
  */
-fun placeToRemember(pageStartsAt: Int, lastBlock: Int): Int =
-    if (pageStartsAt >= lastBlock) 0 else pageStartsAt
+fun placeToRemember(pageStartsAt: Int, lastPageStartsAt: Int): Int =
+    if (pageStartsAt >= lastPageStartsAt) -1 else pageStartsAt
 
 /**
  * Where to open this chapter when the BOOK is resumed — a cold start, or a
@@ -266,15 +277,14 @@ fun placeToRemember(pageStartsAt: Int, lastBlock: Int): Int =
  * "put me back", and for a chapter finished and not yet left behind, back
  * is the last page — the one carrying "next chapter →". So the 0 that
  * [placeToRemember] wrote is read here as the END, through the reader's
- * existing -1 sentinel.
+ * existing -1 sentinel, which is what [placeToRemember] stores.
  *
  * A finished chapter being RE-read has a real position in it and is opened
  * there, like any other.
  */
 val PersistedChapter.resumeBlock: Int
     get() =
-        if (status == ChapterStatus.DONE && lastBlockIndex == 0) -1
-        else lastBlockIndex.coerceAtLeast(0)
+        if (lastBlockIndex < 0) -1 else lastBlockIndex
 
 /** A lightweight projection for the Library screen — avoids re-reading full chapter lists. */
 data class CourseSummary(

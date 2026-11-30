@@ -77,7 +77,7 @@ object DebugLog {
     /** The file being written now. The older one sits beside it as `.1`. */
     fun currentFile(context: Context): File = File(logsDir(context), "zhuzha.log")
 
-    private fun previousFile(context: Context): File = File(logsDir(context), "zhuzha.log.1")
+    fun previousFile(context: Context): File = File(logsDir(context), "zhuzha.log.1")
 
     /** Total bytes on disk across both files — what Settings prints. */
     fun sizeBytes(context: Context): Long =
@@ -117,6 +117,9 @@ object DebugLog {
 
     fun stop() {
         synchronized(lock) {
+            // Remembered so a restart in this same process reads logcat from
+            // HERE on, not from the top of its ring buffer. See [startDrain].
+            if (drain != null) stoppedAt = logcatTime.format(Date())
             drain?.let { runCatching { it.destroy() } }
             drain = null
             drainThread = null
@@ -199,6 +202,10 @@ object DebugLog {
      */
     private var drainContext: Context? = null
 
+    /** When the drain last stopped, in logcat's own `-T` format; null before the first stop. */
+    private var stoppedAt: String? = null
+    private val logcatTime = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
+
     private fun sessionHeader(): String = buildString {
         append("\n==== zhuzha ")
         append(BuildConfig.VERSION_NAME)
@@ -238,16 +245,23 @@ object DebugLog {
 
     private fun startDrain(context: Context) {
         drainContext = context
+        // WHERE TO START READING. A restart in the same process — Clear log,
+        // or the switch turned off and on — starts from the moment the drain
+        // stopped. This comment used to promise a `-T` the argument list did
+        // not have, so Clear log deleted the file and then refilled it with
+        // the minutes it had just cleared (code review, 2026-11-30). A COLD
+        // start has nothing to skip and keeps everything this pid has said,
+        // which is how a launch's own first lines get in.
+        val since = stoppedAt?.let { listOf("-T", it) }.orEmpty()
         val process = try {
             ProcessBuilder(
                 // `--pid` is belt and braces: logd already restricts an app to
-                // its own entries. `-T 1` starts from the newest line instead
-                // of replaying whatever is still in the ring buffer, so a
-                // restart does not re-record the last session.
+                // its own entries.
                 listOf(
                     "logcat",
                     "--pid=${android.os.Process.myPid()}",
                     "-v", "threadtime",
+                ) + since + listOf(
                     // Three framework tags silenced, everything else kept at
                     // DEBUG. Not a taste judgement: one HWUI "Davey!" line is
                     // ~600 bytes of frame timings and they arrive in bursts —

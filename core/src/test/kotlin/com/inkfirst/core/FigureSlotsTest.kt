@@ -81,6 +81,25 @@ class FigureSlotsTest {
     }
 
     @Test
+    fun `a chapter whose pictures were filled in is the same text`() {
+        // What the reader asks when the file changes under it: a figure pass
+        // landing must not send the reader back to page one (2026-11-30).
+        val md = "Intro.\n\n```figure alt=\"A robot\"```\n\nMore.\n\n```figure alt=\"A cat\"\nbody\n```\n"
+        val drawn = withFigureSrc(md, mapOf(1 to "a-1.png", 2 to "a-2.png"))
+        assertTrue(drawn != md)
+        assertTrue(sameTextIgnoringFigureSrc(md, drawn))
+        assertTrue(sameTextIgnoringFigureSrc(drawn, withFigureSrc(md, mapOf(1 to "a-1.png"))))
+    }
+
+    @Test
+    fun `a chapter whose prose changed is not the same text`() {
+        val md = "Intro.\n\n```figure alt=\"A robot\"```\n"
+        val rewritten = "Intro, rewritten.\n\n```figure alt=\"A robot\" src=\"a-1.png\"```\n"
+        assertFalse(sameTextIgnoringFigureSrc(md, rewritten))
+        assertFalse(sameTextIgnoringFigureSrc(null, md), "a chapter just compiled is new text")
+    }
+
+    @Test
     fun `withFigureSrc fills multi-line fences`() {
         val md = """
             ```figure alt="A robot"

@@ -379,12 +379,25 @@ fun SettingsScreen(
  * the grant.
  */
 private fun shareDiagnosticLog(context: Context) {
-    val file = DebugLog.currentFile(context)
-    if (!file.exists() || file.length() == 0L) return
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
-    val send = Intent(Intent.ACTION_SEND).apply {
+    // BOTH FILES, the older first. The size Settings prints counts both, and
+    // just after a rollover the current file is a few lines long while the
+    // reproduction sits in `.1` — so sharing only the current one sent next
+    // to nothing, or nothing at all when it was empty (code review,
+    // 2026-11-30).
+    val files = listOf(DebugLog.previousFile(context), DebugLog.currentFile(context))
+        .filter { it.exists() && it.length() > 0L }
+    if (files.isEmpty()) return
+    val uris = ArrayList(
+        files.map { FileProvider.getUriForFile(context, "${context.packageName}.logs", it) },
+    )
+    val send = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).apply { putExtra(Intent.EXTRA_STREAM, uris.single()) }
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        }
+    }.apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_STREAM, uri)
         putExtra(Intent.EXTRA_SUBJECT, "Zhuzha diagnostic log")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

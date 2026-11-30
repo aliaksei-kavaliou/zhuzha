@@ -488,7 +488,7 @@ fun ChatPanel(
             courseTitle = course.title,
             chapterN = chapter.n,
             chapterTitle = chapter.title,
-            blockIndex = chapter.lastBlockIndex,
+            blockIndex = chapter.lastBlockIndex.coerceAtLeast(0),
             today = LocalDate.now().toString(),
             onDismiss = { reportingAnswer = null },
         )

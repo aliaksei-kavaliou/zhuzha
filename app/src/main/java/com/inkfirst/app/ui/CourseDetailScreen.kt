@@ -216,6 +216,7 @@ fun CourseDetailScreen(
     // recorded. See [drawBookCover].
     val coverScope = (context.applicationContext as InkFirstApplication).longRunning
     var coverStatus by remember { mutableStateOf<String?>(null) }
+    val drawingCoverLabel = stringResource(R.string.drawing_the_cover)
     val drawCover: () -> Unit = {
         val c = course
         // Silent when there is no key. This is not something the reader
@@ -356,12 +357,13 @@ fun CourseDetailScreen(
             )
             val tocBlocks = remember(
                 c, effectiveCurrentSlug, readerNoteCount, questionsByChapter, labels, tocWords,
-                coverStatus, compilingChapters, BackgroundWork.written,
+                coverStatus, compilingChapters, BackgroundWork.written, BookCovers.isDrawing(slug),
             ) {
                 buildTocBlocks(
                     c, effectiveCurrentSlug, readerNoteCount, questionsByChapter, labels, tocWords,
                     hasOwnCover = courseStore.bookOwnCoverExists(slug),
-                    coverStatus = coverStatus,
+                    // A draw in flight is reported whoever started it.
+                    coverStatus = if (BookCovers.isDrawing(slug)) drawingCoverLabel else coverStatus,
                     compiling = compilingChapters,
                 )
             }

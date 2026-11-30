@@ -212,6 +212,33 @@ internal object ChapterCompiles {
  * [failedLabel] is passed in because this file has no resources and the
  * sentence is the app's, not the book's.
  */
+/**
+ * Which books have a cover being drawn RIGHT NOW, for the whole process.
+ *
+ * The draw already ran in the process scope, but whether one was running
+ * lived in the screen that started it — so the Contents could start the
+ * automatic draw, the reader open chapter 1, and the menu there offer
+ * "Draw book cover" with nothing to say one was already on its way. A tap
+ * paid for a second image call, and the last to land won (code review,
+ * 2026-11-30). Same shape as [ChapterCompiles]: screens ASK, and the guard
+ * is in the one function that spends.
+ */
+internal object BookCovers {
+    private val drawing = mutableStateMapOf<String, Boolean>()
+
+    fun isDrawing(courseSlug: String): Boolean = drawing[courseSlug] == true
+
+    internal fun begin(courseSlug: String): Boolean {
+        if (isDrawing(courseSlug)) return false
+        drawing[courseSlug] = true
+        return true
+    }
+
+    internal fun end(courseSlug: String) {
+        drawing.remove(courseSlug)
+    }
+}
+
 internal fun drawBookCover(
     course: Course,
     scope: CoroutineScope,
@@ -225,6 +252,11 @@ internal fun drawBookCover(
         onState(CompileState.NeedsKey)
         return
     }
+    // Already on its way: spend nothing, and report nothing to THIS caller —
+    // it would never hear the end of a draw it did not start, and a
+    // "drawing" left in its state would hold every picture row disabled.
+    // Screens ask [BookCovers] instead.
+    if (!BookCovers.begin(course.slug)) return
     onState(CompileState.Illustrating(0, 1, PictureWork.BOOK_COVER))
     scope.launch {
         val written = try {
@@ -237,6 +269,7 @@ internal fun drawBookCover(
                 )
             }
         } catch (e: CancellationException) {
+            BookCovers.end(course.slug)
             throw e
         } catch (e: Exception) {
             // ChapterIllustrator.drawBookCover already swallows its own
@@ -244,6 +277,7 @@ internal fun drawBookCover(
             System.err.println("book cover failed: ${e::class.simpleName}: ${e.message}")
             null
         }
+        BookCovers.end(course.slug)
         onState(if (written == null) CompileState.Failed(failedLabel, PictureWork.BOOK_COVER) else CompileState.Idle)
         BackgroundWork.announce()
     }

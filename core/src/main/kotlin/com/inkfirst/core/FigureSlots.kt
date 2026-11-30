@@ -142,6 +142,28 @@ fun withFigureSrc(markdown: String, srcByOrdinal: Map<Int, String>): String {
 }
 
 /**
+ * Whether [a] and [b] are the same chapter TEXT — equal once every figure's
+ * `src=` is set aside.
+ *
+ * The inverse of [withFigureSrc], and it exists for the same reason that
+ * function promises to touch nothing else: a figure pass rewrites the file
+ * while the reader may already be reading it, and a rewrite that only
+ * filled in pictures has moved no block. The reader used to compare the
+ * whole file, take any difference for new prose, and send the reader back
+ * to page one when their own compile's pictures landed (code review,
+ * 2026-11-30).
+ */
+fun sameTextIgnoringFigureSrc(a: String?, b: String?): Boolean {
+    if (a == null || b == null) return a == b
+    return withoutFigureSrc(a) == withoutFigureSrc(b)
+}
+
+private fun withoutFigureSrc(markdown: String): String =
+    markdown.lines().joinToString("\n") { line ->
+        if (line.trimStart().startsWith("```")) line.replace(SRC_PARAM, "").trimEnd() else line
+    }
+
+/**
  * Grabs a little prose around a figure slot so the image prompt knows what
  * the page is actually talking about. Fence lines and headings are skipped —
  * we want sentences, not structure.
