@@ -1761,30 +1761,12 @@ private fun estimateHeight(
 ): Int = with(density) {
     when (block) {
         is Block.Heading -> {
-            // Must match HeadingBlock exactly — these are the renderer's own
-            // spacers, and a mismatch shows up as a clipped last line.
-            val (baseSize, topPad, botPad) = when (block.level) {
-                1 -> Triple(30.sp, 40.dp, 28.dp)
-                2 -> Triple(24.sp, 32.dp, 26.dp)
-                3 -> Triple(20.sp, 26.dp, 20.dp)
-                else -> Triple(18.sp, 22.dp, 16.dp)
-            }
-            val fontSize = baseSize * fontScale
+            // The renderer's own style and spacers, and the renderer's own
+            // string — see [headingSpec].
+            val spec = headingSpec(block.level, fontScale)
             val result = measurer.measure(
-                // Measure what is drawn: an h1 has its "Chapter N:" prefix
-                // stripped by the renderer, and on a narrow page that is the
-                // difference between a two-line and a three-line title.
-                text = AnnotatedString(
-                    block.inlines.plainText().let {
-                        if (block.level == 1) stripChapterPrefixForMeasure(it) else it
-                    },
-                ),
-                style = TextStyle(
-                    fontSize = fontSize,
-                    lineHeight = fontSize * 1.2f,  // headings ignore lineSpacing — always tight
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                ),
+                text = headingDrawnText(block),
+                style = spec.style,
                 constraints = Constraints(maxWidth = widthPx),
             )
             // A chapter cover attached to the title heading (see
@@ -1795,17 +1777,17 @@ private fun estimateHeight(
                     (widthPx * PLATE_WIDTH_FRACTION / FIGURE_ASPECT).toInt() + 16.dp.toPx().toInt()
                 }
                 ?: 0
-            // ONE LINE OF ALLOWANCE. Measured on the emulator against the
-            // drawn height: every paragraph, figure and fence matches its
-            // estimate to within 3px, and a heading is one line short — the
-            // chapter title measured 3 lines and drew 4. The cause is in
-            // Compose's text layout rather than in these numbers (same size,
-            // same weight, same family, same width), so it is allowed for
-            // rather than explained away. Erring tall is the safe direction:
-            // the failure mode of erring short is a clipped last line.
-            val headingSlack = (fontSize.toPx() * 1.2f).toInt()
-            (if (atPageTop) 0 else topPad.toPx().toInt()) + result.size.height +
-                botPad.toPx().toInt() + cover + headingSlack
+            // NO LINE OF SLACK. There was one — `headingSlack`, a whole
+            // heading line added to every heading — because a title once
+            // measured 3 lines and drew 4, and the cause was put down to
+            // Compose. It was the renderer setting the heading with
+            // Material's 0.5sp letter spacing, which this measure did not
+            // have. With one style for both, the slack only ever cost a line:
+            // on the Go 7 at font 1.3, every heading below a page's top was
+            // charged 58px more than it drew, and pages 30-32 of the payments
+            // book each ended in a line's worth of white (2026-11-30).
+            (if (atPageTop) 0 else spec.topPad.toPx().toInt()) + result.size.height +
+                spec.bottomPad.toPx().toInt() + cover
         }
         is Block.Paragraph -> {
             val result = measurer.measure(
@@ -2194,9 +2176,3 @@ private fun List<Inline>.plainText(): String = joinToString("") { i ->
     }
 }
 
-/** Mirror of the renderer's chapter-prefix strip; keep the two in step. */
-private fun stripChapterPrefixForMeasure(title: String): String =
-    MEASURE_CHAPTER_PREFIX.replace(title, "").trim().ifBlank { title }
-
-private val MEASURE_CHAPTER_PREFIX =
-    Regex("""^\s*chapter\s+\d+\s*[:.\u2014\u2013-]\s*""", RegexOption.IGNORE_CASE)

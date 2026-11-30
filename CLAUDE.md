@@ -143,7 +143,12 @@ given; what follows is only the rule.
   exactly — pass the whole `TextStyle`, never the parts.** `Text(fontSize = …)` MERGES onto
   the ambient `LocalTextStyle` and keeps what it carries, Material's `letterSpacing = 0.5sp`
   included; `Text(style = …)` replaces it. Half a point per character is ~15px a line.
-  (2026-10-06)
+  (2026-10-06) **Headings broke it until 2026-11-30**, and the paginator paid for it with a
+  whole line of `headingSlack` on EVERY heading — 58px of white at the foot of most pages,
+  measured block by block on the Go 7. `headingSpec` / `headingDrawnText` are now the one
+  copy the renderer, the paginator and ink extraction all read; after the fix every heading
+  in a 57-page chapter measured 0–2px from its drawn height. **When a measure needs slack,
+  look for the parts-not-style call before adding it.**
 - **AND MEASURE THE WHOLE `AnnotatedString`, NEVER THE PLAIN TEXT — the same rule, one term
   along.** Every measure in `Paginator.kt` built `AnnotatedString(inlines.plainText())` while
   the renderer draws `renderInlines(inlines)`, **bold and italic and code included**. Bold is

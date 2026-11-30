@@ -116,6 +116,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
@@ -4056,6 +4057,49 @@ private fun RenderBlock(
     }
 }
 
+/**
+ * How a heading of [level] is set: its whole [TextStyle] and the air above
+ * and below it.
+ *
+ * ONE HEADING, MEASURED THREE TIMES — by [HeadingBlock] that draws it, by the
+ * paginator that decides what fits beside it, and by [blockTextGeometry]
+ * that finds the words under a stroke. They held three copies of these
+ * numbers, and the renderer's copy alone also picked up Material's letter
+ * spacing from the ambient style. Read from here, they cannot disagree.
+ */
+internal class HeadingSpec(val style: TextStyle, val topPad: Dp, val bottomPad: Dp)
+
+internal fun headingSpec(level: Int, fontScale: Float): HeadingSpec {
+    val (baseSize, top, bottom) = when (level) {
+        1 -> Triple(30.sp, 40.dp, 28.dp)
+        2 -> Triple(24.sp, 32.dp, 26.dp)
+        3 -> Triple(20.sp, 26.dp, 20.dp)
+        else -> Triple(18.sp, 22.dp, 16.dp)
+    }
+    val fontSize = baseSize * fontScale
+    return HeadingSpec(
+        style = TextStyle(
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSize,
+            // Headings ignore lineSpacing — always tight.
+            lineHeight = fontSize * 1.2f,
+        ),
+        topPad = top,
+        bottomPad = bottom,
+    )
+}
+
+/**
+ * The words a heading actually draws. "Chapter 5: " is stripped from a
+ * title because the byline above already numbers every chapter — leaving it
+ * produced "Chapter 5 · ~60 min" directly above "Chapter 5: Stepping Down…".
+ */
+internal fun headingDrawnText(h: Block.Heading): AnnotatedString =
+    renderInlines(h.inlines).let {
+        if (h.level == 1) AnnotatedString(stripChapterPrefix(it.text)) else it
+    }
+
 @Composable
 private fun HeadingBlock(
     h: Block.Heading,
@@ -4070,31 +4114,20 @@ private fun HeadingBlock(
     // and above is nearly twice that, which is the relationship a heading
     // needs: clearly attached to what follows, clearly separated from what
     // came before. Keep the paginator's copy of these in step.
-    val (baseSize, top, bottom) = when (h.level) {
-        1 -> Triple(30.sp, 40.dp, 28.dp)
-        2 -> Triple(24.sp, 32.dp, 26.dp)
-        3 -> Triple(20.sp, 26.dp, 20.dp)
-        else -> Triple(18.sp, 22.dp, 16.dp)
-    }
-    val fontSize = baseSize * fontScale
+    val spec = headingSpec(h.level, fontScale)
     // Space above a heading separates it from what came before. At the top of
     // a page there is nothing before it — the running head already supplies
     // the air — and the spacer just pushes the page down.
-    if (!atPageTop) Spacer(Modifier.height(top))
-    Text(
-        // "Chapter 5: " is stripped from the model's own heading because the
-        // byline above already numbers every chapter. Leaving it produced
-        // "Chapter 5 · ~60 min" directly above "Chapter 5: Stepping Down…".
-        text = renderInlines(h.inlines).let {
-            if (h.level == 1) AnnotatedString(stripChapterPrefix(it.text)) else it
-        },
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Bold,
-        fontSize = fontSize,
-        lineHeight = fontSize * 1.2f,
-        color = Ink,
-    )
-    Spacer(Modifier.height(bottom))
+    if (!atPageTop) Spacer(Modifier.height(spec.topPad))
+    // `style =`, THE WHOLE STYLE. This was `fontSize = …, fontFamily = …`,
+    // which MERGES onto the ambient LocalTextStyle and so set every heading
+    // with Material's 0.5sp letter spacing that nothing else measured. Now
+    // and then that wrapped a title one line longer than its estimate, the
+    // paginator answered with a line of slack on EVERY heading, and that
+    // line was the white at the foot of page after page (measured on the
+    // Go 7, 2026-11-30: each heading drawn 58px shorter than charged).
+    Text(text = headingDrawnText(h), style = spec.style.copy(color = Ink))
+    Spacer(Modifier.height(spec.bottomPad))
     // The chapter's opening picture, when this heading is the chapter title.
     h.coverSrc?.let(loadFigure)?.let { cover ->
         // Centred like a plate in a printed book — a narrowed full-width
@@ -5879,30 +5912,17 @@ private fun blockTextGeometry(
             //
             // Keep these in step with [HeadingBlock] and with the
             // paginator's own copy in Paginator.estimateHeight.
-            val (baseSize, topPad) = when (block.level) {
-                1 -> 30.sp to 40.dp
-                2 -> 24.sp to 32.dp
-                3 -> 20.sp to 26.dp
-                else -> 18.sp to 22.dp
-            }
-            val fontSize = baseSize * fontScale
+            // Read from [headingSpec], the renderer's own numbers.
+            val spec = headingSpec(block.level, fontScale)
             BlockTextGeometry(
                 // Measure what is DRAWN: the renderer strips "Chapter 5:"
                 // from an h1, so the words a stroke can land on are the
                 // stripped ones.
-                plain = block.inlines.plainText().let {
-                    if (block.level == 1) stripChapterPrefix(it) else it
-                },
-                style = TextStyle(
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = fontSize,
-                    // Headings ignore lineSpacing — always tight.
-                    lineHeight = fontSize * 1.2f,
-                ),
+                plain = headingDrawnText(block).text,
+                style = spec.style,
                 widthPx = widthPx,
                 leftOffsetPx = 0f,
-                topOffsetPx = if (atPageTop) 0f else topPad.toPx(),
+                topOffsetPx = if (atPageTop) 0f else spec.topPad.toPx(),
             )
         }
         is Block.BulletItem, is Block.OrderedItem -> {
