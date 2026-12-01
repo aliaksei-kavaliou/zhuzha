@@ -322,15 +322,35 @@ private fun Shelf(
         // whenever the WIDTH was the binding constraint, which is exactly a
         // phone: the shelf fell to one row of stamps with the titles cut to
         // "How Zhuzha W...".
+        //
+        // A ROW IS WORTH A LITTLE COVER. The floor here is MIN_FACE_WIDTH
+        // less ROW_FLOOR_SLACK, not the floor itself. On a 1080x1920 phone
+        // two rows give 141 dp covers against a 150 dp floor, so the strict
+        // test fell to ONE row of two and left half the page white below it
+        // (emulator, 2026-12-01, the first look at v5 on a phone) — 6% of
+        // cover traded for half a screen. The slack is on ROWS only: the
+        // column count keeps the strict floor, or the Boox would take four
+        // small covers across instead of three.
         val rows = (SHELF_MAX_ROWS downTo 2).firstOrNull { r ->
             val fh = (usable - SHELF_SPACING * (r - 1)) / r - chrome
-            minOf(widthFace, fh / FACE_RATIO) >= MIN_FACE_WIDTH
+            minOf(widthFace, fh / FACE_RATIO) >= MIN_FACE_WIDTH * (1f - ROW_FLOOR_SLACK)
         } ?: 1
         val faceWidth = minOf(
             widthFace,
             ((usable - SHELF_SPACING * (rows - 1)) / rows - chrome) / FACE_RATIO,
         )
         val faceHeight = faceWidth * FACE_RATIO
+        // The width a narrower cover leaves over is SPREAD between the
+        // columns, the same rule as the boards below. When the height binds
+        // (a phone, since the row slack) the covers come out narrower than
+        // their columns, and spacedBy(SHELF_GAP) piled the spare width at the
+        // right-hand end of every board. Where the width binds — the Boox —
+        // this comes out at exactly SHELF_GAP and nothing moves.
+        val columnGap = if (columns > 1) {
+            ((maxWidth - faceWidth * columns) / (columns - 1)).coerceAtLeast(SHELF_GAP)
+        } else {
+            SHELF_GAP
+        }
 
         // ONE height, honoured by the paginator AND the renderer.
         //
@@ -423,7 +443,7 @@ private fun Shelf(
                 pages.getOrNull(current)?.forEach { board ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(SHELF_GAP),
+                            horizontalArrangement = Arrangement.spacedBy(columnGap),
                             verticalAlignment = Alignment.Bottom,
                         ) {
                             board.forEach { summary ->
@@ -452,7 +472,7 @@ private fun Shelf(
                         }
                         Board()
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(SHELF_GAP),
+                            horizontalArrangement = Arrangement.spacedBy(columnGap),
                             modifier = Modifier.padding(top = CAPTION_TOP_PAD),
                         ) {
                             board.forEach { summary ->
@@ -638,12 +658,20 @@ private const val SHELF_MAX_ROWS = 3
  * Below this a cover is decoration, not a picture — take fewer rows, or
  * fewer columns, instead.
  *
- * This is the ONLY number that decides how a shelf lays out, which is what
- * lets it travel: a phone takes two columns of 168 dp, the 7" Boox three of
- * 187, and a 10" panel four of about 202. Nothing is tuned per device,
- * because a constant tuned on one screen is a bug on every other one.
+ * This and [ROW_FLOOR_SLACK] are the only numbers that decide how a shelf
+ * lays out, which is what lets it travel: a phone takes two columns of
+ * 168 dp, the 7" Boox three of 187, and a 10" panel four of about 202.
+ * Nothing is tuned per device, because a constant tuned on one screen is a
+ * bug on every other one.
  */
 private val MIN_FACE_WIDTH = 150.dp
+
+/**
+ * How far under [MIN_FACE_WIDTH] a cover may go to buy another ROW, as a
+ * share of it. 10% admits the phone's 141 dp two-row shelf and still refuses
+ * the ~96 dp covers the floor was written against.
+ */
+private const val ROW_FLOOR_SLACK = 0.1f
 
 /**
  * The name a book goes by on the shelf.
