@@ -2907,6 +2907,39 @@ private fun PagedContent(
                             // the whole paragraph. Locked at draw time so a
                             // later font-size change doesn't drift it.
                             val anchor = blocks.getOrNull(raw.blockIndex)
+                            // WHAT IS UNDER THE PEN IS THE PIECE ON THIS PAGE,
+                            // NOT THE WHOLE BLOCK.
+                            //
+                            // A stroke is STORED in the whole block's frame
+                            // (the virtual top), and that stays. But measuring
+                            // the whole block to find the words under it is
+                            // wrong on any piece of a split one, twice over:
+                            // `skippedPx` is the head piece's HEIGHT, chrome
+                            // and all, so a continuation's lines sit 24dp
+                            // below where the whole-block layout puts them
+                            // (~45px on the Go 7); and a cut at a sentence end
+                            // re-wraps the continuation, so the whole block's
+                            // line breaks are not the drawn ones anyway. A
+                            // ring drawn in the white ABOVE the first line of
+                            // a TRY THIS continuation quoted "authorization"
+                            // back from that line (Boox, 2026-12-01). So the
+                            // single-block questions are asked of the piece
+                            // as it is drawn, in its own frame: the same block
+                            // the renderer was handed, and the stroke moved up
+                            // by the same `skippedPx` the renderer moved it
+                            // down by. An unsplit block is its own piece at
+                            // offset 0, so nothing changes for it.
+                            val pieceHere = pageItems.firstOrNull {
+                                it.index == raw.blockIndex && !isAnswerPiece(it.block)
+                            }
+                            val pieceBlock = pieceHere?.block ?: anchor
+                            val strokeOnPiece = if (pieceHere != null && pieceHere.skippedPx != 0) {
+                                raw.copy(
+                                    points = raw.points.map { it.copy(y = it.y - pieceHere.skippedPx) },
+                                )
+                            } else {
+                                raw
+                            }
                             // WHETHER THIS STROKE IS A BAR IS ASKED ONCE.
                             //
                             // It used to be asked twice and answered
@@ -2951,7 +2984,8 @@ private fun PagedContent(
                                     )
                                 } else {
                                     extractStrokeText(
-                                        raw, anchor, widthPx, measurer, density,
+                                        strokeOnPiece, pieceBlock ?: anchor,
+                                        widthPx, measurer, density,
                                         fontScale, lineSpacing,
                                         atPageTop = raw.blockIndex == pageTopIndex,
                                         badgeHeightPx = badgeHeightPx,
@@ -2974,8 +3008,8 @@ private fun PagedContent(
                             // disqualifies the gesture outright, whichever
                             // shape it had — a circle and a vertical line in
                             // the grid are both the reader working.
-                            val inWorkingRoom = anchor != null && strokeIsInWorkingRoom(
-                                enriched, anchor, widthPx, measurer, density,
+                            val inWorkingRoom = pieceBlock != null && strokeIsInWorkingRoom(
+                                strokeOnPiece, pieceBlock, widthPx, measurer, density,
                                 fontScale, lineSpacing, badgeHeightPx,
                             )
                             android.util.Log.d(
@@ -5854,9 +5888,16 @@ private const val THIN_STROKE_FRACTION = 0.8f
 private const val LINE_LEADING_FRACTION = 0.3f
 
 /**
- * Share of a line a shape must cover to count as drawn around it.
+ * Share of a line's letter band a shape must cover to count as drawn around it.
  */
 private const val LINE_COVERAGE_FRACTION = 0.5f
+
+/**
+ * Height of a line's letter band, as a share of the font size, measured up
+ * from the baseline: roughly the x-height. What a ring must enclose to be
+ * drawn round a line, as opposed to near it.
+ */
+private const val GLYPH_BAND_FRACTION = 0.5f
 
 /**
  * Share of a word that must sit under the stroke for a clipped word at either
@@ -5974,24 +6015,33 @@ private fun blockTextGeometry(
                 "recap" -> block.body.trim()
                 else -> return@with null
             }
-            // BorderedBlock: 4dp spacer, 8dp outer vertical padding, a 1dp
-            // border, 12dp inner padding, then the label row (as tall as the
-            // mascot when the course has one) and its 6dp gap.
-            val labelText = 11.sp.toPx() * fontScale
-            val label = maxOf(labelText, badgeHeightPx(badgeKindFor(block.kind) ?: ""))
-            val inset = 12.dp.toPx() + 1.dp.toPx()
+            // [FramedHeaderBlock], NOT [BorderedBlock]. The frame came off
+            // TRY THIS and RECAP in October and this kept measuring the box:
+            // a column 26dp narrower, inset 13dp, in upright type where the
+            // page sets italic. Narrower and wider-set means MORE lines, so
+            // the task measured taller than it is drawn and the first row of
+            // the working room counted as text — "460" written there raised
+            // the chip, the 6 and the 0 read as rings round a word (Boox,
+            // 2026-11-30). What is drawn: a 4dp spacer, 8dp of padding, then
+            // — only on the piece that opens the block — the header band
+            // and the air under it. The body runs the full column. Numbers
+            // read from the paginator's constants, so there is one copy.
+            val opensBlock = block.params[FENCE_CONT_FROM] == null
+            val band = if (opensBlock) {
+                val labelText = FLOW_LABEL_SP.sp.toPx() * fontScale
+                maxOf(labelText, badgeHeightPx(badgeKindFor(block.kind) ?: "")) +
+                    (FRAME_HEADER_PAD_DP + FRAME_HEADER_GAP_DP).dp.toPx()
+            } else {
+                0f
+            }
             BlockTextGeometry(
                 // Parsed, like the renderer: the backticks and asterisks are
                 // gone from the page, so they must be gone from the measure.
                 plain = parseInlines(body).plainText(),
-                style = TextStyle(
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 17.sp * fontScale,
-                    lineHeight = 28.sp * fontScale * lineSpacing,
-                ),
-                widthPx = (widthPx - inset * 2).toInt().coerceAtLeast(1),
-                leftOffsetPx = inset,
-                topOffsetPx = 4.dp.toPx() + 8.dp.toPx() + inset + label + 6.dp.toPx(),
+                style = flowBodyStyle(fontScale, lineSpacing),
+                widthPx = widthPx,
+                leftOffsetPx = 0f,
+                topOffsetPx = 4.dp.toPx() + 8.dp.toPx() + band,
             )
         }
         is Block.Rule -> null
@@ -6088,7 +6138,9 @@ private fun strokeIsInWorkingRoom(
         block, widthPx, density, measurer, fontScale, lineSpacing, badgeHeightPx,
         atPageTop = false,
     ) ?: return false
-    if (geometry.plain.isBlank()) return false
+    // A piece with no task on it is all working room: the part split sends
+    // the room over the leaf and leaves every word of the task behind.
+    if (geometry.plain.isBlank()) return true
     val layout = measurer.measure(
         text = AnnotatedString(geometry.plain),
         style = geometry.style,
@@ -6184,6 +6236,11 @@ private fun extractStrokeText(
     val isThinMark = !isVerticalMark && bodyLineHeight > 0f &&
         strokeHeight < bodyLineHeight * THIN_STROKE_FRACTION
 
+    // The type size, for the letter band every line test below measures
+    // against (see GLYPH_BAND_FRACTION).
+    val fontPx = geometry.style.fontSize
+        .takeIf { it.isSp }
+        ?.let { with(density) { it.toPx() } }
     val touched = mutableListOf<Int>()
     if (isThinMark) {
         touched += lineMarkedBy(layout, minY)
@@ -6199,15 +6256,29 @@ private fun extractStrokeText(
         // line with it. Measured against the line alone, that same poke is
         // 30% and fails, while a circle actually drawn around a line covers
         // it fully and passes.
+        //
+        // AND "THAT LINE" MEANS ITS LETTERS, NOT ITS BOX. A line box carries
+        // its leading, and at 28sp on 17sp type that is a good third of the
+        // box sitting as white ABOVE the letters. A ring drawn in the gap
+        // between two paragraphs of a TRY THIS covered half of the next
+        // line's box without touching a glyph, and quoted "and" back from it
+        // (Boox, 2026-12-01, `touched=[6, 7]`). So coverage is measured
+        // against the band the lowercase letters stand in: from the baseline
+        // up half a font size. A ring round a word always encloses that band;
+        // a ring in the white, or poking into the line above, does not.
         for (line in 0 until layout.lineCount) {
-            val lineTop = layout.getLineTop(line)
-            val lineBottom = layout.getLineBottom(line)
+            val (bandTop, bandBottom) = if (fontPx != null && fontPx > 0f) {
+                val baseline = layout.getLineBaseline(line)
+                (baseline - fontPx * GLYPH_BAND_FRACTION) to baseline
+            } else {
+                layout.getLineTop(line) to layout.getLineBottom(line)
+            }
             val overlap = kotlin.math.max(
                 0f,
-                kotlin.math.min(lineBottom, maxY) - kotlin.math.max(lineTop, minY),
+                kotlin.math.min(bandBottom, maxY) - kotlin.math.max(bandTop, minY),
             )
-            val lineHeight = lineBottom - lineTop
-            if (lineHeight <= 0f || overlap < lineHeight * LINE_COVERAGE_FRACTION) continue
+            val bandHeight = bandBottom - bandTop
+            if (bandHeight <= 0f || overlap < bandHeight * LINE_COVERAGE_FRACTION) continue
             touched += line
         }
     }
@@ -6215,33 +6286,43 @@ private fun extractStrokeText(
         // Nothing passed the ratio. A stroke sitting just off a line is a
         // near miss and should still resolve — returning null there is what
         // made the enclosure chip look unpredictable, since the gesture needs
-        // BOTH a shape and text. But a stroke nowhere near this block's text
-        // means the stroke was anchored to the WRONG BLOCK, and answering
-        // with that block's nearest line is worse than answering nothing: it
-        // quotes confident, wrong text back at the reader and sends it to the
-        // model. So the fallback is bounded to one line height.
-        val centre = (minY + maxY) / 2f
-        val nearest = (0 until layout.lineCount).minByOrNull { l ->
-            kotlin.math.abs((layout.getLineTop(l) + layout.getLineBottom(l)) / 2f - centre)
-        } ?: return null
-        val nearTop = layout.getLineTop(nearest)
-        val nearBottom = layout.getLineBottom(nearest)
-        val distance = when {
-            centre < nearTop -> nearTop - centre
-            centre > nearBottom -> centre - nearBottom
-            else -> 0f
+        // BOTH a shape and text. But a near miss must still TOUCH the letters.
+        //
+        // It used to be "the nearest line within one line height", and with
+        // a line box of 78px on the Go 7 that is a long reach: a ring drawn
+        // wholly in the white above the first line of a page — over no glyph
+        // at all — quoted "checkout" back from the line under it (Boox,
+        // 2026-12-01). The reader who is slightly off still cuts into the
+        // letters with part of the ring; the reader who drew in the margin
+        // between lines does not. So the fallback takes the line whose
+        // letter band the stroke overlaps MOST, and a stroke that overlaps
+        // none is not a selection. Same band as the main test above.
+        val bands = (0 until layout.lineCount).map { l ->
+            if (fontPx != null && fontPx > 0f) {
+                val baseline = layout.getLineBaseline(l)
+                (baseline - fontPx * GLYPH_BAND_FRACTION) to baseline
+            } else {
+                layout.getLineTop(l) to layout.getLineBottom(l)
+            }
         }
-        val lineHeight = nearBottom - nearTop
-        if (!allowNearMiss || (lineHeight > 0f && distance > lineHeight)) {
+        val best = bands.indices.maxByOrNull { l ->
+            val (top, bottom) = bands[l]
+            kotlin.math.min(bottom, maxY) - kotlin.math.max(top, minY)
+        }
+        val bestOverlap = best?.let { l ->
+            val (top, bottom) = bands[l]
+            kotlin.math.min(bottom, maxY) - kotlin.math.max(top, minY)
+        } ?: 0f
+        if (!allowNearMiss || best == null || bestOverlap <= 0f) {
             android.util.Log.d(
                 "InkGesture",
                 "extract blk=${stroke.blockIndex} REJECT strokeY=$minY..$maxY " +
-                    "nearestLine=$nearest ($nearTop..$nearBottom) distance=$distance " +
-                    "— stroke is not over this block's text, likely mis-anchored",
+                    "nearestBand=$best overlap=$bestOverlap " +
+                    "— stroke touches no line's letters",
             )
             return null
         }
-        touched += nearest
+        touched += best
     }
 
     // ONE SUBSTRING, NOT A REJOIN.

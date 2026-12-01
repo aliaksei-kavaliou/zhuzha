@@ -324,6 +324,19 @@ given; what follows is only the rule.
   that did work were only the ones tall enough to reach the phantom line. **A block whose
   renderer emits a leading spacer reports a top ABOVE its own text**, and the flag that
   cancels it is decided in one place: `RenderBlock(atPageTop = i == 0)`. (2026-11-19)
+- **A RING MUST TOUCH THE LETTERS, and it is measured against the piece ON THIS PAGE.**
+  (2026-12-01, Boox, page 36 of the payment book.) A line box carries its leading — at
+  28 sp on 17 sp type a third of it is white above the glyphs — so "covers half the box"
+  let a ring in the gap between paragraphs claim the next line. Coverage is now against
+  the letter band (baseline up `GLYPH_BAND_FRACTION` of the font size), and the near-miss
+  fallback takes only a line whose band the stroke actually overlaps; it used to reach
+  "the nearest line within a line height", ~78px. And a stroke is STORED in the whole
+  block's frame but must be MATCHED in the piece's: `skippedPx` is the head piece's
+  height with its 24dp of chrome, and a sentence cut re-wraps the continuation, so
+  measuring the whole block put every continuation line ~45px off. The dispatch site
+  shifts a copy of the stroke by `skippedPx` and hands the extractor `PageItem.block`.
+  Nothing stored moves. (`extractMarkedPassage`, for margin bars, still walks whole
+  blocks.)
 - **A mark rule is measured in LINES, never in pixels, and "is this a bar?" is asked ONCE.**
   `isMarginBar` answers it for the chip gate and for the extractor that chooses whole lines
   over words; they used to be two rules with two numbers and a one-row bar fell between them
@@ -623,8 +636,10 @@ chapter open. (2026-11-09)
       *Re-read now the cost has gone:* attempts 1 and 2 (`CHIP_CLOSE_SETTLE_MS`,
       `CHIP_CLOSE_REARM_MS`, the held-off re-enable) were written to fight this and may
       no longer earn their half-second of no ink.
-      *Still open from 2026-11-26:* `blockTextGeometry` measures RECAP/exercise as a framed
-      block, so an underline on a fence can store the wrong line's words.
+      *Fixed 2026-12-01, seen on the panel:* "460" in a TRY THIS raised the chip, and so
+      did rings in the white between and above its lines. Three causes, see the
+      "A ring must touch the LETTERS" rule. `blockTextGeometry` also stopped measuring
+      RECAP/exercise as the old framed box; that alone moved little on the reported page.
 
 - [x] **The two nights of uncommitted Boox fixes are committed** — `b15daed`
       (2026-11-28), with the underline-on-a-split fix confirmed on the glass. Still never
