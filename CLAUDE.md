@@ -73,6 +73,12 @@ accounts/sync/backend (never, unless this becomes a product).
 
 ## Where things stand (2026-11-10)
 
+**2026-12-01: v6 IS IN PRODUCTION REVIEW**, sent together with the countries (all) and the
+listing update (new 7-inch shelf/Ask/Translate shots, new phone shelf, the description with
+the shelf, translation and the zhuzh line). **v5 is spent**: it went to internal and was
+superseded the same day by a phone shelf fix. The day's fixes and the reason are in
+`docs/worklog.md` under 2026-12-01. Nothing else goes to the Console until Google answers.
+
 **2026-11-30: GOOGLE APPROVED PRODUCTION.** `compile-visibility` has now had its
 `/code-review` (high): nine findings, all confirmed against the code, eight fixed and #9
 (any announce bumps `pictureVersion`) left on purpose — badges are book-level. The same day
@@ -632,7 +638,8 @@ chapter open. (2026-11-09)
       own BUTTON never ghosted, and finger-draw mode (no driver at all) never ghosted.
       *Cost:* no drawing while a chip is up, and turning the pen off refreshes the page's
       ink regions as the chip opens (`overlay` stand-down) — measured one GC over
-      `Rect(168,151-1221,1150)` on top of the chip's own. Ask whether that blinks.
+      `Rect(168,151-1221,1150)` on top of the chip's own. **It does not blink** — seen on
+      the glass, v5 release, 2026-12-01.
       *Re-read now the cost has gone:* attempts 1 and 2 (`CHIP_CLOSE_SETTLE_MS`,
       `CHIP_CLOSE_REARM_MS`, the held-off re-enable) were written to fight this and may
       no longer earn their half-second of no ink.
@@ -724,6 +731,38 @@ chapter open. (2026-11-09)
       nothing. Undecided.
       *And:* the prompt asks, the code enforces — cap the length in both, or a model that
       writes six paragraphs will overflow whichever page prints it.
+
+- [ ] **A NEW BOOK CAN BORROW ITS EXAMPLES FROM THE READER'S OTHER BOOKS (Aliaksei,
+      2026-12-01).** Writing a Rust book after a payment-orchestrator book, the examples
+      should come from payments — a domain the reader already holds teaches faster than a
+      generic one. *Shape, not yet built:* **(1) No new store.** Every `course.json`
+      already carries `topic_prompt` and `prior_knowledge`; at creation, read the other
+      books and PROPOSE a line — "Draw examples from: payments and fintech (from
+      Architecting a payment orchestrator)". **(2) Visible and editable, never silent** — a
+      prefilled field on the new-book form the reader can change or clear, because a
+      cookery book should not fill up with card schemes and a book made for somebody else
+      should not carry its maker's interests. Stored per COURSE once chosen, fixed for the
+      book's life, like `language` and `units`. **(3) It steers EXAMPLES, not the subject**:
+      "when an example is needed and this domain fits, prefer it". **(4) Never quoted into
+      the book or the EPUB** — the same line as the jacket copy's rule (3); it is the
+      reader's background, not something to print on a page that gets shared. Rides with
+      the jacket-copy item: both add creation-time fields to `course.json` and both touch
+      the outline prompt.
+
+- [ ] **RESTORE ALL, AS ONE BUTTON (Aliaksei, 2026-12-01).** Backup already takes every
+      book in one tap. Restore is per book on purpose, because it OVERWRITES (design.md
+      §15). Moving to a fresh install is the case that design did not weigh: nothing on the
+      device to destroy, and nine books restored one at a time. Proposed: a "Restore all"
+      whose single confirm NAMES what it would overwrite — "Restore 9 books — 0 on this
+      device will be replaced" — so the fresh-install case is one tap and the destructive
+      case still says so.
+
+- [ ] **AFTER LAUNCH, SMALL (2026-12-01).** (a) The phone Ask screenshot still shows the
+      pre-11-28 15 sp type — cosmetic, reshoot whenever. (b) Gemini is not offered in every
+      country and the app now ships to all of them: check what writing a book says there
+      before a reader meets it — readers there can still read the bundled books. (c) The
+      new-book screen promises "10-30 seconds" for an outline that measured ~40 s and once
+      over a minute.
 
 - [ ] **A CHAPTER SWIPE THAT CANNOT ACT IS SILENT (measured 2026-11-23).** "Chapter switch
       works only in forward direction" is an accurate observation and neither half is a logic
