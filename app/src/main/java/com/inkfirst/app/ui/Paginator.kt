@@ -1670,6 +1670,18 @@ fun findPageContainingBlock(pages: List<List<PageItem>>, blocks: List<Block>, bl
 }
 
 /**
+ * [findPageContainingBlock], but keeping [hint] — the page already shown —
+ * whenever it still holds [blockIndex]. A block split across two pages is
+ * held by both, and only the caller knows which one the reader was on.
+ */
+fun pageForAnchor(pages: List<List<PageItem>>, blocks: List<Block>, blockIndex: Int, hint: Int): Int =
+    if (hint in pages.indices && pages[hint].any { it.index == blockIndex }) {
+        hint
+    } else {
+        findPageContainingBlock(pages, blocks, blockIndex)
+    }
+
+/**
  * The block index that identifies a page — what a bookmark stores, and what a
  * resume is resolved against.
  *

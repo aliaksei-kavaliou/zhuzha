@@ -91,6 +91,8 @@ class ChapterIllustrator(
         saveImage: (fileName: String, bytes: ByteArray) -> Unit,
         saveBrief: (String) -> Unit = {},
         chapterMarkdown: String = "",
+        /** See [drawTail]'s parameter of the same name. */
+        throwOnFailure: Boolean = false,
     ): String? {
         require(apiKey.isNotBlank()) { "apiKey must not be blank" }
         return try {
@@ -119,6 +121,7 @@ class ChapterIllustrator(
             System.err.println(
                 "cover for ${chapter.slug} failed: ${e::class.simpleName}: ${e.message}",
             )
+            if (throwOnFailure) throw e
             null
         }
     }
@@ -146,6 +149,15 @@ class ChapterIllustrator(
         coverBrief: String,
         coverImage: GeneratedImage?,
         saveImage: (fileName: String, bytes: ByteArray) -> Unit,
+        /**
+         * Rethrow a failure instead of logging it and returning null.
+         *
+         * A compile draws pictures on the side, and a picture that fails must
+         * not fail the chapter — so by default this swallows. A reader who
+         * asked for THIS picture is owed the reason: swallowed, a redraw with
+         * the network down ended as if it had worked (Boox, 2026-12-01).
+         */
+        throwOnFailure: Boolean = false,
     ): String? {
         require(apiKey.isNotBlank()) { "apiKey must not be blank" }
         if (coverBrief.isBlank() && coverImage == null) {
@@ -176,6 +188,7 @@ class ChapterIllustrator(
             System.err.println(
                 "tail for ${chapter.slug} failed: ${e::class.simpleName}: ${e.message}",
             )
+            if (throwOnFailure) throw e
             null
         }
     }

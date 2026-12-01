@@ -1738,8 +1738,13 @@ fun ReaderScreen(
                     confirmLabel = stringResource(R.string.redraw) + " · ${pictureCost(1)}",
                     onConfirm = {
                         confirmingRedraw = null
-                        store.deleteChapterPicture(c.slug, ch.slug, closing = closing)
-                        pictureVersion++
+                        // NOTHING IS DELETED HERE. The old picture used to go
+                        // before the new one was asked for, so a redraw with
+                        // the network down left the chapter with no picture
+                        // at all (Boox, 2026-12-01) — and, because the closing
+                        // picture is a page of its own, took that page away
+                        // and moved the reader. The draw replaces the file
+                        // when the new bytes are in hand; see drawChapterTail.
                         if (closing) {
                             drawChapterTail(
                                 course = c,
@@ -2303,9 +2308,24 @@ private fun PagedContent(
             // block appears on two pages, so "which page holds block 1" has
             // two answers, and turning the page set an anchor that resolved
             // straight back to the page you left.
+            // STAY ON THIS PAGE WHEN IT STILL HOLDS THE PLACE. Re-deriving
+            // from the anchor alone is ambiguous on a page that opens with a
+            // paragraph carried from the page before: with nothing else
+            // beginning there, the anchor IS that paragraph, and "the first
+            // page holding it" is the page before. So anything that
+            // repaginated — the closing picture arriving, here — moved the
+            // reader back a page (Boox, 2026-12-01, last page of chapter 1:
+            // block 237 carried over, then the picture). The page last shown
+            // is kept as a hint and wins whenever it still holds the anchor.
+            // Not keyed: it has to survive the `remember(pages)` below.
+            val shownPage = remember { intArrayOf(-1) }
             var pageIndex by remember(pages) {
-                mutableStateOf(findPageContainingBlock(pages, blocks, anchorBlockIndex).coerceAtLeast(0))
+                mutableStateOf(
+                    pageForAnchor(pages, blocks, anchorBlockIndex, hint = shownPage[0])
+                        .coerceAtLeast(0),
+                )
             }
+            shownPage[0] = pageIndex
             // Resync only for anchors that aren't already on this page — that
             // is what distinguishes an external jump from the echo of our own
             // page turn.
@@ -7207,9 +7227,16 @@ private fun drawChapterCover(
                     chapter = chapter,
                     apiKey = apiKey,
                     textModel = textModelFor(course, apiKeyStore),
-                    saveImage = { name, bytes -> store.saveFigure(course.slug, name, bytes) },
+                    // Replaced only once the new picture exists — see
+                    // drawChapterTail. This also takes the old brief, which
+                    // shares the name; saveBrief writes the new one after.
+                    saveImage = { name, bytes ->
+                        store.deleteChapterPicture(course.slug, chapter.slug, closing = false)
+                        store.saveFigure(course.slug, name, bytes)
+                    },
                     saveBrief = { brief -> store.saveCoverBrief(course.slug, chapter.slug, brief) },
                     chapterMarkdown = markdown,
+                    throwOnFailure = true,
                 )
                 onState(CompileState.Idle)
                 onDone()
@@ -7263,7 +7290,15 @@ private fun drawChapterTail(
                         bytes = coverFile.readBytes(),
                         mimeType = if (coverFile.extension == "jpg") "image/jpeg" else "image/png",
                     ),
-                    saveImage = { name, bytes -> store.saveFigure(course.slug, name, bytes) },
+                    // REPLACE ONLY WHEN THE NEW ONE IS IN HAND. The old file
+                    // goes first, whatever its extension, because a .png
+                    // beside an old .jpg would leave two pictures of one name
+                    // — but not a moment before the new bytes exist.
+                    saveImage = { name, bytes ->
+                        store.deleteChapterPicture(course.slug, chapter.slug, closing = true)
+                        store.saveFigure(course.slug, name, bytes)
+                    },
+                    throwOnFailure = true,
                 )
                 onState(CompileState.Idle)
                 onDone()
