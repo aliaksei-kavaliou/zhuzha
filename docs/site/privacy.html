@@ -31,16 +31,18 @@
 <body>
 <main>
 <h1>Zhuzha — Privacy Policy</h1>
-<p class="updated">Last updated: 9 October 2026</p>
+<p class="updated">Last updated: 2 December 2026</p>
 
 <p>Zhuzha is a reading app that compiles study books on your device. It has no server, no
-account, and no analytics. This policy describes what happens to your data, which is mostly:
-it stays on your device.</p>
+account, and no analytics of its own. This policy describes what happens to your data, which is
+mostly: it stays on your device.</p>
 
 <h2>What the developer collects</h2>
 <p><strong>Nothing.</strong> Zhuzha has no backend. The developer operates no server, receives no
-telemetry, runs no analytics or crash reporting SDK, and serves no advertising. There is no
+telemetry, runs no analytics or crash reporting of its own, and serves no advertising. There is no
 account to create and no way for the developer to identify you or see your books.</p>
+<p>One library inside the app does report to Google: the translation engine, Google ML Kit. What
+it sends, and why the developer never receives it, is under <strong>Translation</strong> below.</p>
 <p>The single exception is a content report, which only exists because you chose to send one, and
 which reaches the developer as an ordinary email from your own mail app. See
 <strong>Reporting content</strong> below.</p>
@@ -53,7 +55,8 @@ Google's own API when generating a book.</p>
 
 <h2>What is sent off the device, and to whom</h2>
 <p>To generate a book, Zhuzha sends text to <strong>Google's Gemini API</strong> using your API key.
-The app communicates with no other network service of any kind.</p>
+Apart from translation, described in the next section, the app contacts no other network
+service.</p>
 <p>What is sent:</p>
 <ul>
   <li>The topic, daily reading time and prior-knowledge description you type when creating a course</li>
@@ -68,6 +71,23 @@ and the Gemini API terms, not by this policy. Review them if that matters to you
 <a href="https://ai.google.dev/gemini-api/terms">ai.google.dev/gemini-api/terms</a></p>
 <p>Nothing is sent to the developer automatically. The one exception is a report you choose to
 send &mdash; see <strong>Reporting content</strong> below.</p>
+
+<h2>Translation</h2>
+<p>Translating a word or a passage is done on your device by <strong>Google ML Kit</strong>. The
+text you translate never leaves the device. Two things do go to Google:</p>
+<ul>
+  <li><strong>Language packs.</strong> The first time you translate between two languages, the app
+  asks before downloading the pack for that pair from Google.</li>
+  <li><strong>ML Kit's own diagnostics.</strong> ML Kit sends Google technical data about its use:
+  the device model and Android version, the app's name and version, the pair of languages, timings,
+  error codes, and an identifier tied to this installation of the app. Google uses it for
+  diagnostics and usage analytics, sends it over HTTPS, and says it does not pass it to third
+  parties.</li>
+</ul>
+<p>The developer never receives any of this and cannot see or delete it. ML Kit offers no switch
+to turn it off. Google describes
+this data in its <a href="https://developers.google.com/ml-kit/android-data-disclosure">ML Kit
+data disclosure</a>.</p>
 
 <h2>What stays on your device</h2>
 <p>Your books, chapters, pictures, notes, handwriting, questions, bookmarks and reading progress
@@ -100,7 +120,7 @@ switch them on.</p>
 <h2>Permissions</h2>
 <p>Zhuzha requests three permissions, and only the first is used by the app's own code:</p>
 <ul>
-  <li><strong><code>INTERNET</code></strong> — to reach the Gemini API. This is the only network use, and the Gemini API is the only host contacted.</li>
+  <li><strong><code>INTERNET</code></strong> — to reach the Gemini API, and for translation to fetch language packs and send ML Kit's diagnostics to Google (see <strong>Translation</strong>).</li>
   <li><strong><code>ACCESS_NETWORK_STATE</code></strong> and <strong><code>WAKE_LOCK</code></strong> — merged in by the Onyx stylus SDK that provides low-latency handwriting on Boox devices. Zhuzha's own code calls neither.</li>
 </ul>
 <p>It requests no access to contacts, location, camera, microphone, phone state, storage,
@@ -114,7 +134,9 @@ generative model, output is not guaranteed suitable for children.</p>
 <h2>Deleting your data</h2>
 <p>Deleting a book from the Library removes its files. Uninstalling the app removes all of its
 data from your device, including the stored API key. Backups you made to your own folder are not
-touched — delete those yourself.</p>
+touched — delete those yourself. Diagnostics ML Kit has already sent are held by Google, not the
+developer; uninstalling discards the installation identifier, so nothing sent afterwards is linked
+to it. See <a href="/delete">zhuzha.app/delete</a>.</p>
 
 <h2>Changes</h2>
 <p>If this policy changes, the date above changes with it.</p>
