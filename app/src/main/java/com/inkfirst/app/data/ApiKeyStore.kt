@@ -56,7 +56,23 @@ class ApiKeyStore(context: Context) {
     val isPersistent: Boolean get() = box != null
 
     init {
-        forgetOldStore(app)
+        // Set from the OLD store's existence, so it is said once, to the
+        // readers who updated across the change and nobody else: a fresh
+        // install never had the file. The flag is not a secret, so it is
+        // written plainly rather than sealed.
+        if (forgetOldStore(app)) prefs.edit().putBoolean(KEY_RESET_NOTICE, true).apply()
+    }
+
+    /**
+     * Whether to tell the reader, once, that this update made them enter
+     * their API key again. Answered false as soon as a key is set, so a
+     * reader who went straight to Settings is not told after the fact.
+     */
+    val owesKeyResetNotice: Boolean
+        get() = prefs.getBoolean(KEY_RESET_NOTICE, false) && getApiKey() == null
+
+    fun keyResetNoticeShown() {
+        prefs.edit().remove(KEY_RESET_NOTICE).apply()
     }
 
     /**
@@ -178,8 +194,13 @@ class ApiKeyStore(context: Context) {
          * file, the file holding its Tink keysets, and its master key in the
          * Keystore. Cheap and idempotent, so it runs on every open rather
          * than keeping a "done" flag that could itself get out of step.
+         *
+         * Returns whether the old values file was there — the one fact the
+         * reset notice needs.
          */
-        private fun forgetOldStore(app: Context) {
+        private fun forgetOldStore(app: Context): Boolean {
+            val existed = java.io.File(app.applicationInfo.dataDir, "shared_prefs/$OLD_PREFS_NAME.xml")
+                .exists()
             app.deleteSharedPreferences(OLD_PREFS_NAME)
             app.deleteSharedPreferences(OLD_KEYSETS_PREFS_NAME)
             try {
@@ -189,6 +210,7 @@ class ApiKeyStore(context: Context) {
                 // Tidying only; a leftover key entry costs nothing.
                 Log.w("Zhuzha", "could not remove the old master key: ${e.message}")
             }
+            return existed
         }
 
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
@@ -204,6 +226,7 @@ class ApiKeyStore(context: Context) {
         const val KEY_MODEL = "gemini_model"
         const val KEY_IMAGE_MODEL = "gemini_image_model"
         const val KEY_LANGUAGE = "preferred_language"
+        const val KEY_RESET_NOTICE = "key_reset_notice"
         const val DEFAULT_LANGUAGE = "English"
     }
 }

@@ -21,8 +21,11 @@ android {
         // closed track's first approved release, live since 2026-11-08; 4
         // followed on closed (2026-11-11). 5 went to internal on 2026-12-01
         // and was superseded the same day, before production: a phone showed
-        // a one-row shelf. 6 is the first production build.
-        versionCode = 6
+        // a one-row shelf. 6 went to production review on 2026-12-01 and
+        // was to be replaced in that review, before release, by 7: the
+        // Keystore key storage, the Ask panel fix and the corrected Data
+        // safety answers, so production starts on them.
+        versionCode = 7
         versionName = "0.1.0"
         // Whether Application installs Onyx's hidden-API exemption at all.
         // Default true. Build with -Pzhuzha.hiddenApiBypass=false to find out

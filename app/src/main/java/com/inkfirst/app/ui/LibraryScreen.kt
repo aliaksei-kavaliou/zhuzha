@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.inkfirst.app.R
+import com.inkfirst.app.data.ApiKeyStore
 import com.inkfirst.app.data.DemoBook
 import com.inkfirst.app.data.coursesRootFor
 import com.inkfirst.app.data.rememberCourseStore
@@ -83,6 +84,13 @@ fun LibraryScreen(
     // The book the reader has asked to remove, held until they confirm. Null
     // means no dialog is up.
     var pendingDelete by remember { mutableStateOf<CourseSummary?>(null) }
+
+    // Said once, to a reader whose update replaced the key's storage
+    // (2026-12-07) — see ApiKeyStore. The shelf is the one screen every
+    // reader passes through; nothing else in the app asks for a missing key
+    // until they try to use it.
+    val keys = remember { ApiKeyStore(context) }
+    var keyResetNotice by remember { mutableStateOf(keys.owesKeyResetNotice) }
 
     // Faces for the shelf, resolved once off the main thread. A miss is a
     // real answer — a book with no illustrated chapter yet has no face — so
@@ -202,6 +210,32 @@ fun LibraryScreen(
                 text = "Remove this book and everything in it" +
                     (if (loss.isEmpty()) "" else " — $loss") +
                     ". This cannot be undone.",
+                fontFamily = FontFamily.Serif,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+        }
+    }
+
+    if (keyResetNotice) {
+        val close = {
+            keys.keyResetNoticeShown()
+            keyResetNotice = false
+        }
+        InkDialog(
+            title = "Enter your API key again",
+            onDismiss = close,
+            confirmLabel = "Settings",
+            onConfirm = {
+                close()
+                onSettings()
+            },
+            dismissLabel = "Later",
+        ) {
+            Text(
+                text = "This update changed how your Gemini API key is kept on this device, " +
+                    "and the old copy could not come across. Your books are untouched. " +
+                    "Enter the key once more in Settings to write new books and ask questions.",
                 fontFamily = FontFamily.Serif,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,

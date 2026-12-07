@@ -757,7 +757,7 @@ chapter open. (2026-11-09)
       device will be replaced" — so the fresh-install case is one tap and the destructive
       case still says so.
 
-- [ ] **A LONG ASK ANSWER OPENS AT ITS END (Aliaksei, 2026-12-07).** When the answer is
+- [x] **A LONG ASK ANSWER OPENS AT ITS END (Aliaksei, 2026-12-07)** — *narrow fix built for v7, NOT yet seen on the panel; the paginator proposal below stays open.* When the answer is
       taller than the panel, the reader lands on its last lines and has to page back up to
       find where it starts. *Cause, from reading `ChatPanel.kt` (not yet seen on the panel):*
       the feed is a `LazyColumn` with `reverseLayout = true`, and on every new row
