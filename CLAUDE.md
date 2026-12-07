@@ -911,6 +911,18 @@ chapter open. (2026-11-09)
       kotlinx.serialization and the Onyx SDK, and a mis-shrunk release fails at RUNTIME
       where no unit test here would catch it. Its own piece of work, with eyes on the
       device. Not while the closed-testing clock is running.
+      *It is also the fix for the Onyx SDK's dependencies (checked 2026-12-07, statically,
+      by scanning the AARs' class files).* `onyxsdk-pen` drags in `onyxsdk-base`, and with
+      it Retrofit, okhttp, commons-text 1.4, zip4j, fst/javassist, eventbus and more — all
+      shipped, none needed. **No network from the code we call:** the SDK's only HTTP code is
+      its firmware-update package (`sdk/firmware/*`, `OnyxOTAService`) and
+      `ClusterHost`/`ServerInfo` in base, and nothing in pen, device or baselite references
+      either; `NetworkUtil` in device only reads connectivity state. Our manifest already
+      strips the SDK's extra permissions (the shipped one asks for INTERNET, network state
+      and wake lock). **Do not exclude the libraries by hand:** pen leans on base classes
+      heavily, and a wrong exclusion is a `NoClassDefFoundError` that only a stylus on the
+      glass finds — R8 answers the same question by reachability. Not proved: reflection,
+      and what the SDK does at runtime; a per-UID traffic check on the Boox would settle it.
 
 - [x] **THE SHELF IS ANSWERED ON E-INK — all five questions closed (2026-11-21).**
       The 2 dp board rule reads as a shelf, ink vs muted is clean through dithering, the
