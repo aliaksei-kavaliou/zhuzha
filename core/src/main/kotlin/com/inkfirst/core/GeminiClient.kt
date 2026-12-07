@@ -19,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.net.ConnectException
 import java.net.UnknownHostException
 import java.nio.channels.UnresolvedAddressException
@@ -126,6 +127,31 @@ class GeminiHttpException(
     val status: Int? = null,
     val body: String? = null,
 ) : RuntimeException(message)
+
+/**
+ * What a Gemini error body is worth logging: its `status` and `message`, the
+ * message capped at [ERROR_MESSAGE_LOG_CAP] characters and kept to one line.
+ * A body that is not the usual JSON shape logs its LENGTH, not its text —
+ * an unknown payload is exactly the one nobody has checked is safe to keep.
+ */
+internal fun geminiErrorSummary(body: String): String {
+    val error = try {
+        (Json.parseToJsonElement(body) as? JsonObject)?.get("error") as? JsonObject
+    } catch (e: Exception) {
+        null
+    } ?: return "body=<${body.length} chars, not a Gemini error>"
+    // jsonPrimitive.content unwraps a JSON string without its quotes;
+    // a field that is missing or not a string simply comes out null.
+    fun field(name: String): String? = (error[name] as? JsonPrimitive)?.content
+    val status = field("status") ?: "?"
+    val message = field("message")
+        ?.replace(Regex("\\s+"), " ")
+        ?.take(ERROR_MESSAGE_LOG_CAP)
+        ?: ""
+    return "status=$status message=\"$message\""
+}
+
+internal const val ERROR_MESSAGE_LOG_CAP = 200
 
 /**
  * Real Gemini REST client. Talks to generativelanguage.googleapis.com.
@@ -332,9 +358,16 @@ class KtorGeminiClient(
 
         if (!response.status.isSuccess()) {
             val fullBody = response.bodyAsText()
-            // Print unabridged to stderr — lands in Android logcat under "System.err"
-            // when running on device, so `adb logcat -s System.err:E` shows the full body.
-            System.err.println("Gemini HTTP ${response.status.value} url=$url body=$fullBody")
+            // Only Google's one-line reason goes to the log, never the body.
+            // stderr is logcat, and logcat is what the device's diagnostic
+            // log keeps — a file the reader may Share with somebody. The
+            // body's `details` are Google's to fill with whatever they like,
+            // and nothing here needs them: the reader is answered from the
+            // status code alone (geminiErrorLabel). The whole body still
+            // rides on the exception for anything that wants to look.
+            System.err.println(
+                "Gemini HTTP ${response.status.value} url=$url ${geminiErrorSummary(fullBody)}",
+            )
             throw GeminiHttpException(
                 "Gemini request failed: HTTP ${response.status.value}",
                 status = response.status.value,
