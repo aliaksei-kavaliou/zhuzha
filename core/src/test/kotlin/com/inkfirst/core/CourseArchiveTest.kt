@@ -50,7 +50,7 @@ class CourseArchiveTest {
         assertTrue(packed.failed.isEmpty())
 
         val restored = File(tmp, "restored").apply { mkdirs() }
-        val out = CourseArchive.unpack(ByteArrayInputStream(bytes.toByteArray()), LocalFileTree(restored))
+        val out = CourseArchive.unpack(ByteArrayInputStream(bytes.toByteArray()), "kotlin", LocalFileTree(restored))
 
         assertEquals(3, out.files)
         assertTrue(out.failed.isEmpty())
@@ -276,13 +276,55 @@ class CourseArchiveTest {
         }
         val here = File(tmp, "here").apply { mkdirs() }
 
-        val out = CourseArchive.unpack(ByteArrayInputStream(bytes.toByteArray()), LocalFileTree(here))
+        val out = CourseArchive.unpack(ByteArrayInputStream(bytes.toByteArray()), "kotlin", LocalFileTree(here))
 
         assertEquals(1, out.files)
         assertEquals(1, out.failed.size)
         assertEquals("../../escaped.md", out.failed[0].path)
         assertFalse(File(tmp, "escaped.md").exists())
         assertFalse(File(here.parentFile.parentFile, "escaped.md").exists())
+    }
+
+    @Test
+    fun `an archive cannot write over a different book`(@TempDir tmp: File) {
+        // A safe path can still be the wrong book: kotlin.zip naming
+        // rust/course.json stays inside the courses root and replaces a book
+        // the restore dialog never mentioned.
+        val bytes = ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bytes).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("rust/course.json"))
+            zip.write("tampered".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(java.util.zip.ZipEntry("kotlin/course.json"))
+            zip.write("{}".toByteArray())
+            zip.closeEntry()
+        }
+        val here = File(tmp, "here").apply { mkdirs() }
+        here.put("rust/course.json", "original")
+
+        val out = CourseArchive.unpack(ByteArrayInputStream(bytes.toByteArray()), "kotlin", LocalFileTree(here))
+
+        assertEquals(1, out.files)
+        assertEquals(listOf("rust/course.json"), out.failed.map { it.path })
+        assertEquals("original", File(here, "rust/course.json").readText())
+        assertEquals("{}", File(here, "kotlin/course.json").readText())
+    }
+
+    @Test
+    fun `a book name is a prefix only up to its slash`(@TempDir tmp: File) {
+        // "kotlin" must not let "kotlin-advanced/..." through.
+        val bytes = ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bytes).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("kotlin-advanced/course.json"))
+            zip.write("tampered".toByteArray())
+            zip.closeEntry()
+        }
+        val here = File(tmp, "here").apply { mkdirs() }
+
+        val out = CourseArchive.unpack(ByteArrayInputStream(bytes.toByteArray()), "kotlin", LocalFileTree(here))
+
+        assertEquals(0, out.files)
+        assertFalse(File(here, "kotlin-advanced/course.json").exists())
     }
 
     @Test

@@ -757,6 +757,19 @@ chapter open. (2026-11-09)
       device will be replaced" — so the fresh-install case is one tap and the destructive
       case still says so.
 
+- [ ] **A LONG ASK ANSWER OPENS AT ITS END (Aliaksei, 2026-12-07).** When the answer is
+      taller than the panel, the reader lands on its last lines and has to page back up to
+      find where it starts. *Cause, from reading `ChatPanel.kt` (not yet seen on the panel):*
+      the feed is a `LazyColumn` with `reverseLayout = true`, and on every new row
+      `scrollToItem(0)` pins the BOTTOM of the newest row to the bottom of the viewport. Fine
+      for a short answer; for a long one the bottom is the end. The fix is to land on the
+      answer's FIRST line when it arrives — its top at the top of the viewport.
+      *His proposal:* go further and replace the jump-a-screenful paging with the reader's
+      paginator, so the Ask panel is pages like the book. Not decided. It would bring the
+      pagination standing rules with it (measure from the same style, no estimate
+      independent of its renderer), and the feed is a conversation that grows while it is
+      open — so "nothing a reader does may repaginate" needs restating for it.
+
 - [ ] **AFTER LAUNCH, SMALL (2026-12-01).** (a) The phone Ask screenshot still shows the
       pre-11-28 15 sp type — cosmetic, reshoot whenever. (b) Gemini is not offered in every
       country and the app now ships to all of them: check what writing a book says there

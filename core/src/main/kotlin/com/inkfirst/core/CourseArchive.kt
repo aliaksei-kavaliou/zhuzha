@@ -154,9 +154,17 @@ object CourseArchive {
      * `../../somewhere` and nothing in the format forbids it; these archives
      * are written by this app, but they sit in a folder the reader can edit
      * and a restore is the one path that writes into the courses tree.
+     *
+     * And every entry must sit under `"$book/"`, the book the reader asked
+     * for. A safe path is not enough: `a.zip` naming `b/course.json` stays
+     * inside the courses root and still writes over a DIFFERENT book — one
+     * the confirm dialog never named, so nobody agreed to lose it. Pack only
+     * ever writes one book's files into its archive, so a genuine backup
+     * never has such an entry.
      */
     fun unpack(
         input: InputStream,
+        book: String,
         to: FileTree,
         onFile: (String) -> Unit = {},
     ): Unpacked {
@@ -174,6 +182,11 @@ object CourseArchive {
             }
             if (!isSafePath(path)) {
                 failed += CourseBackup.Failure(path, "not a name this backup would have written")
+                zip.closeEntry()
+                continue
+            }
+            if (!path.startsWith("$book/")) {
+                failed += CourseBackup.Failure(path, "belongs to another book, not $book")
                 zip.closeEntry()
                 continue
             }
@@ -236,7 +249,13 @@ object CourseArchive {
         return total
     }
 
-    private fun isSafePath(path: String): Boolean {
+    /**
+     * Whether [path] is a relative name a backup could have written: no
+     * root, no drive, no backslash, no `.` or `..` and no empty segment.
+     * Internal because both restore paths ask it — this one, and
+     * [CourseBackup.run] for the loose files an older backup wrote.
+     */
+    internal fun isSafePath(path: String): Boolean {
         if (path.isEmpty() || path.startsWith("/") || path.startsWith("\\")) return false
         if (path.contains('\\')) return false
         if (path.contains(':')) return false

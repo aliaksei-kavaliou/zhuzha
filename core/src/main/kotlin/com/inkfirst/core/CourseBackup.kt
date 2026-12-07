@@ -131,6 +131,17 @@ object CourseBackup {
         val failed = mutableListOf<Failure>()
 
         plan.copy.forEach { entry ->
+            // The listing came from the far end, and a document provider
+            // names files however it likes. A name that climbs out with `..`
+            // must not be written: on a restore [to] is the courses tree.
+            // Same rule, same function as the zip path, so the two restores
+            // cannot drift apart.
+            if (!CourseArchive.isSafePath(entry.path)) {
+                failed += Failure(entry.path, "not a name this backup would have written")
+                done++
+                onProgress(done, total)
+                return@forEach
+            }
             try {
                 val content = from.read(entry.path)
                 to.write(entry.path, content)
@@ -339,7 +350,7 @@ object CourseBackup {
         return try {
             var done = 0
             val out = from.readStream(file).use { stream ->
-                CourseArchive.unpack(stream, to) {
+                CourseArchive.unpack(stream, book, to) {
                     done++
                     onProgress(done)
                 }

@@ -177,6 +177,35 @@ class CourseBackupTest {
     }
 
     @Test
+    fun `a loose restore refuses a name that climbs out`(@TempDir tmp: File) {
+        // The far end is a document provider, and it names files however it
+        // likes. On a restore the destination is the courses tree itself.
+        val courses = File(tmp, "root/courses").apply { mkdirs() }
+        val far = object : FileTree {
+            override fun list() = listOf(
+                entry("kotlin/course.json"),
+                entry("kotlin/../../escaped.md"),
+                entry("kotlin/./chapters/01.md"),
+            )
+
+            override fun read(path: String): ByteArray = "x".toByteArray()
+
+            override fun write(path: String, bytes: ByteArray) = Unit
+        }
+
+        val report = CourseBackup.copy(far, LocalFileTree(courses), CourseBackup.Mode.OVERWRITE)
+
+        assertEquals(1, report.copied)
+        assertEquals(
+            listOf("kotlin/../../escaped.md", "kotlin/./chapters/01.md"),
+            report.failed.map { it.path },
+        )
+        assertFalse(File(tmp, "escaped.md").exists())
+        assertFalse(File(tmp, "root/escaped.md").exists())
+        assertTrue(File(courses, "kotlin/course.json").exists())
+    }
+
+    @Test
     fun `coursesIn lists slugs by their course json`(@TempDir tmp: File) {
         val backup = File(tmp, "backup").apply { mkdirs() }
         backup.put("kotlin/course.json", "{}")
