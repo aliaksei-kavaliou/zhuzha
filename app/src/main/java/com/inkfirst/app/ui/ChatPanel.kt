@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -75,6 +76,7 @@ import com.inkfirst.core.QaGenerator
 import com.inkfirst.core.QaTranscript
 import com.inkfirst.core.ReportedContent
 import com.inkfirst.core.parseInlines
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -320,11 +322,40 @@ fun ChatPanel(
                 error?.let { add(ChatRow.Problem(it)) }
             }
 
+            // The newest row is index 0 of the reversed list, rows.last().
+            val newestAnswer = (rows.lastOrNull() as? ChatRow.Answer)?.text
+
             // A new turn arrives at index 0 of the reversed list, which is
-            // exactly where the list is already sitting — so this is a no-op
-            // in the common case and only does work if the reader had paged
-            // up to read something older.
-            LaunchedEffect(rows.size) { listState.scrollToItem(0) }
+            // exactly where the list is already sitting — so the first scroll
+            // is a no-op in the common case and only does work if the reader
+            // had paged up to read something older.
+            //
+            // But "sitting at index 0" means the BOTTOM of the newest row is
+            // at the bottom of the panel, and an answer taller than the panel
+            // then opens on its last lines — the reader had to page back up
+            // to find where it starts (Aliaksei, 2026-12-07). So when the
+            // newest row is an answer that does not fit, its first line goes
+            // to the top instead; paging down (showNewer) reads on from there.
+            //
+            // Keyed on the answer text as well as the count: the answer
+            // REPLACES the "Thinking…" row, so the count does not change when
+            // it lands and a count-only key never saw it arrive.
+            LaunchedEffect(rows.size, newestAnswer) {
+                listState.scrollToItem(0)
+                if (newestAnswer == null) return@LaunchedEffect
+                // The row's height exists only once it has been measured, so
+                // wait for the layout that contains it rather than guess.
+                val info = snapshotFlow { listState.layoutInfo }
+                    .first { layout -> layout.visibleItemsInfo.any { it.index == 0 } }
+                val row = info.visibleItemsInfo.first { it.index == 0 }
+                val room = info.viewportSize.height -
+                    info.beforeContentPadding - info.afterContentPadding
+                val overflow = row.size - room
+                // In a reversed list the offset is how much of item 0 sits
+                // below the bottom edge — pushing exactly the overflow down
+                // there brings its top line to the top of the panel.
+                if (overflow > 0) listState.scrollToItem(0, overflow)
+            }
 
             LazyColumn(
                 state = listState,
