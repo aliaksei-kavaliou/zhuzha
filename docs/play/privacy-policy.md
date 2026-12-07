@@ -24,7 +24,7 @@ mail app. See **Reporting content** below.
 ## Your API key
 
 Zhuzha requires you to supply your own Google Gemini API key. It is stored
-encrypted on your device, in the Android Keystore via EncryptedSharedPreferences.
+encrypted on your device, under a key held in the Android Keystore.
 It is never written to a plain file, never included in a backup made by the app,
 and never transmitted anywhere except to Google's own API when generating a
 book.

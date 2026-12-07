@@ -2,53 +2,99 @@ package com.inkfirst.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Log
 import java.io.IOException
 import java.security.GeneralSecurityException
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import java.security.KeyStore
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import com.inkfirst.core.DEFAULT_GEMINI_IMAGE_MODEL
 import com.inkfirst.core.DEFAULT_GEMINI_MODEL
 
 /**
- * Keys live in EncryptedSharedPreferences — file is AES-256-GCM encrypted at rest,
- * backed by an Android Keystore-held master key. Never write the key to logs or
- * to plain files.
+ * The reader's Gemini key and the few settings stored beside it.
+ *
+ * Each value is sealed with AES-256-GCM ([SecretBox]) under a key that lives
+ * in the Android Keystore and never leaves it — the app can ask the Keystore
+ * to encrypt and decrypt, but cannot read the key out. What lands in the
+ * SharedPreferences file is only ciphertext. Never write the API key to logs
+ * or to plain files.
+ *
+ * This replaced androidx `security-crypto` (EncryptedSharedPreferences) on
+ * 2026-12-07, because that library is deprecated. Its file is DELETED, not
+ * migrated — migrating would mean keeping the deprecated library around to
+ * read it — so a reader updating across this change enters their key once
+ * more, and the model and language settings go back to their defaults.
  */
 class ApiKeyStore(context: Context) {
 
     private val app = context.applicationContext
 
-    /**
-     * Null when the encrypted store could not be opened at all — see [open].
-     */
-    private val prefs: SharedPreferences? = open(app, retry = true)
+    /** Null when the Keystore would not give us a key — see [openBox]. */
+    private val box: SecretBox? = openBox()
+
+    private val prefs: SharedPreferences =
+        app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /**
-     * Used only when [prefs] is null, and deliberately NOT persisted: a key
+     * Used only when [box] is null, and deliberately NOT persisted: a key
      * typed into this session works, and is forgotten when the process ends.
      *
-     * The alternative — falling back to plain SharedPreferences — would store
-     * the one secret this app holds in cleartext to avoid an inconvenience.
+     * The alternative — storing it without encryption — would put the one
+     * secret this app holds in cleartext to avoid an inconvenience.
      * Forgetting it is the honest failure.
      */
     private val sessionOnly = mutableMapOf<String, String>()
 
     /**
      * Whether anything written here will survive a restart. False means the
-     * device's Keystore would not give us a master key; the reader needs
-     * telling, or they will re-enter an API key every morning and wonder why.
+     * device's Keystore would not give us a key; the reader needs telling,
+     * or they will re-enter an API key every morning and wonder why.
      */
-    val isPersistent: Boolean get() = prefs != null
+    val isPersistent: Boolean get() = box != null
 
-    private fun read(key: String): String? = prefs?.getString(key, null) ?: sessionOnly[key]
+    init {
+        forgetOldStore(app)
+    }
+
+    /**
+     * A value that will not open — the Keystore entry was wiped by a
+     * lock-screen change or a restore, or the file was edited — is treated
+     * as never set, and removed so it is not tried again on every read.
+     */
+    private fun read(key: String): String? {
+        val b = box ?: return sessionOnly[key]
+        val sealed = prefs.getString(key, null) ?: return null
+        return b.open(key, sealed) ?: run {
+            Log.w("Zhuzha", "stored $key could not be opened; dropping it")
+            prefs.edit().remove(key).apply()
+            null
+        }
+    }
 
     private fun write(key: String, value: String) {
-        if (prefs != null) prefs.edit().putString(key, value).apply() else sessionOnly[key] = value
+        val b = box
+        if (b == null) {
+            sessionOnly[key] = value
+            return
+        }
+        val sealed = try {
+            b.seal(key, value)
+        } catch (e: GeneralSecurityException) {
+            // The Keystore can refuse at use time as well as at open time.
+            // Keep it for the session rather than lose it or store it plain.
+            Log.w("Zhuzha", "could not seal $key: ${e.message}")
+            sessionOnly[key] = value
+            return
+        }
+        prefs.edit().putString(key, sealed).apply()
     }
 
     private fun drop(key: String) {
-        if (prefs != null) prefs.edit().remove(key).apply() else sessionOnly.remove(key)
+        sessionOnly.remove(key)
+        prefs.edit().remove(key).apply()
     }
 
     fun getApiKey(): String? = read(KEY_API)?.ifBlank { null }
@@ -75,7 +121,7 @@ class ApiKeyStore(context: Context) {
         write(KEY_IMAGE_MODEL, value.trim().ifEmpty { DEFAULT_GEMINI_IMAGE_MODEL })
     }
 
-    /** Default language pre-filled on the New Course form. Not encrypted-secret but shares the same prefs file. */
+    /** Default language pre-filled on the New Course form. Not a secret, but stored beside the key. */
     fun getPreferredLanguage(): String =
         read(KEY_LANGUAGE)?.ifBlank { null } ?: DEFAULT_LANGUAGE
 
@@ -86,45 +132,74 @@ class ApiKeyStore(context: Context) {
     private companion object {
 
         /**
-         * Opening the encrypted store CAN FAIL, and used to take the app with
-         * it: this ran in a property initializer with no catch, so the whole
-         * object failed to construct and Settings crashed every time it was
-         * opened — with the key unreadable and no way to enter a new one.
+         * Opening the Keystore CAN FAIL, and the version before this one took
+         * the app with it: Settings crashed every time it was opened, with
+         * the key unreadable and no way to enter a new one.
          *
-         * The master key lives in the Android Keystore, and that entry goes
-         * away on a lock-screen change, on a restore that brings back files
-         * but not Keystore entries, and on OEM firmware quirks. A Boox is
-         * modified AOSP, which is exactly where to expect the last of those.
-         *
-         * So: try, and on a crypto or IO failure delete the unreadable file
-         * and try once more. A deleted file costs the reader their API key,
-         * which they can re-enter; a crash costs them the app.
+         * The Keystore entry goes away on a lock-screen change, on a restore
+         * that brings back files but not Keystore entries, and on OEM firmware
+         * quirks — and a Boox is modified AOSP, which is exactly where to
+         * expect the last of those. So: get the key, or make one; if even
+         * that fails, return null and run session-only.
          */
-        private fun open(app: Context, retry: Boolean): SharedPreferences? = try {
-            val masterKey = MasterKey.Builder(app)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                app,
-                PREFS_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
+        private fun openBox(): SecretBox? = try {
+            SecretBox(keystoreKey(), keyChoosesIv = true)
         } catch (e: GeneralSecurityException) {
-            recover(app, retry, e)
+            Log.w("Zhuzha", "keystore unavailable: ${e.message}")
+            null
         } catch (e: IOException) {
-            recover(app, retry, e)
+            Log.w("Zhuzha", "keystore unavailable: ${e.message}")
+            null
         }
 
-        private fun recover(app: Context, retry: Boolean, cause: Exception): SharedPreferences? {
-            Log.w("Zhuzha", "encrypted prefs unreadable: ${cause.message}")
-            if (!retry) return null
-            app.deleteSharedPreferences(PREFS_NAME)
-            return open(app, retry = false)
+        private fun keystoreKey(): SecretKey {
+            val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+
+            // No user authentication: the app must read the key on every
+            // open without a PIN prompt. What protects it is that the key
+            // material cannot leave the Keystore and the file is private
+            // to this app.
+            val spec = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+                .apply { init(spec) }
+                .generateKey()
         }
 
-        const val PREFS_NAME = "inkfirst_secrets"
+        /**
+         * Removes what EncryptedSharedPreferences left behind: its values
+         * file, the file holding its Tink keysets, and its master key in the
+         * Keystore. Cheap and idempotent, so it runs on every open rather
+         * than keeping a "done" flag that could itself get out of step.
+         */
+        private fun forgetOldStore(app: Context) {
+            app.deleteSharedPreferences(OLD_PREFS_NAME)
+            app.deleteSharedPreferences(OLD_KEYSETS_PREFS_NAME)
+            try {
+                val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+                if (store.containsAlias(OLD_MASTER_KEY_ALIAS)) store.deleteEntry(OLD_MASTER_KEY_ALIAS)
+            } catch (e: Exception) {
+                // Tidying only; a leftover key entry costs nothing.
+                Log.w("Zhuzha", "could not remove the old master key: ${e.message}")
+            }
+        }
+
+        const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val KEY_ALIAS = "zhuzha_settings_key"
+        const val PREFS_NAME = "zhuzha_settings"
+
+        // What androidx security-crypto used, by its own defaults.
+        const val OLD_PREFS_NAME = "inkfirst_secrets"
+        const val OLD_KEYSETS_PREFS_NAME = "__androidx_security_crypto_encrypted_prefs__"
+        const val OLD_MASTER_KEY_ALIAS = "_androidx_security_master_key_"
+
         const val KEY_API = "gemini_api_key"
         const val KEY_MODEL = "gemini_model"
         const val KEY_IMAGE_MODEL = "gemini_image_model"

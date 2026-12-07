@@ -29,7 +29,7 @@ Name: **Zhuzha**, Aliaksei's dog — black with a white chest, which is the whol
 
 ## Architecture decisions (already made — don't relitigate without asking)
 
-1. **No backend.** Single Android app. Gemini API called directly from the device with the user's own API key (entered in settings, stored in Android Keystore/EncryptedSharedPreferences — never in files or git). BYO-key keeps costs zero and makes open-sourcing trivial.
+1. **No backend.** Single Android app. Gemini API called directly from the device with the user's own API key (entered in settings, sealed with AES-GCM under an Android Keystore key, `ApiKeyStore` — never in plain files or git; EncryptedSharedPreferences was dropped 2026-12-07 as deprecated). BYO-key keeps costs zero and makes open-sourcing trivial.
 2. **Local-first, plain files.** Courses live on disk as inspectable files: generated chapters as Markdown/HTML, outline + progress as JSON, ink strokes (later) in a simple custom JSON format. SQLite only for indexing/metadata if needed. Rationale: user's study material must be greppable, backupable, and readable in 10 years even if the app dies.
 3. **Generation logic in its own Gradle module** (`:core` or similar), separate from UI. Not because a backend is planned (it isn't), but so the door stays open and the code stays testable.
 4. **Stack: Kotlin + Jetpack Compose.** Native Android. No KMP, no Flutter (Flutter fights e-ink rendering).
