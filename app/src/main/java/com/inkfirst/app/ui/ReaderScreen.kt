@@ -82,7 +82,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
@@ -2184,7 +2183,7 @@ private fun PagedContent(
         figureBitmaps.getOrPut(src) {
             val slug = course?.slug
             val file = if (slug == null) null else store.figureFile(slug, src)
-            file?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
+            file?.let { decodeGreyscale(it.absolutePath) }
         }
     }
     // Cheap existence check for the paginator — a stat, not a decode.
@@ -2201,7 +2200,7 @@ private fun PagedContent(
         badgeBitmaps.getOrPut(kind) {
             val slug = course?.slug
             val file = if (slug == null) null else store.badgeFile(slug, kind)
-            file?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
+            file?.let { decodeGreyscale(it.absolutePath) }
         }
     }
     val hasBadge: (String) -> Boolean = { kind ->
@@ -6991,7 +6990,7 @@ private suspend fun illustrateChapter(
         maxFigures = maxFigures,
         only = only,
         onProgress = { done, total -> onState(CompileState.Illustrating(done, total, PictureWork.FIGURES)) },
-        saveImage = { fileName, bytes -> store.saveFigure(course.slug, fileName, bytes) },
+        saveImage = { fileName, bytes -> store.saveFigure(course.slug, fileName, greyscaleImageBytes(bytes)) },
     )
     if (result.generated > 0) {
         store.saveChapter(course.slug, chapter.slug, result.markdown)
@@ -7093,7 +7092,7 @@ private fun drawCourseBadges(
                             )
                         }
                     },
-                    saveImage = { kind, ext, bytes -> store.saveBadge(course.slug, kind, ext, bytes) },
+                    saveImage = { kind, ext, bytes -> store.saveBadge(course.slug, kind, ext, greyscaleImageBytes(bytes)) },
                 )
                 store.saveMascot(course.slug, result.mascot)
                 onState(CompileState.Idle)
@@ -7159,7 +7158,7 @@ private suspend fun drawChapterPictures(
             chapter = chapter,
             apiKey = apiKey,
             textModel = textModel,
-            saveImage = { name, bytes -> store.saveFigure(course.slug, name, bytes) },
+            saveImage = { name, bytes -> store.saveFigure(course.slug, name, greyscaleImageBytes(bytes)) },
             saveBrief = { brief -> store.saveCoverBrief(course.slug, chapter.slug, brief) },
             chapterMarkdown = markdown,
         )
@@ -7179,7 +7178,7 @@ private suspend fun drawChapterPictures(
             bytes = cover.readBytes(),
             mimeType = if (cover.extension == "jpg") "image/jpeg" else "image/png",
         ),
-        saveImage = { name, bytes -> store.saveFigure(course.slug, name, bytes) },
+        saveImage = { name, bytes -> store.saveFigure(course.slug, name, greyscaleImageBytes(bytes)) },
     )
 }
 
@@ -7232,7 +7231,7 @@ private fun drawChapterCover(
                     // shares the name; saveBrief writes the new one after.
                     saveImage = { name, bytes ->
                         store.deleteChapterPicture(course.slug, chapter.slug, closing = false)
-                        store.saveFigure(course.slug, name, bytes)
+                        store.saveFigure(course.slug, name, greyscaleImageBytes(bytes))
                     },
                     saveBrief = { brief -> store.saveCoverBrief(course.slug, chapter.slug, brief) },
                     chapterMarkdown = markdown,
@@ -7296,7 +7295,7 @@ private fun drawChapterTail(
                     // — but not a moment before the new bytes exist.
                     saveImage = { name, bytes ->
                         store.deleteChapterPicture(course.slug, chapter.slug, closing = true)
-                        store.saveFigure(course.slug, name, bytes)
+                        store.saveFigure(course.slug, name, greyscaleImageBytes(bytes))
                     },
                     throwOnFailure = true,
                 )
@@ -7512,7 +7511,7 @@ internal fun compileChapter(
                                     )
                                 }
                             },
-                            saveImage = { kind, ext, bytes -> store.saveBadge(course.slug, kind, ext, bytes) },
+                            saveImage = { kind, ext, bytes -> store.saveBadge(course.slug, kind, ext, greyscaleImageBytes(bytes)) },
                         ).also { store.saveMascot(course.slug, it.mascot) }
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {

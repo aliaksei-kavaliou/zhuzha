@@ -44,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -930,7 +929,7 @@ private fun thumbnail(file: File?): ImageBitmap? {
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= FACE_DECODE_PX) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        BitmapFactory.decodeFile(file.absolutePath, options)?.asImageBitmap()
+        decodeGreyscale(file.absolutePath, options)
     }.getOrNull()
 }
 
