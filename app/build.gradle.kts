@@ -24,8 +24,10 @@ android {
         // a one-row shelf. 6 went to production review on 2026-12-01 and
         // was to be replaced in that review, before release, by 7: the
         // Keystore key storage, the Ask panel fix and the corrected Data
-        // safety answers, so production starts on them.
-        versionCode = 7
+        // safety answers, so production starts on them. In the end 6 was
+        // approved and auto-published first (2026-12-08) and 7 followed it.
+        // 8: R8, greyscale pictures, the Contents measure fix.
+        versionCode = 8
         versionName = "0.1.0"
         // Whether Application installs Onyx's hidden-API exemption at all.
         // Default true. Build with -Pzhuzha.hiddenApiBypass=false to find out
