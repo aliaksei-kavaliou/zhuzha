@@ -332,10 +332,14 @@ fun ChatPanel(
             //
             // But "sitting at index 0" means the BOTTOM of the newest row is
             // at the bottom of the panel, and an answer taller than the panel
-            // then opens on its last lines — the reader had to page back up
-            // to find where it starts (Aliaksei, 2026-12-07). So when the
-            // newest row is an answer that does not fit, its first line goes
-            // to the top instead; paging down (showNewer) reads on from there.
+            // then opened on its last lines (Aliaksei, 2026-12-07). Putting
+            // the ANSWER's first line at the top fixed that and cut it off
+            // from what it answers (seen on the Boox, 2026-12-08). So when the
+            // turn does not fit, its START goes to the top: the question, and
+            // the passage above it too while those two take no more than half
+            // the panel — a long passage would push the answer off the page,
+            // and the answer is what the reader is waiting for. Paging down
+            // (showNewer) reads on from there.
             //
             // Keyed on the answer text as well as the count: the answer
             // REPLACES the "Thinking…" row, so the count does not change when
@@ -343,18 +347,47 @@ fun ChatPanel(
             LaunchedEffect(rows.size, newestAnswer) {
                 listState.scrollToItem(0)
                 if (newestAnswer == null) return@LaunchedEffect
-                // The row's height exists only once it has been measured, so
-                // wait for the layout that contains it rather than guess.
-                val info = snapshotFlow { listState.layoutInfo }
-                    .first { layout -> layout.visibleItemsInfo.any { it.index == 0 } }
-                val row = info.visibleItemsInfo.first { it.index == 0 }
-                val room = info.viewportSize.height -
-                    info.beforeContentPadding - info.afterContentPadding
-                val overflow = row.size - room
-                // In a reversed list the offset is how much of item 0 sits
-                // below the bottom edge — pushing exactly the overflow down
-                // there brings its top line to the top of the panel.
-                if (overflow > 0) listState.scrollToItem(0, overflow)
+
+                // A row's height exists only once it has been measured, so
+                // wait for a layout holding the row rather than guess. The
+                // reversed list lays out upward from the index it rests on,
+                // so resting on 0 measures the answer and resting on 1
+                // measures the question and the passage above it.
+                suspend fun sizesFrom(index: Int): Map<Int, Int> =
+                    snapshotFlow { listState.layoutInfo }
+                        .first { layout -> layout.visibleItemsInfo.any { it.index == index } }
+                        .visibleItemsInfo.associate { it.index to it.size }
+
+                val layout = listState.layoutInfo
+                val room = layout.viewportSize.height -
+                    layout.beforeContentPadding - layout.afterContentPadding
+                val gap = layout.mainAxisItemSpacing
+                val sizes = sizesFrom(0).toMutableMap()
+                val answer = sizes.getValue(0)
+                // Short enough to sit under its question as things stand.
+                if (answer + gap + (sizes[1] ?: Int.MAX_VALUE / 2) <= room) return@LaunchedEffect
+
+                if (1 !in sizes || 2 !in sizes) {
+                    listState.scrollToItem(1)
+                    sizes += sizesFrom(1)
+                }
+                // rows.last() is index 0, so index i is rows[size - 1 - i].
+                val passageAbove = rows.getOrNull(rows.size - 3) is ChatRow.Passage
+                val question = sizes[1] ?: 0
+                val passage = sizes[2] ?: 0
+                val top = if (passageAbove && question + gap + passage <= room / 2) 2 else 1
+
+                // How much of the turn to push below the bottom edge so that
+                // row `top` begins at the top of the panel. A scroll offset is
+                // measured within ONE row, so walk the rows from the newest
+                // until the remainder falls inside one of them.
+                var hide = (0..top).sumOf { sizes[it] ?: 0 } + gap * top - room
+                var index = 0
+                while (index < top && hide >= (sizes[index] ?: 0) + gap) {
+                    hide -= (sizes[index] ?: 0) + gap
+                    index++
+                }
+                listState.scrollToItem(index, hide.coerceAtLeast(0))
             }
 
             LazyColumn(
