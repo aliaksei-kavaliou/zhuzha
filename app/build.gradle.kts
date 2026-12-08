@@ -24,8 +24,10 @@ android {
         // a one-row shelf. 6 went to production review on 2026-12-01 and
         // was to be replaced in that review, before release, by 7: the
         // Keystore key storage, the Ask panel fix and the corrected Data
-        // safety answers, so production starts on them.
-        versionCode = 7
+        // safety answers, so production starts on them. In the end 6 was
+        // approved and auto-published first (2026-12-08) and 7 followed it.
+        // 8: R8, greyscale pictures, the Contents measure fix.
+        versionCode = 8
         versionName = "0.1.0"
         // Whether Application installs Onyx's hidden-API exemption at all.
         // Default true. Build with -Pzhuzha.hiddenApiBypass=false to find out
@@ -65,10 +67,33 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: shrinks, optimises and obfuscates the release build. Off
+            // until 2026-12; Play flagged 0% obfuscation and set February
+            // 2027 as the deadline. It is also what removes the Onyx SDK's
+            // unused dependencies (Retrofit, okhttp, commons-text…) — see the
+            // R8 item in CLAUDE.md. A mis-shrunk build fails at RUNTIME, not
+            // in a unit test, so every rule in proguard-rules.pro says why it
+            // is there, and a release is only trusted once seen on the Boox.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // findByName rather than getByName: absent on a machine without
             // the keystore, and null here means "leave it unsigned".
             signingConfig = signingConfigs.findByName("upload")
+        }
+        // The release build exactly — R8, same rules — but signed with the
+        // debug key and under its own id, so it installs beside the Play
+        // copy and the debug copy on the Boox. This is how an R8 release is
+        // checked BEFORE it is uploaded: a mis-shrunk build fails at runtime,
+        // and only on the device. `./gradlew :app:installR8check`.
+        create("r8check") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".r8check"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
         debug {
             // So a test build can sit BESIDE the Play build on the device

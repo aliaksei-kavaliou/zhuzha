@@ -265,7 +265,7 @@ internal fun drawBookCover(
                     course = course,
                     apiKey = apiKey,
                     textModel = course.model.ifBlank { apiKeyStore.getModelName() },
-                    saveImage = { name, bytes -> store.saveBookCover(course.slug, name, bytes) },
+                    saveImage = { name, bytes -> store.saveBookCover(course.slug, name, greyscaleImageBytes(bytes)) },
                 )
             }
         } catch (e: CancellationException) {

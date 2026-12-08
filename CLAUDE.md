@@ -424,6 +424,13 @@ given; what follows is only the rule.
   `langCode` is the EPUB's `"en"` fallback laid on top of it: an invalid `xml:lang` gets a
   file rejected, but a translator handed "en" for a book it could not identify reads
   Belarusian as English. (2026-11-19)
+- **TRANSLATE IS FOR A WORD, ASK IS FOR A PASSAGE — no "translate with AI" button
+  (Aliaksei, 2026-12-08).** ML Kit's offline model is weak on whole domain passages
+  ("acquirer" → "приобретеемость"), and that is acceptable: a book is already written in
+  the language the reader chose, so Translate is a quick, free, offline lookup of an
+  unfamiliar word or short phrase. A professional translation of a passage is what Ask
+  does, since it follows the language the reader asks in. A separate AI translate button
+  would be Ask again.
 - **The UI is English only, and that is a decision, not an omission.** Another language is one
   `values-xx` folder. `BookChromeLiteralsTest` guards both halves.
 - A counted string must not inflect AND must join cleanly — write `×{n}`.
@@ -769,6 +776,14 @@ chapter open. (2026-11-09)
       pagination standing rules with it (measure from the same style, no estimate
       independent of its renderer), and the feed is a conversation that grows while it is
       open — so "nothing a reader does may repaginate" needs restating for it.
+
+- [ ] **THE EPUB SHOWS ITS CONTENTS AS A PAGE (Aliaksei, 2026-12-08).** Reading an export
+      on the Boox, page 3 is the nav document alone ("Contents: 1–5"), because `nav` sits
+      in the spine as a linear item. `<itemref idref="nav" linear="no"/>` keeps it for the
+      reader's own TOC menu and out of the page flow. One attribute; check it still opens
+      in a strict reader. *The title alone on page 1 is NOT this item:* it is the cover
+      document doing its job — the name is printed ABOVE the picture so a reader that does
+      not scale the illustration still shows it (see the EPUB rules).
 
 - [ ] **AFTER LAUNCH, SMALL (2026-12-01).** (a) The phone Ask screenshot still shows the
       pre-11-28 15 sp type — cosmetic, reshoot whenever. (b) Gemini is not offered in every
