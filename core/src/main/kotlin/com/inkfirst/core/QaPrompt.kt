@@ -35,8 +35,26 @@ internal fun buildQaUserPrompt(
     appendLine(question.trim())
     appendLine()
     appendLine(measurementRule(course.units))
-    appendLine("Answer the question in ${course.language}. Keep it grounded in this chapter (use the highlighted passage as focal point if given). Be concise — a few short paragraphs at most, no preamble.")
+    appendLine(qaLanguageRule(course.language))
+    appendLine("Keep it grounded in this chapter (use the highlighted passage as focal point if given). Be concise — a few short paragraphs at most, no preamble.")
 }
+
+/**
+ * Which language an answer is written in. The book's language is only the
+ * DEFAULT: the reader's own request wins.
+ *
+ * It used to read "Answer the question in <book language>", and as the last
+ * line of the prompt it beat the question above it — "explain in Russian",
+ * asked of an English book, came back in English (Boox, 2026-12-08). The
+ * order is the reader's: a language they NAME, then the language they WROTE
+ * in, then the book's. Unlike book chrome, an answer is not typeset into the
+ * book; it is a reply to one person, so it follows them.
+ */
+internal fun qaLanguageRule(bookLanguage: String): String =
+    "Language: if the learner's question asks for an answer in a particular language, " +
+        "answer in that language. Otherwise answer in the language the question is written in. " +
+        "If that is unclear, answer in $bookLanguage, the language of this book. " +
+        "Quote the chapter's own terms as they appear in it where that helps the learner find them."
 
 /**
  * System instruction for Q&A. Layered on top of the course's style preset so
