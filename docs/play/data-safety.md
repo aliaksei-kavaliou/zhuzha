@@ -33,7 +33,7 @@ nothing.
 
 ## The second answer: ML Kit's diagnostics (added 2026-12-02)
 
-Translation (November 2026) brought in Google ML Kit, and ML Kit sends
+Translation (shipped 2026-11-19) brought in Google ML Kit, and ML Kit sends
 Google its own diagnostics: device model and OS version, app package and
 version, the language pair, latency, error codes, event types (initialisation,
 model download, translation) and a per-installation identifier. Google's
@@ -74,8 +74,8 @@ installed apps, no crash logs, no advertising data.
 ## Security practices
 
 - **Encrypted in transit:** Yes — HTTPS to the Gemini API from the app's own
-  code, and HTTPS for ML Kit's diagnostics (Google states it). Language-pack
-  downloads are ML Kit's own and were not inspected separately.
+  code, and HTTPS for ML Kit's diagnostics and language-pack downloads (Google
+  states the former; the latter is Google's download service).
 - **Can users request data deletion:** Yes — deleting a book removes its files;
   uninstalling removes everything including the stored key. There is no server
   copy to request deletion of. ML Kit's diagnostics are held by Google and the
