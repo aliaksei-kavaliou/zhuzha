@@ -56,7 +56,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -568,6 +570,11 @@ private fun PagedContents(
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
+    // Every row on this screen draws with Text(fontSize = …), which MERGES
+    // onto this ambient style — Material's, with a 24sp line height and
+    // 0.5sp letter spacing. The estimate measures against the same base, or
+    // it predicts rows shorter than the ones drawn (see estimateTocBlockHeight).
+    val baseStyle = LocalTextStyle.current
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val availableHeightPx = with(density) { (maxHeight - 32.dp).toPx().toInt() }
@@ -575,8 +582,8 @@ private fun PagedContents(
             (maxWidth - TocEdgeTapWidth * 2).toPx().toInt().coerceAtLeast(1)
         }
 
-        val pages = remember(blocks, availableHeightPx, contentWidthPx) {
-            paginateToc(blocks, contentWidthPx, availableHeightPx, density, measurer)
+        val pages = remember(blocks, availableHeightPx, contentWidthPx, baseStyle) {
+            paginateToc(blocks, contentWidthPx, availableHeightPx, density, measurer, baseStyle)
         }
         // Preserve pageIndex across content changes (e.g. deleting a note),
         // AND across leaving the screen. Only clamp if the current page no
@@ -1187,6 +1194,7 @@ private fun paginateToc(
     availableHeightPx: Int,
     density: Density,
     measurer: TextMeasurer,
+    base: TextStyle,
 ): List<List<TocBlock>> {
     if (blocks.isEmpty()) return listOf(emptyList())
     val budget = (availableHeightPx * 0.85f).toInt()
@@ -1194,7 +1202,7 @@ private fun paginateToc(
     pages.add(mutableListOf())
     var height = 0
     for (block in blocks) {
-        val h = estimateTocBlockHeight(block, contentWidthPx, density, measurer)
+        val h = estimateTocBlockHeight(block, contentWidthPx, density, measurer, base)
         val pageEmpty = pages.last().isEmpty()
         if (height + h > budget && !pageEmpty) {
             pages.add(mutableListOf())
@@ -1211,10 +1219,47 @@ private fun estimateTocBlockHeight(
     contentWidthPx: Int,
     density: Density,
     measurer: TextMeasurer,
+    base: TextStyle,
 ): Int = with(density) {
+    // Measure what Compose DRAWS: the ambient [base] merged with the row's
+    // own settings, which is exactly what Text(fontSize = …) does. Measuring
+    // the parts alone dropped Material's 24sp line height and letter
+    // spacing, and five rows here were not measured at all but SUMMED as
+    // "fontSize × 1.3" — 15.6sp for a 12sp line drawn at 24sp. Three section
+    // headers, two bookmarks and the Search row on one page came to ~115px
+    // under at system font scale 1.3, past the 15% shave, and the Search
+    // row's second line was sliced at the foot (Boox, 2026-12-08). The
+    // standing rule: a box that reserves room for text is MEASURED.
+    fun measure(
+        text: AnnotatedString,
+        style: TextStyle,
+        constraints: Constraints = Constraints(),
+    ): TextLayoutResult = measurer.measure(text = text, style = base.merge(style), constraints = constraints)
+
+    fun lineOf(text: String, style: TextStyle, maxWidth: Int? = null): Int = measure(
+        text = AnnotatedString(text),
+        style = style,
+        constraints = if (maxWidth == null) Constraints() else Constraints(maxWidth = maxWidth.coerceAtLeast(1)),
+    ).size.height
+
+    val serif = FontFamily.Serif
+
+    /** One of the doors at the top or foot of the Contents: title, subtitle, chevron. */
+    fun entryRow(subtitle: String): Int {
+        val chevron = measure(AnnotatedString("\u203a"), TextStyle(fontFamily = serif, fontSize = 18.sp)).size
+        val column = contentWidthPx - chevron.width
+        val text = lineOf("Ag", TextStyle(fontFamily = serif, fontSize = 16.sp), column) +
+            lineOf(
+                subtitle.ifEmpty { "Ag" },
+                TextStyle(fontFamily = serif, fontStyle = FontStyle.Italic, fontSize = 12.sp),
+                column,
+            )
+        return maxOf(text, chevron.height) + 10.dp.toPx().toInt() * 2
+    }
+
     when (block) {
         is TocBlock.BookTitle -> {
-            val titleResult = measurer.measure(
+            val titleResult = measure(
                 text = AnnotatedString(block.title),
                 style = TextStyle(
                     fontSize = 26.sp, lineHeight = 32.sp,
@@ -1222,12 +1267,20 @@ private fun estimateTocBlockHeight(
                 ),
                 constraints = Constraints(maxWidth = contentWidthPx),
             )
-            val subtitleH = (13.sp.toPx() * 1.3f).toInt()
+            val subtitleH = lineOf(
+                block.subtitle,
+                TextStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 13.sp),
+                contentWidthPx,
+            )
             16.dp.toPx().toInt() + titleResult.size.height + 6.dp.toPx().toInt() +
                 subtitleH + 16.dp.toPx().toInt()
         }
         is TocBlock.SectionHeader -> {
-            12.dp.toPx().toInt() + (12.sp.toPx() * 1.3f).toInt() + 6.dp.toPx().toInt()
+            12.dp.toPx().toInt() + lineOf(
+                block.text.uppercase(),
+                TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                contentWidthPx,
+            ) + 6.dp.toPx().toInt()
         }
         is TocBlock.ChapterEntry -> {
             // The title is the Row's weight(1f) child, so the width it gets is
@@ -1245,16 +1298,15 @@ private fun estimateTocBlockHeight(
             // width in this face, and erring wide makes the title narrower,
             // hence taller, hence more conservative — the safe direction for a
             // budget whose only failure mode is clipping.
-            val serif = FontFamily.Serif
-            val markerWidth = measurer.measure(
+            val markerWidth = measure(
                 text = AnnotatedString("▸"),
                 style = TextStyle(fontSize = 16.sp, fontFamily = serif),
             ).size.width
-            val glyphWidth = measurer.measure(
+            val glyphWidth = measure(
                 text = AnnotatedString("✎"),
                 style = TextStyle(fontSize = 14.sp, fontFamily = serif),
             ).size.width
-            val dayWidth = if (block.dayLabel.isEmpty()) 0 else measurer.measure(
+            val dayWidth = if (block.dayLabel.isEmpty()) 0 else measure(
                 text = AnnotatedString(block.dayLabel),
                 style = TextStyle(
                     fontSize = 12.sp,
@@ -1265,7 +1317,7 @@ private fun estimateTocBlockHeight(
             val gaps = 8.dp.toPx().toInt() * 3
             val titleWidth =
                 (contentWidthPx - markerWidth - glyphWidth - dayWidth - gaps).coerceAtLeast(1)
-            val titleResult = measurer.measure(
+            val titleResult = measure(
                 text = AnnotatedString("${block.chapter.n}. ${block.chapter.title}"),
                 style = TextStyle(
                     fontSize = 16.sp, lineHeight = 22.sp,
@@ -1277,13 +1329,21 @@ private fun estimateTocBlockHeight(
             val padding = 8.dp.toPx().toInt() * 2
             titleResult.size.height + padding
         }
+        // The subtitles that are fixed strings are one short line, so "Ag"
+        // measures them; the Cover's status is the one that can wrap, and it
+        // is measured as written.
+        is TocBlock.CoverEntry -> entryRow(block.status.orEmpty())
         is TocBlock.ReaderNotesEntry, is TocBlock.SearchEntry, is TocBlock.ExportEntry,
-        is TocBlock.CoverEntry,
-        ->
-            (16.sp.toPx() * 1.3f).toInt() + (12.sp.toPx() * 1.3f).toInt() +
-                10.dp.toPx().toInt() * 2
+        -> entryRow("")
         is TocBlock.BookmarkEntry -> {
-            (14.sp.toPx() * 1.3f).toInt() + 4.dp.toPx().toInt() * 2
+            val row = TextStyle(fontFamily = serif, fontSize = 14.sp)
+            val date = TextStyle(fontFamily = serif, fontStyle = FontStyle.Italic, fontSize = 12.sp)
+            val label = "${block.chapterTitle.substringBefore(":").trim()} · block ${block.bookmark.blockIndex}"
+            val dateSize = measure(AnnotatedString(block.bookmark.created), date).size
+            val bulletSize = measure(AnnotatedString("▪"), row).size
+            val labelWidth = contentWidthPx - dateSize.width - bulletSize.width - 8.dp.toPx().toInt()
+            maxOf(bulletSize.height, lineOf(label, row, labelWidth), dateSize.height) +
+                4.dp.toPx().toInt() * 2
         }
         is TocBlock.NoteEntry, is TocBlock.QuestionEntry -> {
             // MEASURED, like a chapter title, and for the same reason it had
@@ -1298,23 +1358,26 @@ private fun estimateTocBlockHeight(
             // glyph and its 4dp gap, the chapter label with 8dp before and
             // 6dp after, and the bin at 18dp between two 8dp paddings.
             val text = markRowText(block)!!
-            val serif = FontFamily.Serif
-            val glyphWidth = measurer.measure(
+            val glyphSize = measure(
                 text = AnnotatedString("${text.glyph} "),
                 style = TextStyle(fontSize = 14.sp, fontFamily = serif),
-            ).size.width
-            val labelWidth = measurer.measure(
+            ).size
+            val labelSize = measure(
                 text = AnnotatedString(text.chapterLabel),
                 style = TextStyle(
                     fontSize = 12.sp,
                     fontFamily = serif,
                     fontStyle = FontStyle.Italic,
                 ),
-            ).size.width
+            ).size
+            val glyphWidth = glyphSize.width
+            val labelWidth = labelSize.width
+            val glyphHeight = glyphSize.height
+            val labelHeight = labelSize.height
             val taken = glyphWidth + labelWidth +
                 (4.dp.toPx() + 8.dp.toPx() + 6.dp.toPx() + 18.dp.toPx() + 16.dp.toPx())
             val columnWidth = (contentWidthPx - taken).toInt().coerceAtLeast(1)
-            val quoteHeight = measurer.measure(
+            val quoteHeight = measure(
                 // The quotation marks are added by the renderer, so they are
                 // added here too — two glyphs are a whole line when the last
                 // one lands at the column's edge.
@@ -1327,7 +1390,7 @@ private fun estimateTocBlockHeight(
             ).size.height
             val bodyHeight = if (text.body.isEmpty()) 0 else {
                 val bodyWidth = (columnWidth - 8.dp.toPx()).toInt().coerceAtLeast(1)
-                2.dp.toPx().toInt() + measurer.measure(
+                2.dp.toPx().toInt() + measure(
                     text = AnnotatedString(text.body),
                     style = TextStyle(
                         fontSize = 13.sp, lineHeight = 18.sp, fontFamily = serif,
@@ -1345,8 +1408,8 @@ private fun estimateTocBlockHeight(
             // and the bin is 18dp whatever the text does.
             val tallest = maxOf(
                 quoteHeight + bodyHeight,
-                (2.dp.toPx() + 14.sp.toPx() * 1.3f).toInt(),
-                (2.dp.toPx() + 12.sp.toPx() * 1.3f).toInt(),
+                2.dp.toPx().toInt() + glyphHeight,
+                2.dp.toPx().toInt() + labelHeight,
                 18.dp.toPx().toInt(),
             )
             tallest + 6.dp.toPx().toInt() * 2
