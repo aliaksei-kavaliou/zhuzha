@@ -906,7 +906,8 @@ chapter open. (2026-11-09)
       **NOW HAS A DEADLINE: FEBRUARY 2027.** Play Console flagged v7 (2026-12-08) under
       "DEX optimisation below our threshold": obfuscation 0%, and any category under 25% "may
       make the app shown less often on Google Play and cause publishing problems" unless fixed
-      by Feb 2027. It is no longer optional, so it is the next release's main work, not "later". Measured
+      by Feb 2027. It is no longer optional, so it is the next release's main work, not "later".
+      Measured
       while answering the translation question: the dex is **12.52 MB** compressed, nearly
       twice the translation engine's wire cost, because `isMinifyEnabled = false`. Enabling
       it is also the only way to satisfy Play's "no deobfuscation file" advisory. Estimated
