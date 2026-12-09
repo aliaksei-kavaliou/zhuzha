@@ -805,6 +805,19 @@ chapter open. (2026-11-09)
       above names Gemini and changes with this. Branch + PR, R8 on from day one (a new
       provider's request/response classes are exactly what a keep rule must cover).
 
+- [ ] **A COLOUR MODE FOR PHONES AND COLOUR E-INK (Aliaksei, 2026-12-09).** The app runs on
+      phones with finger drawing, and colour (Kaleido) e-ink exists, so a toggle that brings
+      colour to the book. **DECIDE SOON, before more books are made:** v8 GREYS PICTURES ON
+      SAVE (`greyscaleImageBytes`), which throws the colour away for good — a later toggle
+      could not bring it back. The shape that keeps the door open: store the picture as
+      drawn, grey it at DRAW time unless colour is on (`decodeGreyscale` already does the
+      draw half), and let the EPUB export grey or not. *Also:* the house style asks the
+      image model for greyscale, so colour books need a colour style chosen per BOOK at
+      creation (pictures are drawn at compile time), like `language` and `units`; and the
+      UI palette is pure black-and-white BY RULE for e-ink, so colour is a second palette
+      behind the toggle, never a change to the e-ink one. Scrolling/phone ergonomics are a
+      separate, larger question — keep this to colour.
+
 - [ ] **NARROW THE ONYX KEEP RULE (later, low).** `-keep class com.onyx.** { *; }` also
       keeps RxJava, commons, fastjson2 and joda (~4,700 classes) — why R8 saved 20% not
       35-50%. Replace with rules for what is reached by reflection; every step checked with
