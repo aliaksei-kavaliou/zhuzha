@@ -817,6 +817,13 @@ chapter open. (2026-11-09)
       UI palette is pure black-and-white BY RULE for e-ink, so colour is a second palette
       behind the toggle, never a change to the e-ink one. Scrolling/phone ergonomics are a
       separate, larger question — keep this to colour.
+      *Measured 2026-12-09, 106 real pictures (93 JPEG, 13 PNG):* colour on disk costs
+      **0%** in storage against grey through the same encoder (14,001 KB vs 13,963 KB) —
+      the house style makes them nearly grey already, and Android's JPEG/PNG keep three
+      channels either way. No speed cost either: the draw-time grey runs anyway, and
+      dropping the save-time pass removes a decode+encode per picture. *Separate finding:*
+      the pictures as saved are 41 MB and re-encode to 14 MB at a slightly lower JPEG
+      quality — a possible storage win, but a QUALITY call, not part of this item.
 
 - [ ] **NARROW THE ONYX KEEP RULE (later, low).** `-keep class com.onyx.** { *; }` also
       keeps RxJava, commons, fastjson2 and joda (~4,700 classes) — why R8 saved 20% not
