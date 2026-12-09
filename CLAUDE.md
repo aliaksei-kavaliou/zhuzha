@@ -71,7 +71,17 @@ accounts/sync/backend (never, unless this becomes a product).
 - Keep `docs/design.md` updated when architecture actually changes; keep this file updated when *decisions* change.
 - Dogfooding is the success metric: "Aliaksei reads a generated chapter on the Boox in the evening" beats any feature. Bias toward getting the read-loop working end-to-end early, even ugly.
 
-## Where things stand (2026-11-10)
+## Where things stand (2026-12-09)
+
+**2026-12-09: IN PRODUCTION.** v6 went live on 2026-12-08 (auto-published — managed
+publishing was off then; it is ON now, so an approved release waits for Aliaksei's
+Publish). v7 followed: the API key moved from deprecated `security-crypto` to our own
+Keystore AES-GCM (`ApiKeyStore`/`SecretBox`, old store deleted, a one-time "enter your key
+again" notice on the shelf), restore hardening, Ask fixes (a long answer opens under its
+question; it answers in the reader's language). v8 (tag `v8`, PR #2): R8 on, every
+generated picture greyscale, the Contents measure fix. Data safety corrected and
+published. **Big changes go branch + PR; small ones straight to `main`.**
+**NEXT SESSION: other models** — see the open item "BRING YOUR OWN MODEL".
 
 **2026-12-01: v6 IS IN PRODUCTION REVIEW**, sent together with the countries (all) and the
 listing update (new 7-inch shelf/Ask/Translate shots, new phone shelf, the description with
@@ -776,6 +786,29 @@ chapter open. (2026-11-09)
       pagination standing rules with it (measure from the same style, no estimate
       independent of its renderer), and the feed is a conversation that grows while it is
       open — so "nothing a reader does may repaginate" needs restating for it.
+
+- [ ] **BRING YOUR OWN MODEL, NOT ONLY YOUR KEY (Aliaksei, 2026-12-08) — NEXT.** Gemini is
+      not served in some countries (Belarus among them) and some readers prefer another
+      provider. The app keeps saying it is built and tested on Gemini, but a reader may
+      bring their own model. *Already in place:* the `GeminiClient` interface —
+      `generateJson` (with a schema), `generateText`, `generateImage` — is what the app
+      calls, so a provider is a second implementation plus a choice in Settings, not a
+      rewrite. *Key correction:* ChatGPT does NOT unblock Belarus (as far as known, neither
+      OpenAI nor Anthropic serves it); what does is ONE **OpenAI-compatible** client with a
+      reader-set base URL, model and key — OpenAI, OpenRouter, DeepSeek, Mistral, Groq, a
+      local Ollama/LM Studio. *Four calls to make BEFORE code, in a short design note in
+      `docs/design.md`:* (1) pictures — most providers cannot draw; books without pictures,
+      or pictures stay Gemini-only when a Gemini key is also set; (2) the three screening
+      gates were calibrated on Gemini at temperature 0 — another model may judge
+      differently, and the gates must never be skipped; (3) privacy policy + Data safety say
+      "Google" and would need "the AI service you configure"; (4) architecture decision 1
+      above names Gemini and changes with this. Branch + PR, R8 on from day one (a new
+      provider's request/response classes are exactly what a keep rule must cover).
+
+- [ ] **NARROW THE ONYX KEEP RULE (later, low).** `-keep class com.onyx.** { *; }` also
+      keeps RxJava, commons, fastjson2 and joda (~4,700 classes) — why R8 saved 20% not
+      35-50%. Replace with rules for what is reached by reflection; every step checked with
+      the pen on the Boox via `r8check`. Gain estimated at 1-2 MB, unmeasured.
 
 - [ ] **THE EPUB SHOWS ITS CONTENTS AS A PAGE (Aliaksei, 2026-12-08).** Reading an export
       on the Boox, page 3 is the nav document alone ("Contents: 1–5"), because `nav` sits
