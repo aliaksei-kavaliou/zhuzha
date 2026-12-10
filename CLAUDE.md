@@ -71,7 +71,11 @@ accounts/sync/backend (never, unless this becomes a product).
 - Keep `docs/design.md` updated when architecture actually changes; keep this file updated when *decisions* change.
 - Dogfooding is the success metric: "Aliaksei reads a generated chapter on the Boox in the evening" beats any feature. Bias toward getting the read-loop working end-to-end early, even ugly.
 
-## Where things stand (2026-12-09)
+## Where things stand (2026-12-10)
+
+**2026-12-10: v8 IS LIVE** — R8 on, greyscale pictures, the Contents measure fix. Every
+generated picture is now greyed ON SAVE, so the colour-mode open item below is the one
+decision that gets more expensive with every book compiled.
 
 **2026-12-09: IN PRODUCTION.** v6 went live on 2026-12-08 (auto-published — managed
 publishing was off then; it is ON now, so an approved release waits for Aliaksei's
@@ -970,7 +974,12 @@ chapter open. (2026-11-09)
       still opens at block 39 from the Contents until it is next read through.
       Not for the closed track while the clock is running.
 
-- [ ] **R8 IS OFF, AND IT IS THE SIZE LEVER IN THIS APP (opened 2026-11-20).**
+- [x] **R8 IS ON — shipped in v8, live 2026-12-10.** Dex 12.52 MB → 9.41 MB in the
+      clean build from `main`, mapping file uploaded with the bundle, every path checked on
+      the Boox (the `r8check` build). What is still open is narrowing the Onyx keep rule,
+      a separate item above. The original entry follows, kept for the Onyx dependency
+      findings.
+      *Original:* **R8 IS OFF, AND IT IS THE SIZE LEVER IN THIS APP (opened 2026-11-20).**
       **NOW HAS A DEADLINE: FEBRUARY 2027.** Play Console flagged v7 (2026-12-08) under
       "DEX optimisation below our threshold": obfuscation 0%, and any category under 25% "may
       make the app shown less often on Google Play and cause publishing problems" unless fixed
