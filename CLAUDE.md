@@ -85,7 +85,8 @@ again" notice on the shelf), restore hardening, Ask fixes (a long answer opens u
 question; it answers in the reader's language). v8 (tag `v8`, PR #2): R8 on, every
 generated picture greyscale, the Contents measure fix. Data safety corrected and
 published. **Big changes go branch + PR; small ones straight to `main`.**
-**NEXT SESSION: other models** — see the open item "BRING YOUR OWN MODEL".
+**NEXT: a colour mode for phones** (2026-12-10) — see the open item "A COLOUR MODE".
+Bring-your-own-model is SHELVED, reasoning in its open item.
 
 **2026-12-01: v6 IS IN PRODUCTION REVIEW**, sent together with the countries (all) and the
 listing update (new 7-inch shelf/Ask/Translate shots, new phone shelf, the description with
@@ -791,7 +792,15 @@ chapter open. (2026-11-09)
       independent of its renderer), and the feed is a conversation that grows while it is
       open — so "nothing a reader does may repaginate" needs restating for it.
 
-- [ ] **BRING YOUR OWN MODEL, NOT ONLY YOUR KEY (Aliaksei, 2026-12-08) — NEXT.** Gemini is
+- [ ] **BRING YOUR OWN MODEL — SHELVED (Aliaksei, 2026-12-10).** Getting a Gemini key is not
+      the hard part; the app links to it. The only case BYOM serves is a country Google does
+      not serve at all, and nobody has been seen hitting it — while the cost is a second
+      client, two provider slots, re-calibrating three gates, policy changes, and an
+      untested OpenRouter-from-Belarus question. **Pictures are NOT optional if it is ever
+      revived**: a book without them loses half the Head First charm, so text-only BYOM is
+      rejected outright. The cheap honest part stays open under "AFTER LAUNCH, SMALL" (b):
+      say plainly when Gemini refuses the reader's country. `GeminiClient` stays the seam.
+      *Original entry:* **BRING YOUR OWN MODEL, NOT ONLY YOUR KEY (Aliaksei, 2026-12-08).** Gemini is
       not served in some countries (Belarus among them) and some readers prefer another
       provider. The app keeps saying it is built and tested on Gemini, but a reader may
       bring their own model. *Already in place:* the `GeminiClient` interface —
