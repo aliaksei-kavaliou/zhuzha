@@ -85,7 +85,8 @@ again" notice on the shelf), restore hardening, Ask fixes (a long answer opens u
 question; it answers in the reader's language). v8 (tag `v8`, PR #2): R8 on, every
 generated picture greyscale, the Contents measure fix. Data safety corrected and
 published. **Big changes go branch + PR; small ones straight to `main`.**
-**NEXT: a colour mode for phones** (2026-12-10) — see the open item "A COLOUR MODE".
+**NEXT: a colour mode for phones** (2026-12-10) — built on branch `colour-pictures`, see the
+open item "A COLOUR MODE".
 Bring-your-own-model is SHELVED, reasoning in its open item.
 
 **2026-12-01: v6 IS IN PRODUCTION REVIEW**, sent together with the countries (all) and the
@@ -800,6 +801,13 @@ chapter open. (2026-11-09)
       revived**: a book without them loses half the Head First charm, so text-only BYOM is
       rejected outright. The cheap honest part stays open under "AFTER LAUNCH, SMALL" (b):
       say plainly when Gemini refuses the reader's country. `GeminiClient` stays the seam.
+      *To reopen (Aliaksei, 2026-12-11):* still worth it for providers that draw AND write
+      behind ONE key and ONE API, and Belarus should not be what decides it — the reason is
+      habit: a reader already paying for one AI service will not buy another for one app.
+      **The fact that argument has to meet:** a ChatGPT or Claude SUBSCRIPTION does not
+      include API access. The API is a separate account billed separately, so that reader
+      still signs up and pays again; Gemini's AI Studio key, with its free tier, is the
+      cheapest second step there is.
       *Original entry:* **BRING YOUR OWN MODEL, NOT ONLY YOUR KEY (Aliaksei, 2026-12-08).** Gemini is
       not served in some countries (Belarus among them) and some readers prefer another
       provider. The app keeps saying it is built and tested on Gemini, but a reader may
@@ -818,7 +826,15 @@ chapter open. (2026-11-09)
       above names Gemini and changes with this. Branch + PR, R8 on from day one (a new
       provider's request/response classes are exactly what a keep rule must cover).
 
-- [ ] **A COLOUR MODE FOR PHONES AND COLOUR E-INK (Aliaksei, 2026-12-09).** The app runs on
+- [ ] **A COLOUR MODE FOR PHONES AND COLOUR E-INK (Aliaksei, 2026-12-09) — BUILT on branch
+      `colour-pictures` (2026-12-11), not yet seen from a real model or on a panel.**
+      Decided: INK + SPOT COLOUR (the same house style, two rules swapped), chosen PER BOOK on
+      the new-book form, default ON on a phone and OFF on an Onyx. Pictures are no longer
+      greyed on save for a colour book; grey books behave exactly as before. The UI palette
+      stays black and white. Design: `docs/design.md` §7 "Colour books". Still to do: compile
+      a colour book on the emulator and look; open it on the Go 7; then reshoot the Play
+      phone screenshots in colour. The original entry follows.
+      *Original:* **A COLOUR MODE FOR PHONES AND COLOUR E-INK (Aliaksei, 2026-12-09).** The app runs on
       phones with finger drawing, and colour (Kaleido) e-ink exists, so a toggle that brings
       colour to the book. **DECIDE SOON, before more books are made:** v8 GREYS PICTURES ON
       SAVE (`greyscaleImageBytes`), which throws the colour away for good — a later toggle

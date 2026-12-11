@@ -114,7 +114,7 @@ fun LibraryScreen(
     LaunchedEffect(summaries) {
         if (summaries.isEmpty()) return@LaunchedEffect
         covers = withContext(Dispatchers.IO) {
-            summaries.associate { it.slug to thumbnail(store.bookCoverFile(it.slug)) }
+            summaries.associate { it.slug to thumbnail(store.bookCoverFile(it.slug), it.colourPictures) }
         }
     }
 
@@ -921,7 +921,7 @@ private const val FACE_RATIO = 60f / 44f
  * `inSampleSize` halves per step, so this asks the decoder for the smallest
  * power-of-two reduction that still covers the face.
  */
-private fun thumbnail(file: File?): ImageBitmap? {
+private fun thumbnail(file: File?, colour: Boolean): ImageBitmap? {
     if (file == null || !file.isFile) return null
     return runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -929,7 +929,7 @@ private fun thumbnail(file: File?): ImageBitmap? {
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= FACE_DECODE_PX) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        decodeGreyscale(file.absolutePath, options)
+        decodePicture(file.absolutePath, colour, options)
     }.getOrNull()
 }
 

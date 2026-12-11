@@ -390,7 +390,7 @@ On the panel the speech bubbles read instantly, and so did small caption words f
 because a figure is downscaled ~4× there and barely at all on the device. **Do not tune the
 house style against emulator screenshots.**
 
-**Constraints that shaped it.** Figures are requested and displayed at a fixed 4:3 (`FIGURE_ASPECT`), which is what lets the paginator reserve a figure's height without opening the file. Rendering forces saturation to zero — the panel is greyscale, and unlike the UI chrome (pure black and white, to dodge dither patterns) a sketch is *meant* to dither, but a colour cast would muddy it.
+**Constraints that shaped it.** Figures are requested and displayed at a fixed 4:3 (`FIGURE_ASPECT`), which is what lets the paginator reserve a figure's height without opening the file. A grey book's pictures are greyed on save and on decode — the panel is greyscale, and unlike the UI chrome (pure black and white, to dodge dither patterns) a sketch is *meant* to dither, but a colour cast would muddy it. A colour book's are not; see "Colour books" below.
 
 ### Two kinds of figure (2026-09-21)
 
@@ -488,6 +488,33 @@ than any sketch, survives being read in the dark, and can be checked against the
 This is the general form of the `kind="show"` lesson. Each time the figure system has been
 wrong, it was because the chapter model held a wrong idea of what a picture is FOR, and each
 fix has been a sentence in the prompt that writes the brief rather than machinery further down.
+
+### Colour books (2026-12-11)
+
+For phones — and for a Play listing that is not all grey. `Course.colourPictures`
+(`colour_pictures` in `course.json`, false when absent, so every existing book stays grey) is
+chosen on the new-book form and fixed for the life of the book, like `language` and `units`,
+because a picture is drawn when its chapter is compiled. The switch defaults ON on a phone and
+OFF on an Onyx (`PenSupport.isOnyxDevice`).
+
+**The same drawings, with spot colour — not a second style.** `sharedStyle(colour)` swaps two
+rules and nothing else: "pure greyscale" becomes SPOT COLOUR ON INK (two or three flat muted
+colours inside the outlines of the main subject, background still pure white), and "draw the
+form, not the finish" becomes COLOUR DECORATES, IT DOES NOT CARRY. The second is the
+load-bearing one: a colour book is still read greyed — on a Boox, in an EPUB on a Kindle — so
+the ink and the hatching must carry every shape and every dark on their own. That is also why
+`ChapterPrompt`'s "a picture cannot carry colour" guidance to the brief-writer is left as it
+is: a brief that does not depend on colour is exactly the brief a colour book wants. Badges get
+ONE flat accent colour in the mascot's body, and a redraw from the reference keeps it.
+
+**One place decides, on both sides of the disk.** `pictureBytesToSave` (grey book → greyed,
+colour book → as drawn) and `decodePicture` (the same on read). The draw-time saturation filters
+on figures, covers and closing pictures are gone — the decoded bitmap is already right — and
+the badge filter keeps only its contrast push, which clears off-white "paper" in either mode.
+Colour on disk was measured at 0% extra storage (2026-12-09, 106 pictures).
+
+*Not yet seen:* what spot colour looks like from the model, a colour book greyed on the Go 7,
+and whether the badge contrast push washes a pale accent out.
 
 ## 9. Badges (2026-09-14)
 

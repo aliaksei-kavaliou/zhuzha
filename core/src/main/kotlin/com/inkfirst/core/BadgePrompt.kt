@@ -113,9 +113,21 @@ internal fun badgeBrief(kind: String): String = when (kind) {
  * The badge equivalent of [SKETCH_HOUSE_STYLE]. Shorter and much stricter,
  * because everything here is fighting the display size.
  */
-internal val BADGE_HOUSE_STYLE: String = listOf(
+internal val BADGE_HOUSE_STYLE: String get() = badgeHouseStyle(colour = false)
+
+/**
+ * A colour book's badge is the same doodle with ONE flat colour in its body.
+ * One, because at a centimetre square a second colour is a smudge; and inside
+ * the outline, because the "no fill" rule below exists to stop grey, which a
+ * flat colour is not.
+ */
+private const val BADGE_ACCENT_RULE: String =
+    "Colour: thick black ink outlines on flat pure white #FFFFFF, with ONE flat accent colour filling the main body of the character — a single soft, clear colour, flat, inside the outline, never touching the background. No second colour, no grey, no gradient anywhere. The \"no fill\" rule below is about grey and black: this one flat colour is the only fill allowed."
+
+/** The badge rules as a prompt block; [colour] is the book's [Course.colourPictures]. */
+internal fun badgeHouseStyle(colour: Boolean): String = listOf(
     "Medium: a hand-drawn ink doodle, felt-tip pen, visible hand wobble. Flat drawing — not a photograph of one, not a 3D render, not clip art, not vector art, not an app icon.",
-    "Colour: black ink on flat pure white #FFFFFF. No colour, no grey, anywhere.",
+    if (colour) BADGE_ACCENT_RULE else "Colour: black ink on flat pure white #FFFFFF. No colour, no grey, anywhere.",
     "Background: FLAT DIGITAL WHITE, every single background pixel pure #FFFFFF. No paper texture, no grain, no fibres, no sketchbook page, no photograph of a drawing, no scan, no page edge, no shadow, no vignette, no off-white or cream tint. The page behind this drawing is pure white, so any tone at all shows up as a visible grey square around it.",
     "Line: PURE LINE ART with THICK, HEAVY outlines. No hatching, no cross-hatching, no shading, no tone, no fill, no shadow. Hatching that works on a big drawing turns into a grey smudge at this size.",
     "LINE WEIGHT IS CRITICAL: every stroke must be at least one fiftieth of the image width thick — a broad marker or a brush, never a pen nib. Far thicker than feels natural. The drawing is shrunk to about a tenth of its size before anyone sees it, and at that reduction a normal-weight line averages out into pale grey and disappears. If a detail needs a thin line to work, leave the detail out.",
@@ -168,7 +180,13 @@ internal fun buildBadgePrompt(
     mascot: String = "",
     hasReference: Boolean = false,
 ): String = buildString {
-    appendLine("Draw one tiny black-and-white doodle. It will be printed about one")
+    appendLine(
+        if (course.colourPictures) {
+            "Draw one tiny ink doodle with one flat accent colour. It will be printed about one"
+        } else {
+            "Draw one tiny black-and-white doodle. It will be printed about one"
+        },
+    )
     appendLine("centimetre square next to a section heading in a study book.")
     appendLine()
     if (!hasReference && mascot.isBlank()) {
@@ -187,7 +205,7 @@ internal fun buildBadgePrompt(
         appendLine("Describe the character only: not its pose, not the background, not the style.")
     } else {
         appendLine("DRAW THE SAME CHARACTER AGAIN — same creature, same shapes, same pen, same")
-        appendLine("thickness of line, new pose. It must be instantly recognisable as the same")
+        appendLine("thickness of line, ${if (course.colourPictures) "same accent colour, " else ""}new pose. It must be instantly recognisable as the same")
         appendLine("one; do not redesign it, do not restyle it, do not add anything to it.")
         if (hasReference) {
             appendLine("The attached picture is that character. Copy the character from it —")
@@ -203,5 +221,5 @@ internal fun buildBadgePrompt(
     appendLine(badgeBrief(kind))
     appendLine()
     appendLine("STYLE — follow every rule exactly:")
-    append(BADGE_HOUSE_STYLE)
+    append(badgeHouseStyle(course.colourPictures))
 }

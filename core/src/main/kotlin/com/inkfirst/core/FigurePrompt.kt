@@ -18,13 +18,26 @@ package com.inkfirst.core
 const val FIGURE_ASPECT_RATIO: String = "4:3"
 
 /**
+ * A colour book's pictures are the SAME drawings, with spot colour laid in —
+ * not a second style. Everything the house style has learned about line,
+ * lettering and framing still holds, and the drawing has to survive the colour
+ * being taken away again: a colour book is still read on a grey panel, greyed
+ * into an EPUB someone opens on a Kindle, or restored onto a Boox.
+ */
+private const val SPOT_COLOUR_RULE: String =
+    "Colour: SPOT COLOUR ON INK. The drawing is the black ink line art described in these rules, and on top of it at most two or three flat colours, laid in like a quick marker or watercolour wash INSIDE the outlines of the main subject — a coat, a face, the one key object. Soft, slightly muted colours, never neon, never a gradient. Most of the picture stays black ink on white: colour is an accent, not a painting. The background stays pure white #FFFFFF with no colour in it at all. The rules below against filled tone are about GREY: a flat colour wash inside an outline is allowed, a grey or black fill is not."
+
+private const val COLOUR_IS_DECORATION_RULE: String =
+    "COLOUR DECORATES, IT DOES NOT CARRY. This book is also read on grey e-ink screens, where every colour becomes a shade of grey. Every shape, every dark and every point of the picture must be carried by the ink lines and the hatching, so that it still reads with the colour removed. If the brief turns on how something LOOKS — the golden crust of a dish, the exact shade it turns — show it through shape, outline and hatching first, and let the colour only make it pleasant."
+
+/**
  * The rules every figure obeys whatever its job — the ones that decide
  * whether a course looks like a book or like a pile of stock AI art. Tune
  * here and nowhere else.
  */
-private val SHARED_STYLE: List<String> = listOf(
+private fun sharedStyle(colour: Boolean): List<String> = listOf(
     "Medium: a loose hand-drawn ink sketch, the kind someone doodles in the margin of a notebook with a felt-tip pen. Visible hand wobble in the lines. Output a flat drawing, not a photograph of one — no paper texture, no sketchbook page, no binding, no page edges, no camera lighting. Not a 3D render, not clip art, not vector art.",
-    "Colour: pure greyscale. Black ink on a pure white background — #FFFFFF, the same white as the page it sits on. No colour anywhere.",
+    if (colour) SPOT_COLOUR_RULE else "Colour: pure greyscale. Black ink on a pure white background — #FFFFFF, the same white as the page it sits on. No colour anywhere.",
     "Line and tone: PURE LINE ART. Bold confident black outlines that survive being shrunk, on white. EVERY DARK VALUE IN THIS PICTURE IS BUILT FROM VISIBLE SEPARATE PEN STROKES — hatching and cross-hatching, countable lines with white paper showing between them. That is the only way anything is allowed to be darker than the page. Absolutely no filled grey areas, no grey wash, no marker tone, no soft shading, no gradients, no drop shadows and no large solid black areas. If a shape needs to look darker, hatch it with more lines; never fill it with tone.",
     "A SPECIFIC SUBJECT IS NOT A LICENCE FOR TONE, and this is the rule most often lost. The more concrete the brief — a named breed, a described garment, a real object — the stronger the pull toward drawing it realistically, and realism arrives carrying grey. Resist exactly in proportion: a detailed subject gets MORE hatching, not shading. Before you finish, look over the whole picture for any area of flat grey or soft gradient — a jumper, an animal's coat, a shadow under an object — and redraw it as separate pen strokes. Seen twice on this book's own pictures, 2026-11-09, where each rule above was obeyed except this one.",
     "Detail level: keep it simple and bold. This is reduced to a few centimetres on a low-resolution grey screen, so fine detail, thin lines and small elements disappear entirely.",
@@ -32,7 +45,7 @@ private val SHARED_STYLE: List<String> = listOf(
     "SPELLING IS PART OF THE DRAWING: write each word once, spelled correctly, complete. Do not print a word twice, do not start a word and restart it beside itself, do not leave one half-finished or trailing off. Read the lettering back before finishing — a picture that says \"LEAR LEARNING\" is a spoiled picture however good the drawing is. If a word is hard to letter, choose a shorter one.",
     "TEXT SIZE IS CRITICAL: hand-letter every word ENORMOUS. Each capital letter must be at least one twelfth of the whole image height, and a speech bubble must span at least a third of the image width — comic-book lettering, absurdly oversized, as if shouted. Write text straight and horizontal, never rotated, curved or along a slope. The whole picture is reduced to a few centimetres on a small grey screen, so normal-sized lettering becomes an unreadable smudge. If the words will not fit at that size, use fewer words — never smaller ones.",
     "Framing: draw ONLY the illustration itself, never the page it will sit on. No border or frame line around the image, no header, no running title, no book or chapter name, no page number, no caption, no margins, no drop shadow, no watermark. The app puts the picture on the page and sets all type itself.",
-    "DRAW THE FORM, NOT THE FINISH. This prints on a small reflective grey panel, so colour, gloss, browning and photographic surface cannot arrive at all. If the brief mentions any of them, render the thing through its shape, its outline and its hatching instead — never reach for tone or realism to carry it. A picture that depends on how something LOOKS in colour is a picture this book cannot print.",
+    if (colour) COLOUR_IS_DECORATION_RULE else "DRAW THE FORM, NOT THE FINISH. This prints on a small reflective grey panel, so colour, gloss, browning and photographic surface cannot arrive at all. If the brief mentions any of them, render the thing through its shape, its outline and its hatching instead — never reach for tone or realism to carry it. A picture that depends on how something LOOKS in colour is a picture this book cannot print.",
     "Background: flat pure white, no tint, no grey wash, no paper texture, no vignette — any background tone shows up as a visible grey rectangle on the page. Draw no setting or scenery unless the idea genuinely needs one.",
 )
 
@@ -70,16 +83,18 @@ private val SHOW_STYLE: List<String> = listOf(
  * Backwards-compatible name for the mood style, which is what "the house
  * style" meant when there was only one. Referenced by design.md §7.
  */
-internal val SKETCH_HOUSE_STYLE: String =
-    (SHARED_STYLE + MOOD_STYLE).joinToString("\n") { "- $it" }
+internal val SKETCH_HOUSE_STYLE: String = houseStyleFor(FigureKind.MOOD, colour = false)
 
-/** The style rules for one kind of figure, as a prompt block. */
-internal fun houseStyleFor(kind: FigureKind): String = when (kind) {
-    FigureKind.MOOD -> SKETCH_HOUSE_STYLE
+/**
+ * The style rules for one kind of figure, as a prompt block. [colour] is the
+ * book's [Course.colourPictures]; it swaps two rules and nothing else.
+ */
+internal fun houseStyleFor(kind: FigureKind, colour: Boolean = false): String = when (kind) {
+    FigureKind.MOOD -> sharedStyle(colour) + MOOD_STYLE
     // Show rules first: they decide what the picture is, and the shared rules
     // only decide how it is drawn.
-    FigureKind.SHOW -> (SHOW_STYLE + SHARED_STYLE).joinToString("\n") { "- $it" }
-}
+    FigureKind.SHOW -> SHOW_STYLE + sharedStyle(colour)
+}.joinToString("\n") { "- $it" }
 
 /**
  * Builds the image-generation brief for one figure slot. Image models take
@@ -123,7 +138,7 @@ internal fun buildFigurePrompt(
     appendLine(languageRule(course.language))
     appendLine()
     appendLine("STYLE — follow every rule exactly:")
-    append(houseStyleFor(kind))
+    append(houseStyleFor(kind, colour = course.colourPictures))
 }
 
 /**

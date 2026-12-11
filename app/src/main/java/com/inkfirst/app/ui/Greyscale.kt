@@ -11,7 +11,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import java.io.ByteArrayOutputStream
 
 /**
- * Every generated picture is greyscale — enforced here, not only asked for.
+ * A GREY book's pictures are greyscale — enforced here, not only asked for.
+ * A book with [com.inkfirst.core.Course.colourPictures] keeps its pictures as
+ * drawn; every call site goes through [decodePicture] and [pictureBytesToSave],
+ * which are the one place that choice is made.
+ *
  *
  * The house style tells the image model "greyscale", and the model does not
  * always listen: the shelf on the Play listing showed a cover with yellow
@@ -49,6 +53,21 @@ internal fun decodeGreyscale(path: String, options: BitmapFactory.Options? = nul
     if (grey !== bitmap) bitmap.recycle()
     return grey.asImageBitmap()
 }
+
+/**
+ * A book's picture decoded for drawing: as stored for a colour book, grey
+ * for any other. Null if the file cannot be decoded.
+ */
+internal fun decodePicture(
+    path: String,
+    colour: Boolean,
+    options: BitmapFactory.Options? = null,
+): ImageBitmap? =
+    if (colour) BitmapFactory.decodeFile(path, options)?.asImageBitmap() else decodeGreyscale(path, options)
+
+/** What a freshly drawn picture is written to disk as: as drawn for a colour book, grey for any other. */
+internal fun pictureBytesToSave(bytes: ByteArray, colour: Boolean): ByteArray =
+    if (colour) bytes else greyscaleImageBytes(bytes)
 
 /**
  * [bytes] as a grey picture in the same format, ready to be written under the

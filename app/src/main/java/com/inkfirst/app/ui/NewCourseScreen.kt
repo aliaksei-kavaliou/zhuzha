@@ -24,6 +24,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -148,6 +149,9 @@ fun NewCourseScreen(
     var language by remember { mutableStateOf(store.getPreferredLanguage()) }
     var units by remember { mutableStateOf(DEFAULT_MEASUREMENT_SYSTEM) }
     var figures by remember { mutableStateOf(DEFAULT_FIGURE_POLICY) }
+    // Colour on a phone, grey on an Onyx: the default follows the screen the
+    // book is most likely to be read on, and the reader can flip it either way.
+    var colourPictures by remember { mutableStateOf(!PenSupport.isOnyxDevice) }
     var uiState by remember { mutableStateOf<OutlineUiState>(OutlineUiState.Idle) }
 
     // Held so Cancel can stop a request in flight. The request timeout is
@@ -300,6 +304,7 @@ fun NewCourseScreen(
                     language = language.trim().ifBlank { "English" },
                     units = units,
                     figures = figures,
+                    colourPictures = colourPictures,
                     created = LocalDate.now().toString(),
                 )
                 // CHAPTER 1 STARTS ITSELF. Approving an outline is the act
@@ -441,6 +446,27 @@ fun NewCourseScreen(
             FigurePicker(current = figures, onSelected = { figures = it })
             Text(
                 text = figurePolicyFor(figures).note,
+                style = MaterialTheme.typography.bodySmall,
+            )
+
+            // Fixed for the life of the book, like the units: pictures are
+            // drawn when a chapter is written, so a book cannot change its mind
+            // halfway through.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Colour pictures",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                )
+                Switch(checked = colourPictures, onCheckedChange = { colourPictures = it })
+            }
+            Text(
+                text = if (colourPictures) {
+                    "Ink sketches with a few soft colours. On a black-and-white e-ink screen " +
+                        "they show in grey."
+                } else {
+                    "Black ink on white, drawn for e-ink screens."
+                },
                 style = MaterialTheme.typography.bodySmall,
             )
 

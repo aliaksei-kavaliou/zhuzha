@@ -49,6 +49,7 @@ class CourseStore(private val root: File) {
         language: String = "English",
         units: String = DEFAULT_MEASUREMENT_SYSTEM,
         figures: String = DEFAULT_FIGURE_POLICY,
+        colourPictures: Boolean = false,
         created: String,
     ): Course {
         root.mkdirs()
@@ -68,6 +69,7 @@ class CourseStore(private val root: File) {
             language = language,
             units = units,
             figures = figures,
+            colourPictures = colourPictures,
             created = created,
         )
 
@@ -98,6 +100,7 @@ class CourseStore(private val root: File) {
                     slug = dir.name,
                     title = course.title,
                     chapterCount = course.chapters.size,
+                    colourPictures = course.colourPictures,
                     created = course.created,
                     chaptersDone = course.chapters.count { it.status == ChapterStatus.DONE },
                     currentChapterN = course.currentChapter?.n,
