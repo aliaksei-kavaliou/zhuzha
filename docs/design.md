@@ -513,8 +513,29 @@ on figures, covers and closing pictures are gone — the decoded bitmap is alrea
 the badge filter keeps only its contrast push, which clears off-white "paper" in either mode.
 Colour on disk was measured at 0% extra storage (2026-12-09, 106 pictures).
 
-*Not yet seen:* what spot colour looks like from the model, a colour book greyed on the Go 7,
-and whether the badge contrast push washes a pale accent out.
+*Seen on the emulator (2026-12-14, a whittling book):* the model keeps to a few flat colours
+inside the outlines on white, and the badges come back one flat orange that survives the
+contrast push. It sometimes fills an area GREY (gloves) — fine on a phone, no worse than a grey
+book on e-ink. *Seen on the Go 7 (2026-12-14):* the same book greyed on the panel reads
+cleanly — the jacket holds and page turns do not blink. The orange mascot came out a solid
+grey, which is not the character a grey book shows, so ON AN ONYX a colour book's badges are
+decoded through `decodeBadge` → `whitenColour`: each pixel lifted toward white by its
+saturation AND brightness, at full size before any downscale. The fill goes white, ink stays
+(a warm near-black JPEG stroke is saturated too, and without the brightness term the outline
+came out full of holes — caught by a unit test). A brightness push was NOT used: one wrecked
+the badges once (`badgeColorFilter`'s note). Figures keep their colour, greyed by the panel. The chrome stays pure black there (no accent on an Onyx), confirmed off `screencap`.
+
+**The book's accent (2026-12-14).** A colour book's chrome takes ONE colour from its own cover
+(`BookAccent.kt`, provided as `LocalAccent`): the TRY THIS / RECAP band, label and closing rule,
+headings, the "≡ Contents" / "≡ Library" links, the bookmark ribbon (reader and shelf pennant),
+the Contents' title and current-chapter marker. Body text stays black. The colour is the
+heaviest saturated hue on the cover — ink, paper and grey fills drop out on saturation — then
+darkened, hue kept, to 4.5:1 on white, because a cover's spot colour is usually a pale wash.
+Derived on read and cached by path + mtime, never stored, so a redrawn cover re-colours the book.
+[Ink] for a grey book, a cover with no colour, every non-book screen (Settings, New course —
+there is no book yet to take a colour from), and ANY book on an Onyx: on a black-and-white panel
+an accent is a dithered grey on every heading. A colour Onyx would want it and needs a panel
+check that does not exist yet. Colour changes no measurement, so pagination is untouched.
 
 ## 9. Badges (2026-09-14)
 

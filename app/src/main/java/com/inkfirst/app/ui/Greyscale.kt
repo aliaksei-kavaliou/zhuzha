@@ -65,6 +65,28 @@ internal fun decodePicture(
 ): ImageBitmap? =
     if (colour) BitmapFactory.decodeFile(path, options)?.asImageBitmap() else decodeGreyscale(path, options)
 
+/**
+ * A colour book's BADGE decoded for drawing: on an Onyx its accent fill is
+ * turned to white, so the mascot looks on e-ink the way it does in a grey
+ * book — black lines on white — instead of a solid grey blob. Everywhere
+ * else it is [decodePicture].
+ *
+ * Only badges. A figure's colour areas grey acceptably on the panel (seen on
+ * the Go 7, 2026-12-14: the jacket held); the badge is a CHARACTER, and its
+ * identity is the white body every grey book has always shown.
+ */
+internal fun decodeBadge(path: String, colour: Boolean): ImageBitmap? {
+    if (!colour || !PenSupport.isOnyxDevice) return decodePicture(path, colour)
+    val src = BitmapFactory.decodeFile(path) ?: return null
+    val bmp = if (src.isMutable) src else src.copy(Bitmap.Config.ARGB_8888, true).also { src.recycle() }
+    val px = IntArray(bmp.width * bmp.height)
+    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+    whitenColour(px)
+    bmp.setPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+    return bmp.asImageBitmap()
+}
+
+
 /** What a freshly drawn picture is written to disk as: as drawn for a colour book, grey for any other. */
 internal fun pictureBytesToSave(bytes: ByteArray, colour: Boolean): ByteArray =
     if (colour) bytes else greyscaleImageBytes(bytes)

@@ -169,6 +169,26 @@ fun CourseDetailScreen(
     onExport: () -> Unit,
     onReadChapter: (chapterSlug: String, blockIndex: Int) -> Unit,
 ) {
+    // The Contents is book chrome, so it wears the book's accent like the
+    // reader does — see [LocalAccent].
+    val accent = rememberBookAccent(rememberCourseStore(), slug)
+    CompositionLocalProvider(LocalAccent provides accent) {
+        CourseDetailContent(
+            slug, currentChapterSlug, onBack, onOpenReaderNotes, onSearch, onExport, onReadChapter,
+        )
+    }
+}
+
+@Composable
+private fun CourseDetailContent(
+    slug: String,
+    currentChapterSlug: String?,
+    onBack: () -> Unit,
+    onOpenReaderNotes: () -> Unit,
+    onSearch: () -> Unit,
+    onExport: () -> Unit,
+    onReadChapter: (chapterSlug: String, blockIndex: Int) -> Unit,
+) {
     val context = LocalContext.current
     val courseStore = rememberCourseStore()
     var course by remember { mutableStateOf<Course?>(null) }
@@ -297,7 +317,7 @@ fun CourseDetailScreen(
                 // Same idea as the Reader's "≡ Contents" — label the destination
                 // instead of the direction. Popping back from Contents lands on
                 // the Library shelf.
-                TextButton(onClick = onBack) { Text("≡ " + stringResource(R.string.library), color = Ink) }
+                TextButton(onClick = onBack) { Text("≡ " + stringResource(R.string.library), color = LocalAccent.current) }
             }
 
             val c = course
@@ -897,7 +917,7 @@ private fun BookTitleBlock(b: TocBlock.BookTitle) {
         fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
-        color = Ink,
+        color = LocalAccent.current,
     )
     Spacer(Modifier.height(6.dp))
     Text(
@@ -937,7 +957,7 @@ private fun ChapterEntryBlock(entry: TocBlock.ChapterEntry, onTap: (PersistedCha
             text = if (entry.isCurrent) "▸" else " ",
             fontFamily = FontFamily.Serif,
             fontSize = 16.sp,
-            color = Ink,
+            color = LocalAccent.current,
             modifier = Modifier.padding(end = 8.dp, top = 2.dp),
         )
         Text(

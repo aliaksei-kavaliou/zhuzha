@@ -831,9 +831,14 @@ chapter open. (2026-11-09)
       Decided: INK + SPOT COLOUR (the same house style, two rules swapped), chosen PER BOOK on
       the new-book form, default ON on a phone and OFF on an Onyx. Pictures are no longer
       greyed on save for a colour book; grey books behave exactly as before. The UI palette
-      stays black and white. Design: `docs/design.md` §7 "Colour books". Still to do: compile
-      a colour book on the emulator and look; open it on the Go 7; then reshoot the Play
-      phone screenshots in colour. The original entry follows.
+      stays black and white. Design: `docs/design.md` §7 "Colour books". **Seen on the
+      emulator 2026-12-14** (a whittling book): spot colour behaves. **Plus a per-book ACCENT
+      (Aliaksei, 2026-12-14):** a colour book's chrome — block bands, headings, Contents link,
+      ribbon, current-chapter marker — takes one colour from its own cover, darkened to 4.5:1;
+      never on an Onyx, never on body text, never on a non-book screen. **Seen on the Go 7 the same
+      day:** the colour book greys cleanly (no blink on turn), chrome pure black; the
+      mascot came out solid grey, so on an Onyx a colour book's badge fill is whitened
+      (`whitenColour`, by saturation + brightness) — white again, seen in `screencap`. Still to do: reshoot the Play phone screenshots, then PR. The original entry follows.
       *Original:* **A COLOUR MODE FOR PHONES AND COLOUR E-INK (Aliaksei, 2026-12-09).** The app runs on
       phones with finger drawing, and colour (Kaleido) e-ink exists, so a toggle that brings
       colour to the book. **DECIDE SOON, before more books are made:** v8 GREYS PICTURES ON
@@ -853,6 +858,18 @@ chapter open. (2026-11-09)
       dropping the save-time pass removes a decode+encode per picture. *Separate finding:*
       the pictures as saved are 41 MB and re-encode to 14 MB at a slightly lower JPEG
       quality — a possible storage win, but a QUALITY call, not part of this item.
+
+- [ ] **A HAND WITH SIX DIGITS GOT THROUGH (2026-12-14) — open, not built.** The whittling
+      book's four-finger-grip figure came back with two thumbs, though `SHOW_STYLE` says
+      "exactly five fingers, separate and countable" AND the brief named "four fingers" and
+      "the thumb". The first recorded miss of that rule; a redraw fixed it. Image models do
+      not count, so more wording only shifts the odds. *Proposed, by "the prompt asks, the
+      code enforces":* after a figure is drawn, a JUDGING call (Flash, image in,
+      `temperature = 0`) — are there hands, how many digits on each — and on anything but
+      five, ONE automatic redraw, never a loop. ~0.1¢ against a 3¢ picture. *Measure first:*
+      run that question offline over the ~100 real pictures on disk and compare with a human
+      count; the checker miscounting is the real risk, and only an accurate one is worth
+      wiring in.
 
 - [ ] **NARROW THE ONYX KEEP RULE (later, low).** `-keep class com.onyx.** { *; }` also
       keeps RxJava, commons, fastjson2 and joda (~4,700 classes) — why R8 saved 20% not

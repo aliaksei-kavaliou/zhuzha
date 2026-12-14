@@ -339,11 +339,36 @@ internal const val PLATE_WIDTH_FRACTION = 0.72f
 // a compile outlives the screen that started it, so its state had to stop
 // living in that screen's composition. See the WHY THIS EXISTS note there.
 
+/**
+ * The reader, in its book's accent — see [LocalAccent]. The accent is provided
+ * once here, around everything, so each piece of chrome only reads it.
+ */
 @Composable
 fun ReaderScreen(
     courseSlug: String,
     chapterSlug: String,
     startBlockIndex: Int = 0,
+    onBack: () -> Unit,
+    onOpenContents: () -> Unit,
+    onOpenReaderNotes: () -> Unit,
+    onSearch: () -> Unit,
+    onOpenChapter: (chapterSlug: String, blockIndex: Int) -> Unit,
+    onSettings: () -> Unit,
+) {
+    val accent = rememberBookAccent(rememberCourseStore(), courseSlug)
+    CompositionLocalProvider(LocalAccent provides accent) {
+        ReaderScreenContent(
+            courseSlug, chapterSlug, startBlockIndex, onBack, onOpenContents,
+            onOpenReaderNotes, onSearch, onOpenChapter, onSettings,
+        )
+    }
+}
+
+@Composable
+private fun ReaderScreenContent(
+    courseSlug: String,
+    chapterSlug: String,
+    startBlockIndex: Int,
     onBack: () -> Unit,
     onOpenContents: () -> Unit,
     onOpenReaderNotes: () -> Unit,
@@ -2200,7 +2225,7 @@ private fun PagedContent(
         badgeBitmaps.getOrPut(kind) {
             val slug = course?.slug
             val file = if (slug == null) null else store.badgeFile(slug, kind)
-            file?.let { decodePicture(it.absolutePath, course?.colourPictures == true) }
+            file?.let { decodeBadge(it.absolutePath, course?.colourPictures == true) }
         }
     }
     val hasBadge: (String) -> Boolean = { kind ->
@@ -3344,7 +3369,7 @@ private fun ReaderHeader(
                 .clickable { onOpenContents() }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Text("≡ " + stringResource(R.string.contents), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("≡ " + stringResource(R.string.contents), color = LocalAccent.current, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
         Spacer(Modifier.weight(1f))
         if (chapterN != null && chapterCount != null) {
@@ -3377,7 +3402,7 @@ private fun ReaderHeader(
                 // draws the same pennant, larger and outlined, on the book
                 // you were last in, and two copies of one symbol is how the
                 // two drift apart.
-                BookmarkPennant(width = 14.dp, height = 20.dp)
+                BookmarkPennant(width = 14.dp, height = 20.dp, color = LocalAccent.current)
             }
         }
     }
@@ -4179,7 +4204,9 @@ private fun HeadingBlock(
     // paginator answered with a line of slack on EVERY heading, and that
     // line was the white at the foot of page after page (measured on the
     // Go 7, 2026-11-30: each heading drawn 58px shorter than charged).
-    Text(text = headingDrawnText(h), style = spec.style.copy(color = Ink))
+    // The heading takes the book's accent (Ink in a grey book): a colour
+    // never changes a measurement, so the paginator's copy is unaffected.
+    Text(text = headingDrawnText(h), style = spec.style.copy(color = LocalAccent.current))
     Spacer(Modifier.height(spec.bottomPad))
     // The chapter's opening picture, when this heading is the chapter title.
     h.coverSrc?.let(loadFigure)?.let { cover ->
@@ -5081,6 +5108,7 @@ private fun FramedHeaderBlock(
     closer: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val accent = LocalAccent.current
     Spacer(Modifier.height(4.dp))
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         if (opener) {
@@ -5094,7 +5122,7 @@ private fun FramedHeaderBlock(
                     // which is what it is, and it lines up with the rule that
                     // closes the block at the same width.
                     .fillMaxWidth()
-                    .border(1.dp, Ink, RoundedCornerShape(4.dp))
+                    .border(1.dp, accent, RoundedCornerShape(4.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 if (badge != null) {
@@ -5119,7 +5147,7 @@ private fun FramedHeaderBlock(
                     fontWeight = FontWeight.Bold,
                     fontSize = FLOW_LABEL_SP.sp * fontScale,
                     letterSpacing = 1.5.sp,
-                    color = Ink,
+                    color = accent,
                 )
             }
             Spacer(Modifier.height(FRAME_HEADER_GAP))
@@ -5129,7 +5157,7 @@ private fun FramedHeaderBlock(
             Spacer(Modifier.height(FRAME_FOOT_GAP))
             Canvas(modifier = Modifier.fillMaxWidth().height(1.dp)) {
                 drawLine(
-                    color = Ink,
+                    color = accent,
                     start = Offset(0f, size.height / 2f),
                     end = Offset(size.width, size.height / 2f),
                     strokeWidth = size.height,

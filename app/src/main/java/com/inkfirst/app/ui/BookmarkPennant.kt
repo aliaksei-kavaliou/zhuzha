@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -60,6 +61,8 @@ fun BookmarkPennant(
     height: Dp,
     modifier: Modifier = Modifier,
     outline: Dp = 0.dp,
+    /** [Ink], or a colour book's accent ([LocalAccent]). */
+    color: Color = Ink,
 ) {
     Canvas(
         modifier = modifier
@@ -77,7 +80,7 @@ fun BookmarkPennant(
         // so its upper half is meant to run off and is clipped away.
         val path = pennantPath(left = o, right = size.width - o, h = size.height - o)
         if (o > 0f) drawPath(path, color = Paper, style = Stroke(width = o * 2f))
-        drawPath(path, color = Ink)
+        drawPath(path, color = color)
     }
 }
 
