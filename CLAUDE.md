@@ -884,6 +884,13 @@ chapter open. (2026-11-09)
       document doing its job — the name is printed ABOVE the picture so a reader that does
       not scale the illustration still shows it (see the EPUB rules).
 
+- [ ] **THE READER-MENU SCREENSHOTS LACK "LIBRARY" (2026-12-16) — WAIT FOR v9 TO CLEAR REVIEW.**
+      v9 added Library to the menu's Go to row. Two pictures still show the old row: the Play
+      listing's phone `08-reader-menu` and the manual's `01-the-page-does-not-move-2.png` (a
+      Boox shot, so a Boox reshoot). **Do not touch the listing while v9 is in review** —
+      a listing change goes into review too (Aliaksei, 2026-12-16). Reshoot both after v9 is
+      published; the manual one ships in the next versionCode.
+
 - [ ] **AFTER LAUNCH, SMALL (2026-12-01).** (a) The phone Ask screenshot still shows the
       pre-11-28 15 sp type — cosmetic, reshoot whenever. (b) Gemini is not offered in every
       country and the app now ships to all of them: check what writing a book says there
