@@ -3264,8 +3264,16 @@ private fun PagedContent(
                         text = if (pages.isEmpty()) ""
                         else stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size),
                         style = MaterialTheme.typography.bodySmall.copy(color = Muted),
-                        modifier = Modifier.weight(1f),
+                        // The page number never wraps. It used to take the
+                        // weight, and a Row measures its unweighted children
+                        // FIRST — so on a phone the hint took all it wanted
+                        // and "Page 22 of 44" broke across two lines. Now the
+                        // number is measured first at its own width and the
+                        // status or hint gets what is left.
+                        maxLines = 1,
+                        softWrap = false,
                     )
+                    Spacer(Modifier.width(12.dp))
                     // What the app is doing outranks the hint: the hint is
                     // there to teach a gesture, and being told a chapter is
                     // being rewritten matters more than that, for the minute
@@ -3275,6 +3283,7 @@ private fun PagedContent(
                             text = status,
                             style = MaterialTheme.typography.bodySmall.copy(color = Ink),
                             textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f),
                         )
                     } else if (showTapHint) {
                         Text(
@@ -3289,6 +3298,7 @@ private fun PagedContent(
                             text = "tap edge ← / → · bottom for menu ",
                             style = MaterialTheme.typography.bodySmall.copy(color = Muted),
                             textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
