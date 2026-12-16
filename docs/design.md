@@ -390,7 +390,7 @@ On the panel the speech bubbles read instantly, and so did small caption words f
 because a figure is downscaled ~4× there and barely at all on the device. **Do not tune the
 house style against emulator screenshots.**
 
-**Constraints that shaped it.** Figures are requested and displayed at a fixed 4:3 (`FIGURE_ASPECT`), which is what lets the paginator reserve a figure's height without opening the file. Rendering forces saturation to zero — the panel is greyscale, and unlike the UI chrome (pure black and white, to dodge dither patterns) a sketch is *meant* to dither, but a colour cast would muddy it.
+**Constraints that shaped it.** Figures are requested and displayed at a fixed 4:3 (`FIGURE_ASPECT`), which is what lets the paginator reserve a figure's height without opening the file. A grey book's pictures are greyed on save and on decode — the panel is greyscale, and unlike the UI chrome (pure black and white, to dodge dither patterns) a sketch is *meant* to dither, but a colour cast would muddy it. A colour book's are not; see "Colour books" below.
 
 ### Two kinds of figure (2026-09-21)
 
@@ -488,6 +488,54 @@ than any sketch, survives being read in the dark, and can be checked against the
 This is the general form of the `kind="show"` lesson. Each time the figure system has been
 wrong, it was because the chapter model held a wrong idea of what a picture is FOR, and each
 fix has been a sentence in the prompt that writes the brief rather than machinery further down.
+
+### Colour books (2026-12-11)
+
+For phones — and for a Play listing that is not all grey. `Course.colourPictures`
+(`colour_pictures` in `course.json`, false when absent, so every existing book stays grey) is
+chosen on the new-book form and fixed for the life of the book, like `language` and `units`,
+because a picture is drawn when its chapter is compiled. The switch defaults ON on a phone and
+OFF on an Onyx (`PenSupport.isOnyxDevice`).
+
+**The same drawings, with spot colour — not a second style.** `sharedStyle(colour)` swaps two
+rules and nothing else: "pure greyscale" becomes SPOT COLOUR ON INK (two or three flat muted
+colours inside the outlines of the main subject, background still pure white), and "draw the
+form, not the finish" becomes COLOUR DECORATES, IT DOES NOT CARRY. The second is the
+load-bearing one: a colour book is still read greyed — on a Boox, in an EPUB on a Kindle — so
+the ink and the hatching must carry every shape and every dark on their own. That is also why
+`ChapterPrompt`'s "a picture cannot carry colour" guidance to the brief-writer is left as it
+is: a brief that does not depend on colour is exactly the brief a colour book wants. Badges get
+ONE flat accent colour in the mascot's body, and a redraw from the reference keeps it.
+
+**One place decides, on both sides of the disk.** `pictureBytesToSave` (grey book → greyed,
+colour book → as drawn) and `decodePicture` (the same on read). The draw-time saturation filters
+on figures, covers and closing pictures are gone — the decoded bitmap is already right — and
+the badge filter keeps only its contrast push, which clears off-white "paper" in either mode.
+Colour on disk was measured at 0% extra storage (2026-12-09, 106 pictures).
+
+*Seen on the emulator (2026-12-14, a whittling book):* the model keeps to a few flat colours
+inside the outlines on white, and the badges come back one flat orange that survives the
+contrast push. It sometimes fills an area GREY (gloves) — fine on a phone, no worse than a grey
+book on e-ink. *Seen on the Go 7 (2026-12-14):* the same book greyed on the panel reads
+cleanly — the jacket holds and page turns do not blink. The orange mascot came out a solid
+grey, which is not the character a grey book shows, so ON AN ONYX a colour book's badges are
+decoded through `decodeBadge` → `whitenColour`: each pixel lifted toward white by its
+saturation AND brightness, at full size before any downscale. The fill goes white, ink stays
+(a warm near-black JPEG stroke is saturated too, and without the brightness term the outline
+came out full of holes — caught by a unit test). A brightness push was NOT used: one wrecked
+the badges once (`badgeColorFilter`'s note). Figures keep their colour, greyed by the panel. The chrome stays pure black there (no accent on an Onyx), confirmed off `screencap`.
+
+**The book's accent (2026-12-14).** A colour book's chrome takes ONE colour from its own cover
+(`BookAccent.kt`, provided as `LocalAccent`): the TRY THIS / RECAP band, label and closing rule,
+headings, the "≡ Contents" / "≡ Library" links, the bookmark ribbon (reader and shelf pennant),
+the Contents' title and current-chapter marker. Body text stays black. The colour is the
+heaviest saturated hue on the cover — ink, paper and grey fills drop out on saturation — then
+darkened, hue kept, to 4.5:1 on white, because a cover's spot colour is usually a pale wash.
+Derived on read and cached by path + mtime, never stored, so a redrawn cover re-colours the book.
+[Ink] for a grey book, a cover with no colour, every non-book screen (Settings, New course —
+there is no book yet to take a colour from), and ANY book on an Onyx: on a black-and-white panel
+an accent is a dithered grey on every heading. A colour Onyx would want it and needs a panel
+check that does not exist yet. Colour changes no measurement, so pagination is untouched.
 
 ## 9. Badges (2026-09-14)
 

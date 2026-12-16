@@ -69,6 +69,15 @@ data class Course(
      * still loads, and loads as the behaviour it already had.
      */
     val figures: String = DEFAULT_FIGURE_POLICY,
+    /**
+     * Whether this book's pictures are drawn in colour: the same ink sketches,
+     * with a few flat spot colours laid in. Chosen once at creation and fixed,
+     * like [language] and [units], because a picture is drawn when its chapter
+     * is compiled — a book grey in chapter 1 and coloured in chapter 6 is worse
+     * than either. False for every course written before this existed, which
+     * is what those books are.
+     */
+    @SerialName("colour_pictures") val colourPictures: Boolean = false,
     val created: String,
     val chapters: List<PersistedChapter>,
     val bookmarks: List<Bookmark> = emptyList(),
@@ -296,6 +305,8 @@ data class CourseSummary(
     val chaptersDone: Int = 0,
     /** The chapter number this book is up to, or null if it was never opened. */
     val currentChapterN: Int? = null,
+    /** [Course.colourPictures], so the shelf draws the cover the way the book does. */
+    val colourPictures: Boolean = false,
 )
 
 /**
@@ -370,6 +381,7 @@ fun CourseOutline.toCourse(
     language: String,
     units: String = DEFAULT_MEASUREMENT_SYSTEM,
     figures: String = DEFAULT_FIGURE_POLICY,
+    colourPictures: Boolean = false,
     created: String,
 ): Course = Course(
     title = title,
@@ -386,6 +398,7 @@ fun CourseOutline.toCourse(
     language = language,
     units = units,
     figures = figures,
+    colourPictures = colourPictures,
     created = created,
     chapters = chapters.map {
         PersistedChapter(

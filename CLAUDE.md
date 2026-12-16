@@ -85,7 +85,8 @@ again" notice on the shelf), restore hardening, Ask fixes (a long answer opens u
 question; it answers in the reader's language). v8 (tag `v8`, PR #2): R8 on, every
 generated picture greyscale, the Contents measure fix. Data safety corrected and
 published. **Big changes go branch + PR; small ones straight to `main`.**
-**NEXT: a colour mode for phones** (2026-12-10) — see the open item "A COLOUR MODE".
+**2026-12-16: v9 = the colour mode for phones** (PR #3) — see the
+open item "A COLOUR MODE".
 Bring-your-own-model is SHELVED, reasoning in its open item.
 
 **2026-12-01: v6 IS IN PRODUCTION REVIEW**, sent together with the countries (all) and the
@@ -800,6 +801,13 @@ chapter open. (2026-11-09)
       revived**: a book without them loses half the Head First charm, so text-only BYOM is
       rejected outright. The cheap honest part stays open under "AFTER LAUNCH, SMALL" (b):
       say plainly when Gemini refuses the reader's country. `GeminiClient` stays the seam.
+      *To reopen (Aliaksei, 2026-12-11):* still worth it for providers that draw AND write
+      behind ONE key and ONE API, and Belarus should not be what decides it — the reason is
+      habit: a reader already paying for one AI service will not buy another for one app.
+      **The fact that argument has to meet:** a ChatGPT or Claude SUBSCRIPTION does not
+      include API access. The API is a separate account billed separately, so that reader
+      still signs up and pays again; Gemini's AI Studio key, with its free tier, is the
+      cheapest second step there is.
       *Original entry:* **BRING YOUR OWN MODEL, NOT ONLY YOUR KEY (Aliaksei, 2026-12-08).** Gemini is
       not served in some countries (Belarus among them) and some readers prefer another
       provider. The app keeps saying it is built and tested on Gemini, but a reader may
@@ -818,7 +826,20 @@ chapter open. (2026-11-09)
       above names Gemini and changes with this. Branch + PR, R8 on from day one (a new
       provider's request/response classes are exactly what a keep rule must cover).
 
-- [ ] **A COLOUR MODE FOR PHONES AND COLOUR E-INK (Aliaksei, 2026-12-09).** The app runs on
+- [ ] **A COLOUR MODE FOR PHONES AND COLOUR E-INK (Aliaksei, 2026-12-09) — BUILT on branch
+      `colour-pictures` (2026-12-11), not yet seen from a real model or on a panel.**
+      Decided: INK + SPOT COLOUR (the same house style, two rules swapped), chosen PER BOOK on
+      the new-book form, default ON on a phone and OFF on an Onyx. Pictures are no longer
+      greyed on save for a colour book; grey books behave exactly as before. The UI palette
+      stays black and white. Design: `docs/design.md` §7 "Colour books". **Seen on the
+      emulator 2026-12-14** (a whittling book): spot colour behaves. **Plus a per-book ACCENT
+      (Aliaksei, 2026-12-14):** a colour book's chrome — block bands, headings, Contents link,
+      ribbon, current-chapter marker — takes one colour from its own cover, darkened to 4.5:1;
+      never on an Onyx, never on body text, never on a non-book screen. **Seen on the Go 7 the same
+      day:** the colour book greys cleanly (no blink on turn), chrome pure black; the
+      mascot came out solid grey, so on an Onyx a colour book's badge fill is whitened
+      (`whitenColour`, by saturation + brightness) — white again, seen in `screencap`. Merged in PR #3 and shipping as versionCode 9 (2026-12-16); the Play phone screenshots are shot (whittling book) and go up with it. The original entry follows.
+      *Original:* **A COLOUR MODE FOR PHONES AND COLOUR E-INK (Aliaksei, 2026-12-09).** The app runs on
       phones with finger drawing, and colour (Kaleido) e-ink exists, so a toggle that brings
       colour to the book. **DECIDE SOON, before more books are made:** v8 GREYS PICTURES ON
       SAVE (`greyscaleImageBytes`), which throws the colour away for good — a later toggle
@@ -837,6 +858,18 @@ chapter open. (2026-11-09)
       dropping the save-time pass removes a decode+encode per picture. *Separate finding:*
       the pictures as saved are 41 MB and re-encode to 14 MB at a slightly lower JPEG
       quality — a possible storage win, but a QUALITY call, not part of this item.
+
+- [ ] **A HAND WITH SIX DIGITS GOT THROUGH (2026-12-14) — open, not built.** The whittling
+      book's four-finger-grip figure came back with two thumbs, though `SHOW_STYLE` says
+      "exactly five fingers, separate and countable" AND the brief named "four fingers" and
+      "the thumb". The first recorded miss of that rule; a redraw fixed it. Image models do
+      not count, so more wording only shifts the odds. *Proposed, by "the prompt asks, the
+      code enforces":* after a figure is drawn, a JUDGING call (Flash, image in,
+      `temperature = 0`) — are there hands, how many digits on each — and on anything but
+      five, ONE automatic redraw, never a loop. ~0.1¢ against a 3¢ picture. *Measure first:*
+      run that question offline over the ~100 real pictures on disk and compare with a human
+      count; the checker miscounting is the real risk, and only an accurate one is worth
+      wiring in.
 
 - [ ] **NARROW THE ONYX KEEP RULE (later, low).** `-keep class com.onyx.** { *; }` also
       keeps RxJava, commons, fastjson2 and joda (~4,700 classes) — why R8 saved 20% not

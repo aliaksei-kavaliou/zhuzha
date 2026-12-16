@@ -339,11 +339,36 @@ internal const val PLATE_WIDTH_FRACTION = 0.72f
 // a compile outlives the screen that started it, so its state had to stop
 // living in that screen's composition. See the WHY THIS EXISTS note there.
 
+/**
+ * The reader, in its book's accent — see [LocalAccent]. The accent is provided
+ * once here, around everything, so each piece of chrome only reads it.
+ */
 @Composable
 fun ReaderScreen(
     courseSlug: String,
     chapterSlug: String,
     startBlockIndex: Int = 0,
+    onBack: () -> Unit,
+    onOpenContents: () -> Unit,
+    onOpenReaderNotes: () -> Unit,
+    onSearch: () -> Unit,
+    onOpenChapter: (chapterSlug: String, blockIndex: Int) -> Unit,
+    onSettings: () -> Unit,
+) {
+    val accent = rememberBookAccent(rememberCourseStore(), courseSlug)
+    CompositionLocalProvider(LocalAccent provides accent) {
+        ReaderScreenContent(
+            courseSlug, chapterSlug, startBlockIndex, onBack, onOpenContents,
+            onOpenReaderNotes, onSearch, onOpenChapter, onSettings,
+        )
+    }
+}
+
+@Composable
+private fun ReaderScreenContent(
+    courseSlug: String,
+    chapterSlug: String,
+    startBlockIndex: Int,
     onBack: () -> Unit,
     onOpenContents: () -> Unit,
     onOpenReaderNotes: () -> Unit,
@@ -2183,7 +2208,7 @@ private fun PagedContent(
         figureBitmaps.getOrPut(src) {
             val slug = course?.slug
             val file = if (slug == null) null else store.figureFile(slug, src)
-            file?.let { decodeGreyscale(it.absolutePath) }
+            file?.let { decodePicture(it.absolutePath, course?.colourPictures == true) }
         }
     }
     // Cheap existence check for the paginator — a stat, not a decode.
@@ -2200,7 +2225,7 @@ private fun PagedContent(
         badgeBitmaps.getOrPut(kind) {
             val slug = course?.slug
             val file = if (slug == null) null else store.badgeFile(slug, kind)
-            file?.let { decodeGreyscale(it.absolutePath) }
+            file?.let { decodeBadge(it.absolutePath, course?.colourPictures == true) }
         }
     }
     val hasBadge: (String) -> Boolean = { kind ->
@@ -3344,7 +3369,7 @@ private fun ReaderHeader(
                 .clickable { onOpenContents() }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Text("≡ " + stringResource(R.string.contents), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("≡ " + stringResource(R.string.contents), color = LocalAccent.current, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
         Spacer(Modifier.weight(1f))
         if (chapterN != null && chapterCount != null) {
@@ -3377,7 +3402,7 @@ private fun ReaderHeader(
                 // draws the same pennant, larger and outlined, on the book
                 // you were last in, and two copies of one symbol is how the
                 // two drift apart.
-                BookmarkPennant(width = 14.dp, height = 20.dp)
+                BookmarkPennant(width = 14.dp, height = 20.dp, color = LocalAccent.current)
             }
         }
     }
@@ -4179,7 +4204,9 @@ private fun HeadingBlock(
     // paginator answered with a line of slack on EVERY heading, and that
     // line was the white at the foot of page after page (measured on the
     // Go 7, 2026-11-30: each heading drawn 58px shorter than charged).
-    Text(text = headingDrawnText(h), style = spec.style.copy(color = Ink))
+    // The heading takes the book's accent (Ink in a grey book): a colour
+    // never changes a measurement, so the paginator's copy is unaffected.
+    Text(text = headingDrawnText(h), style = spec.style.copy(color = LocalAccent.current))
     Spacer(Modifier.height(spec.bottomPad))
     // The chapter's opening picture, when this heading is the chapter title.
     h.coverSrc?.let(loadFigure)?.let { cover ->
@@ -4191,7 +4218,6 @@ private fun HeadingBlock(
                 contentDescription = null,
                 modifier = Modifier.fillMaxWidth(PLATE_WIDTH_FRACTION).aspectRatio(FIGURE_ASPECT),
                 contentScale = ContentScale.Fit,
-                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
             )
         }
         Spacer(Modifier.height(16.dp))
@@ -4929,11 +4955,8 @@ private fun FigureBlock(
                 bitmap = picture,
                 contentDescription = alt,
                 contentScale = ContentScale.Fit,
-                // Force greyscale. Unlike our UI chrome — which stays pure
-                // black and white to dodge dither patterns — a sketch is
-                // *meant* to dither, but a stray colour cast from the model
-                // would muddy it.
-                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
+                // No colour filter: [decodePicture] already greyed a grey
+                // book's picture, and a colour book's is meant to be seen.
                 modifier = Modifier
                     // A picture TALLER than the slot has to take its size
                     // from the height instead, or the ratio asks for a width
@@ -4995,7 +5018,6 @@ private fun MetaBlock(
                 contentDescription = null,
                 modifier = Modifier.fillMaxWidth(PLATE_WIDTH_FRACTION).aspectRatio(FIGURE_ASPECT),
                 contentScale = ContentScale.Fit,
-                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
             )
         }
         Spacer(Modifier.height(16.dp))
@@ -5086,6 +5108,7 @@ private fun FramedHeaderBlock(
     closer: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val accent = LocalAccent.current
     Spacer(Modifier.height(4.dp))
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         if (opener) {
@@ -5099,7 +5122,7 @@ private fun FramedHeaderBlock(
                     // which is what it is, and it lines up with the rule that
                     // closes the block at the same width.
                     .fillMaxWidth()
-                    .border(1.dp, Ink, RoundedCornerShape(4.dp))
+                    .border(1.dp, accent, RoundedCornerShape(4.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 if (badge != null) {
@@ -5124,7 +5147,7 @@ private fun FramedHeaderBlock(
                     fontWeight = FontWeight.Bold,
                     fontSize = FLOW_LABEL_SP.sp * fontScale,
                     letterSpacing = 1.5.sp,
-                    color = Ink,
+                    color = accent,
                 )
             }
             Spacer(Modifier.height(FRAME_HEADER_GAP))
@@ -5134,7 +5157,7 @@ private fun FramedHeaderBlock(
             Spacer(Modifier.height(FRAME_FOOT_GAP))
             Canvas(modifier = Modifier.fillMaxWidth().height(1.dp)) {
                 drawLine(
-                    color = Ink,
+                    color = accent,
                     start = Offset(0f, size.height / 2f),
                     end = Offset(size.width, size.height / 2f),
                     strokeWidth = size.height,
@@ -5270,10 +5293,10 @@ private fun BorderedBlock(
 internal val BADGE_SIZE = 72.dp
 
 /**
- * Greyscale plus a hard contrast push, applied to every badge.
+ * A contrast push, applied to every badge. (Greying a grey book's badge is
+ * [decodePicture]'s job now; this filter used to do both.)
  *
- * Two problems, one filter. The panel is grey, so a colour cast from the
- * model has to go. And the model sometimes returns its doodle on textured or
+ * The model sometimes returns its doodle on textured or
  * off-white "paper" — harmless in a full-width figure, but at badge size it
  * reads as a grey square stamped on the page.
  *
@@ -5288,7 +5311,9 @@ internal val BADGE_SIZE = 72.dp
 private fun badgeColorFilter(): ColorFilter {
     val contrast = 1.5f
     val offset = (0.5f - 0.5f * contrast) * 255f
-    val matrix = ColorMatrix().apply { setToSaturation(0f) }
+    // No saturation step: [decodePicture] already greyed a grey book's badge,
+    // and a colour book's one accent colour is meant to survive.
+    val matrix = ColorMatrix()
     matrix *= ColorMatrix(
         floatArrayOf(
             contrast, 0f, 0f, 0f, offset,
@@ -5315,7 +5340,6 @@ private fun TailBlock(f: Block.CustomFence, loadFigure: (String) -> ImageBitmap?
             contentDescription = null,
             modifier = Modifier.fillMaxWidth(PLATE_WIDTH_FRACTION).aspectRatio(FIGURE_ASPECT),
             contentScale = ContentScale.Fit,
-            colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
         )
     }
 }
@@ -6990,7 +7014,7 @@ private suspend fun illustrateChapter(
         maxFigures = maxFigures,
         only = only,
         onProgress = { done, total -> onState(CompileState.Illustrating(done, total, PictureWork.FIGURES)) },
-        saveImage = { fileName, bytes -> store.saveFigure(course.slug, fileName, greyscaleImageBytes(bytes)) },
+        saveImage = { fileName, bytes -> store.saveFigure(course.slug, fileName, pictureBytesToSave(bytes, course.colourPictures)) },
     )
     if (result.generated > 0) {
         store.saveChapter(course.slug, chapter.slug, result.markdown)
@@ -7092,7 +7116,7 @@ private fun drawCourseBadges(
                             )
                         }
                     },
-                    saveImage = { kind, ext, bytes -> store.saveBadge(course.slug, kind, ext, greyscaleImageBytes(bytes)) },
+                    saveImage = { kind, ext, bytes -> store.saveBadge(course.slug, kind, ext, pictureBytesToSave(bytes, course.colourPictures)) },
                 )
                 store.saveMascot(course.slug, result.mascot)
                 onState(CompileState.Idle)
@@ -7158,7 +7182,7 @@ private suspend fun drawChapterPictures(
             chapter = chapter,
             apiKey = apiKey,
             textModel = textModel,
-            saveImage = { name, bytes -> store.saveFigure(course.slug, name, greyscaleImageBytes(bytes)) },
+            saveImage = { name, bytes -> store.saveFigure(course.slug, name, pictureBytesToSave(bytes, course.colourPictures)) },
             saveBrief = { brief -> store.saveCoverBrief(course.slug, chapter.slug, brief) },
             chapterMarkdown = markdown,
         )
@@ -7178,7 +7202,7 @@ private suspend fun drawChapterPictures(
             bytes = cover.readBytes(),
             mimeType = if (cover.extension == "jpg") "image/jpeg" else "image/png",
         ),
-        saveImage = { name, bytes -> store.saveFigure(course.slug, name, greyscaleImageBytes(bytes)) },
+        saveImage = { name, bytes -> store.saveFigure(course.slug, name, pictureBytesToSave(bytes, course.colourPictures)) },
     )
 }
 
@@ -7231,7 +7255,7 @@ private fun drawChapterCover(
                     // shares the name; saveBrief writes the new one after.
                     saveImage = { name, bytes ->
                         store.deleteChapterPicture(course.slug, chapter.slug, closing = false)
-                        store.saveFigure(course.slug, name, greyscaleImageBytes(bytes))
+                        store.saveFigure(course.slug, name, pictureBytesToSave(bytes, course.colourPictures))
                     },
                     saveBrief = { brief -> store.saveCoverBrief(course.slug, chapter.slug, brief) },
                     chapterMarkdown = markdown,
@@ -7295,7 +7319,7 @@ private fun drawChapterTail(
                     // — but not a moment before the new bytes exist.
                     saveImage = { name, bytes ->
                         store.deleteChapterPicture(course.slug, chapter.slug, closing = true)
-                        store.saveFigure(course.slug, name, greyscaleImageBytes(bytes))
+                        store.saveFigure(course.slug, name, pictureBytesToSave(bytes, course.colourPictures))
                     },
                     throwOnFailure = true,
                 )
@@ -7511,7 +7535,7 @@ internal fun compileChapter(
                                     )
                                 }
                             },
-                            saveImage = { kind, ext, bytes -> store.saveBadge(course.slug, kind, ext, greyscaleImageBytes(bytes)) },
+                            saveImage = { kind, ext, bytes -> store.saveBadge(course.slug, kind, ext, pictureBytesToSave(bytes, course.colourPictures)) },
                         ).also { store.saveMascot(course.slug, it.mascot) }
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {

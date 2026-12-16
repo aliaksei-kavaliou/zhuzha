@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
@@ -95,6 +96,9 @@ fun LibraryScreen(
     // real answer — a book with no illustrated chapter yet has no face — so
     // the map holds nulls rather than being retried on every recomposition.
     var covers by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
+    // Each book's accent (see [LocalAccent]) — only the pennant on the shelf
+    // wears it, since the shelf itself is not any one book.
+    var accents by remember { mutableStateOf<Map<String, Color>>(emptyMap()) }
 
     // The demo is installed before the first listing rather than after, so a
     // new reader never sees an empty shelf blink into a full one. Off the main
@@ -114,7 +118,10 @@ fun LibraryScreen(
     LaunchedEffect(summaries) {
         if (summaries.isEmpty()) return@LaunchedEffect
         covers = withContext(Dispatchers.IO) {
-            summaries.associate { it.slug to thumbnail(store.bookCoverFile(it.slug)) }
+            summaries.associate { it.slug to thumbnail(store.bookCoverFile(it.slug), it.colourPictures) }
+        }
+        accents = withContext(Dispatchers.IO) {
+            summaries.associate { it.slug to bookAccent(it.slug, store.bookCoverFile(it.slug), it.colourPictures) }
         }
     }
 
@@ -181,6 +188,7 @@ fun LibraryScreen(
         Shelf(
             summaries = shelfOrder(summaries, lastReadSlug),
             covers = covers,
+            accents = accents,
             lastReadSlug = lastReadSlug,
             onOpenCourse = onOpenCourse,
             onNewCourse = onNewCourse,
@@ -262,6 +270,7 @@ fun LibraryScreen(
 private fun Shelf(
     summaries: List<CourseSummary>,
     covers: Map<String, ImageBitmap?>,
+    accents: Map<String, Color>,
     /** The book the reader was last inside — it gets the pennant. */
     lastReadSlug: String?,
     onOpenCourse: (String) -> Unit,
@@ -489,6 +498,7 @@ private fun Shelf(
                                         width = faceWidth,
                                         height = faceHeight,
                                         lastRead = summary.slug == lastReadSlug,
+                                        pennantColor = accents[summary.slug] ?: Ink,
                                         // Long-press to remove. A bin beside
                                         // every cover is a destructive target
                                         // permanently on screen, on a device
@@ -805,6 +815,8 @@ private fun BookFace(
     height: Dp,
     /** The book last open: it wears the bookmark pennant. */
     lastRead: Boolean = false,
+    /** The book's accent, [Ink] for a grey book. */
+    pennantColor: Color = Ink,
     modifier: Modifier = Modifier,
 ) {
     // Every face wears the same hairline. A heavier frame on the active book
@@ -840,6 +852,7 @@ private fun BookFace(
                 width = width * PENNANT_WIDTH_FRACTION,
                 height = width * PENNANT_WIDTH_FRACTION * PENNANT_RATIO,
                 outline = PENNANT_OUTLINE,
+                color = pennantColor,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = width * PENNANT_RIGHT_MARGIN_FRACTION),
@@ -921,7 +934,7 @@ private const val FACE_RATIO = 60f / 44f
  * `inSampleSize` halves per step, so this asks the decoder for the smallest
  * power-of-two reduction that still covers the face.
  */
-private fun thumbnail(file: File?): ImageBitmap? {
+private fun thumbnail(file: File?, colour: Boolean): ImageBitmap? {
     if (file == null || !file.isFile) return null
     return runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -929,7 +942,7 @@ private fun thumbnail(file: File?): ImageBitmap? {
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= FACE_DECODE_PX) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        decodeGreyscale(file.absolutePath, options)
+        decodePicture(file.absolutePath, colour, options)
     }.getOrNull()
 }
 
