@@ -85,7 +85,7 @@ again" notice on the shelf), restore hardening, Ask fixes (a long answer opens u
 question; it answers in the reader's language). v8 (tag `v8`, PR #2): R8 on, every
 generated picture greyscale, the Contents measure fix. Data safety corrected and
 published. **Big changes go branch + PR; small ones straight to `main`.**
-**NEXT: a colour mode for phones** (2026-12-10) — built on branch `colour-pictures`, see the
+**2026-12-16: v9 = the colour mode for phones** (PR #3) — see the
 open item "A COLOUR MODE".
 Bring-your-own-model is SHELVED, reasoning in its open item.
 
@@ -838,7 +838,7 @@ chapter open. (2026-11-09)
       never on an Onyx, never on body text, never on a non-book screen. **Seen on the Go 7 the same
       day:** the colour book greys cleanly (no blink on turn), chrome pure black; the
       mascot came out solid grey, so on an Onyx a colour book's badge fill is whitened
-      (`whitenColour`, by saturation + brightness) — white again, seen in `screencap`. Still to do: reshoot the Play phone screenshots, then PR. The original entry follows.
+      (`whitenColour`, by saturation + brightness) — white again, seen in `screencap`. Merged in PR #3 and shipping as versionCode 9 (2026-12-16); the Play phone screenshots are shot (whittling book) and go up with it. The original entry follows.
       *Original:* **A COLOUR MODE FOR PHONES AND COLOUR E-INK (Aliaksei, 2026-12-09).** The app runs on
       phones with finger drawing, and colour (Kaleido) e-ink exists, so a toggle that brings
       colour to the book. **DECIDE SOON, before more books are made:** v8 GREYS PICTURES ON
