@@ -42,21 +42,28 @@ import kotlin.math.roundToInt
 internal val LocalAccent = staticCompositionLocalOf { Ink }
 
 /**
- * The accent for [slug], read off the disk; [Ink] until it is known.
+ * The accent for [slug], read off the disk.
  *
  * `produceState` runs its block in a coroutine and recomposes when it sets
- * `value`, so the first frame is drawn in [Ink] and the colour arrives a frame
- * later — the cover decode never blocks the main thread. [refresh] is
- * [BackgroundWork.written]: a book's cover is drawn AFTER its outline is
- * approved, so the reader of a brand-new book picks the colour up the moment
- * the cover lands, without reopening the book.
+ * `value`, so the cover decode never blocks the main thread. Its FIRST frame
+ * is drawn in `initialValue` — and that used to be [Ink], so every book
+ * opened black and turned colour a moment later, which on a phone reads as
+ * a flicker. Now the first frame takes the colour this process last worked
+ * out for the book ([lastKnownAccent]): the shelf works out every book's
+ * accent as it loads, so a book opened from the shelf, or a screen opened
+ * from another screen of the same book, is in colour from its first frame.
+ * Only a cold start straight into a book still begins in [Ink].
+ *
+ * [refresh] is [BackgroundWork.written]: a book's cover is drawn AFTER its
+ * outline is approved, so the reader of a brand-new book picks the colour up
+ * the moment the cover lands, without reopening the book.
  */
 @Composable
 internal fun rememberBookAccent(store: CourseStore, slug: String, refresh: Int = BackgroundWork.written): Color =
-    produceState(initialValue = Ink, store, slug, refresh) {
+    produceState(initialValue = lastKnownAccent[slug] ?: Ink, store, slug, refresh) {
         value = withContext(Dispatchers.IO) {
             val colour = store.load(slug)?.colourPictures == true
-            bookAccent(store.bookCoverFile(slug), colour)
+            bookAccent(slug, store.bookCoverFile(slug), colour)
         }
     }.value
 
@@ -70,7 +77,15 @@ internal fun rememberBookAccent(store: CourseStore, slug: String, refresh: Int =
  * rule at its worst, on text. A colour (Kaleido) Onyx would want it; telling
  * the two apart needs a panel check that does not exist yet.
  */
-internal fun bookAccent(cover: File?, colourBook: Boolean): Color {
+internal fun bookAccent(slug: String, cover: File?, colourBook: Boolean): Color {
+    val accent = accentFor(cover, colourBook)
+    // By SLUG, not by the cover's folder: a book with no cover of its own
+    // falls back to chapter 1's opening picture, which lives in figures/.
+    lastKnownAccent[slug] = accent
+    return accent
+}
+
+private fun accentFor(cover: File?, colourBook: Boolean): Color {
     if (!colourBook || PenSupport.isOnyxDevice || cover == null || !cover.exists()) return Ink
     val key = cover.absolutePath + "@" + cover.lastModified()
     accentCache[key]?.let { return it }
@@ -82,6 +97,11 @@ internal fun bookAccent(cover: File?, colourBook: Boolean): Color {
 // Keyed on path AND modification time, so a redrawn cover is read again.
 // Small: one entry per book opened in this process.
 private val accentCache = java.util.concurrent.ConcurrentHashMap<String, Color>()
+
+// The last accent worked out per book SLUG, read synchronously as a screen's
+// first frame (see [rememberBookAccent]). Only ever a hint: the decode still
+// runs and corrects it, so a stale entry lasts one frame at most.
+private val lastKnownAccent = java.util.concurrent.ConcurrentHashMap<String, Color>()
 
 /** The cover at roughly 64px across — plenty to find a dominant colour in. */
 private fun decodeSmall(file: File): IntArray? {

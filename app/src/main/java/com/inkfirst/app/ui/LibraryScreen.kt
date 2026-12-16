@@ -121,7 +121,7 @@ fun LibraryScreen(
             summaries.associate { it.slug to thumbnail(store.bookCoverFile(it.slug), it.colourPictures) }
         }
         accents = withContext(Dispatchers.IO) {
-            summaries.associate { it.slug to bookAccent(store.bookCoverFile(it.slug), it.colourPictures) }
+            summaries.associate { it.slug to bookAccent(it.slug, store.bookCoverFile(it.slug), it.colourPictures) }
         }
     }
 
