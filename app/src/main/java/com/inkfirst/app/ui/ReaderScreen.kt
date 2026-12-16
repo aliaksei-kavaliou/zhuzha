@@ -118,6 +118,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -3283,23 +3284,44 @@ private fun PagedContent(
                             text = status,
                             style = MaterialTheme.typography.bodySmall.copy(color = Ink),
                             textAlign = TextAlign.End,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                     } else if (showTapHint) {
-                        Text(
-                            // Describes the zones as they now are: narrow
-                            // bands at the two EDGES turn the page, the menu
-                            // band runs along the bottom where the panel
-                            // itself opens, and the middle of the page answers
-                            // to nothing. A hint that teaches the old layout
-                            // is worse than none — and now that the centre is
-                            // inert, an arrow pointing at the edges is the
-                            // hint that matters.
-                            text = "tap edge ← / → · bottom for menu ",
-                            style = MaterialTheme.typography.bodySmall.copy(color = Muted),
-                            textAlign = TextAlign.End,
+                        // THE FOOTER IS ONE LINE, ALWAYS. The page is whatever
+                        // height the footer leaves, so a footer that grows to
+                        // two lines while the hint shows and shrinks when it
+                        // retires repaginates the chapter under the reader's
+                        // hand — and the hint retires BY page turns. So the
+                        // hint never wraps: where the full sentence does not
+                        // fit beside the page number (a phone), it gives way
+                        // to the short form, which keeps the gesture the hint
+                        // exists to teach. Measured, not guessed: font scale
+                        // and screen width both decide it.
+                        BoxWithConstraints(
                             modifier = Modifier.weight(1f),
-                        )
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            val hintStyle = MaterialTheme.typography.bodySmall.copy(color = Muted)
+                            val measurer = rememberTextMeasurer()
+                            val full = TAP_HINT_FULL
+                            val fits = measurer.measure(full, hintStyle, maxLines = 1, softWrap = false)
+                                .size.width <= constraints.maxWidth
+                            Text(
+                                // Describes the zones as they now are: narrow
+                                // bands at the two EDGES turn the page, the menu
+                                // band runs along the bottom where the panel
+                                // itself opens, and the middle of the page
+                                // answers to nothing.
+                                text = if (fits) full else TAP_HINT_SHORT,
+                                style = hintStyle,
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                            )
+                        }
                     }
                 }
             }
@@ -7808,3 +7830,7 @@ private fun pageQuote(blocks: List<Block>, firstBlockIndex: Int): String {
 
 /** Enough text to recognise a page by. [ContentReport] caps the stored size. */
 private const val REPORT_QUOTE_TARGET = 400
+
+/** The reader's tap hint, and the form it takes where the full one would wrap. */
+private const val TAP_HINT_FULL = "tap edge ← / → · bottom for menu"
+private const val TAP_HINT_SHORT = "← tap edges →"
