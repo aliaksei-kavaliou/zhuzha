@@ -404,6 +404,15 @@ private fun InkFirstApp() {
                             launchSingleTop = true
                         }
                     },
+                    // Back to the shelf by POPPING to it, so the Library
+                    // keeps its page and the stack does not grow a second
+                    // shelf on top of the book. The shelf is the start
+                    // destination, so it is always there to pop to.
+                    onOpenLibrary = {
+                        if (!nav.popBackStack(Routes.LIBRARY, inclusive = false)) {
+                            nav.navigate(Routes.LIBRARY) { launchSingleTop = true }
+                        }
+                    },
                     onOpenReaderNotes = { nav.navigate(Routes.readerNotes(courseSlug)) },
                     onSearch = { nav.navigate(Routes.search(courseSlug)) },
                     onOpenChapter = { newChapterSlug, newBlockIndex ->

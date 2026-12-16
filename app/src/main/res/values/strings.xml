@@ -25,6 +25,7 @@
 
     <string name="about_this_chapter">About this chapter</string>
     <string name="add_note">Add note</string>
+    <string name="note_short">Note</string>
     <string name="align">Align</string>
     <string name="all_drawn">all drawn</string>
     <string name="all_n_drawn">all %1$s drawn</string>

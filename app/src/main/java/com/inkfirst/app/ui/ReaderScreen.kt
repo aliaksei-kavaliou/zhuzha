@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -103,6 +104,7 @@ import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -351,6 +353,7 @@ fun ReaderScreen(
     startBlockIndex: Int = 0,
     onBack: () -> Unit,
     onOpenContents: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenReaderNotes: () -> Unit,
     onSearch: () -> Unit,
     onOpenChapter: (chapterSlug: String, blockIndex: Int) -> Unit,
@@ -360,7 +363,7 @@ fun ReaderScreen(
     CompositionLocalProvider(LocalAccent provides accent) {
         ReaderScreenContent(
             courseSlug, chapterSlug, startBlockIndex, onBack, onOpenContents,
-            onOpenReaderNotes, onSearch, onOpenChapter, onSettings,
+            onOpenLibrary, onOpenReaderNotes, onSearch, onOpenChapter, onSettings,
         )
     }
 }
@@ -372,6 +375,7 @@ private fun ReaderScreenContent(
     startBlockIndex: Int,
     onBack: () -> Unit,
     onOpenContents: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenReaderNotes: () -> Unit,
     onSearch: () -> Unit,
     onOpenChapter: (chapterSlug: String, blockIndex: Int) -> Unit,
@@ -1437,22 +1441,22 @@ private fun ReaderScreenContent(
         // the outer Box (which supports Alignment.BottomCenter) rather than
         // inside the Column-based content.
         askToolbar.selectionRect?.let {
-            Row(
+            ChipBar(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 64.dp)
                     .background(Ink, RoundedCornerShape(24.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                TextButton(onClick = { askToolbar.ask() }) {
-                    Text(stringResource(R.string.ask_about_this), color = Paper)
+                ChipButton(onClick = { askToolbar.ask() }) {
+                    ChipLabel(R.string.ask_about_this, R.string.ask)
                 }
-                TextButton(onClick = { askToolbar.addNote() }) {
-                    Text(stringResource(R.string.add_note), color = Paper)
+                ChipButton(onClick = { askToolbar.addNote() }) {
+                    ChipLabel(R.string.add_note, R.string.note_short)
                 }
                 if (translateRoute != null) {
-                    TextButton(onClick = { askToolbar.translate() }) {
-                        Text(stringResource(R.string.translate), color = Paper)
+                    ChipButton(onClick = { askToolbar.translate() }) {
+                        ChipLabel(R.string.translate, R.string.translate)
                     }
                 }
             }
@@ -1483,7 +1487,7 @@ private fun ReaderScreenContent(
         // because the button that advertised it has gone.
         pendingGestureStroke?.let { stroke ->
             val text = stroke.annotatedText.orEmpty()
-            Row(
+            ChipBar(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 64.dp)
@@ -1491,7 +1495,7 @@ private fun ReaderScreenContent(
                     .background(Ink, RoundedCornerShape(24.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                TextButton(onClick = {
+                ChipButton(onClick = {
                     askAbout(text, stroke.blockIndex)
                     // A mark that became a question is SPENT.
                     //
@@ -1509,9 +1513,9 @@ private fun ReaderScreenContent(
                     consumeStroke(stroke)
                     pendingGestureStroke = null
                 }) {
-                    Text(stringResource(R.string.ask_about_this), color = Paper)
+                    ChipLabel(R.string.ask_about_this, R.string.ask)
                 }
-                TextButton(onClick = {
+                ChipButton(onClick = {
                     pendingNoteQuote = text
                     // Held, not removed yet: the note does not exist until it
                     // is saved, and cancelling the overlay must not cost the
@@ -1519,7 +1523,7 @@ private fun ReaderScreenContent(
                     pendingNoteStroke = stroke
                     pendingGestureStroke = null
                 }) {
-                    Text(stringResource(R.string.add_note), color = Paper)
+                    ChipLabel(R.string.add_note, R.string.note_short)
                 }
                 if (translateRoute != null) {
                     // THE MARK IS NOT SPENT. A translation is a reading aid,
@@ -1528,18 +1532,18 @@ private fun ReaderScreenContent(
                     // ink to duplicate. Ask and Add note consume their stroke
                     // because they each leave an underline and a margin glyph
                     // behind; this leaves the page exactly as it was.
-                    TextButton(onClick = {
+                    ChipButton(onClick = {
                         translate(text)
                         pendingGestureStroke = null
                     }) {
-                        Text(stringResource(R.string.translate), color = Paper)
+                        ChipLabel(R.string.translate, R.string.translate)
                     }
                 }
-                TextButton(onClick = {
+                ChipButton(onClick = {
                     persistStrokes(strokes - stroke)
                     pendingGestureStroke = null
                 }) {
-                    Text(stringResource(R.string.delete), color = Paper)
+                    ChipLabel(R.string.delete, R.string.delete)
                 }
             }
         }
@@ -1551,7 +1555,7 @@ private fun ReaderScreenContent(
             // draw time) so Ask/Add-note reference the exact phrase the user
             // pointed at, not the whole paragraph.
             val blockText = stroke.annotatedText?.takeIf { it.isNotBlank() } ?: fallback
-            Row(
+            ChipBar(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 64.dp)
@@ -1560,7 +1564,7 @@ private fun ReaderScreenContent(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 if (blockText != null) {
-                    TextButton(onClick = {
+                    ChipButton(onClick = {
                         askAbout(blockText, stroke.blockIndex)
                         // Spent, exactly as a fresh gesture is — the rule
                         // cannot depend on whether the mark is a minute or a
@@ -1568,29 +1572,29 @@ private fun ReaderScreenContent(
                         consumeStroke(stroke)
                         viewingStroke = null
                     }) {
-                        Text(stringResource(R.string.ask_about_this), color = Paper)
+                        ChipLabel(R.string.ask_about_this, R.string.ask)
                     }
-                    TextButton(onClick = {
+                    ChipButton(onClick = {
                         pendingNoteQuote = blockText
                         pendingNoteStroke = stroke
                         viewingStroke = null
                     }) {
-                        Text(stringResource(R.string.add_note), color = Paper)
+                        ChipLabel(R.string.add_note, R.string.note_short)
                     }
                     if (translateRoute != null) {
-                        TextButton(onClick = {
+                        ChipButton(onClick = {
                             translate(blockText)
                             viewingStroke = null
                         }) {
-                            Text(stringResource(R.string.translate), color = Paper)
+                            ChipLabel(R.string.translate, R.string.translate)
                         }
                     }
                 }
-                TextButton(onClick = {
+                ChipButton(onClick = {
                     persistStrokes(strokes - stroke)
                     viewingStroke = null
                 }) {
-                    Text(stringResource(R.string.delete), color = Paper)
+                    ChipLabel(R.string.delete, R.string.delete)
                 }
             }
         }
@@ -1891,6 +1895,10 @@ private fun ReaderScreenContent(
                 onOpenContents = {
                     showFormatMenu = false
                     onOpenContents()
+                },
+                onOpenLibrary = {
+                    showFormatMenu = false
+                    onOpenLibrary()
                 },
                 onAskAboutChapter = {
                     showFormatMenu = false
@@ -3519,6 +3527,7 @@ private fun FormatMenu(
     isBookmarked: Boolean,
     canBookmark: Boolean,
     onOpenContents: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onAskAboutChapter: () -> Unit,
     onOpenReaderNotes: () -> Unit,
     onSearch: () -> Unit,
@@ -3530,8 +3539,23 @@ private fun FormatMenu(
 ) {
 
     MenuSheet(modifier = modifier) {
-        // Contents jump
+        // Contents jump — and the shelf, one step further out. Without it
+        // the only way from a page to another book was the Contents and then
+        // its "≡ Library" link: two screens, one of them a full e-ink repaint,
+        // to say "I am done with this book for now".
         MenuRow(label = stringResource(R.string.go_to)) {
+            Box(
+                modifier = Modifier
+                    .clickable { onOpenLibrary() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.library),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink,
+                )
+            }
             Box(
                 modifier = Modifier
                     .clickable { onOpenContents() }
@@ -7843,3 +7867,56 @@ private val TAP_HINTS = listOf(
     "← edges → · bottom: menu",
     "← tap edges →",
 )
+
+/**
+ * The floating chips' pill. ONE ROW, and the labels give way before the row
+ * does: where "Ask about this · Add note · Translate · Delete" does not fit
+ * (a 1080px phone), every chip says "Ask · Note · Translate · Delete". A plain
+ * Row used to give the last button whatever was left, and "Delete" was set one
+ * letter per line. Measured against the full set, so a chip with fewer buttons
+ * may say the short form where the long one would just have fitted — the same
+ * words on every chip beats a chip that changes its wording with its buttons.
+ * Still a FlowRow underneath: at a font scale where even the short form will
+ * not fit, a second row beats a broken word.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipBar(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    BoxWithConstraints(modifier = modifier) {
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelLarge
+        val density = LocalDensity.current
+        val pad = with(density) { (CHIP_BUTTON_PAD_H * 2).roundToPx() }
+        val full = listOf(
+            stringResource(R.string.ask_about_this),
+            stringResource(R.string.add_note),
+            stringResource(R.string.translate),
+            stringResource(R.string.delete),
+        ).sumOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width + pad }
+        CompositionLocalProvider(LocalShortChipLabels provides (full > constraints.maxWidth)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.Center,
+            ) { content() }
+        }
+    }
+}
+
+private val LocalShortChipLabels = staticCompositionLocalOf { false }
+private val CHIP_BUTTON_PAD_H = 10.dp
+
+/** A chip button with the tighter padding a four-button pill needs on a phone. */
+@Composable
+private fun ChipButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = CHIP_BUTTON_PAD_H, vertical = 8.dp),
+    ) { content() }
+}
+
+/** A chip label, [full] or [short] as [ChipBar] decided; one line, always. */
+@Composable
+private fun ChipLabel(full: Int, short: Int) {
+    val text = stringResource(if (LocalShortChipLabels.current) short else full)
+    Text(text, color = Paper, maxLines = 1, softWrap = false)
+}
