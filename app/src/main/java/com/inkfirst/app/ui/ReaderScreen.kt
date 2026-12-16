@@ -3305,16 +3305,22 @@ private fun PagedContent(
                         ) {
                             val hintStyle = MaterialTheme.typography.bodySmall.copy(color = Muted)
                             val measurer = rememberTextMeasurer()
-                            val full = TAP_HINT_FULL
-                            val fits = measurer.measure(full, hintStyle, maxLines = 1, softWrap = false)
-                                .size.width <= constraints.maxWidth
+                            // The longest form that fits on one line. The
+                            // middle one keeps BOTH gestures — the menu at
+                            // the bottom is half of what the hint teaches;
+                            // only where even that would wrap does it give
+                            // way to the page turn alone.
+                            val hint = TAP_HINTS.firstOrNull {
+                                measurer.measure(it, hintStyle, maxLines = 1, softWrap = false)
+                                    .size.width <= constraints.maxWidth
+                            } ?: TAP_HINTS.last()
                             Text(
                                 // Describes the zones as they now are: narrow
                                 // bands at the two EDGES turn the page, the menu
                                 // band runs along the bottom where the panel
                                 // itself opens, and the middle of the page
                                 // answers to nothing.
-                                text = if (fits) full else TAP_HINT_SHORT,
+                                text = hint,
                                 style = hintStyle,
                                 textAlign = TextAlign.End,
                                 maxLines = 1,
@@ -7831,6 +7837,9 @@ private fun pageQuote(blocks: List<Block>, firstBlockIndex: Int): String {
 /** Enough text to recognise a page by. [ContentReport] caps the stored size. */
 private const val REPORT_QUOTE_TARGET = 400
 
-/** The reader's tap hint, and the form it takes where the full one would wrap. */
-private const val TAP_HINT_FULL = "tap edge ← / → · bottom for menu"
-private const val TAP_HINT_SHORT = "← tap edges →"
+/** The reader's tap hint, longest first; the footer shows the first that fits on one line. */
+private val TAP_HINTS = listOf(
+    "tap edge ← / → · bottom for menu",
+    "← edges → · bottom: menu",
+    "← tap edges →",
+)
