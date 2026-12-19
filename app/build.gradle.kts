@@ -80,6 +80,18 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // The Onyx pen AAR ships a consumer proguard.txt containing a bare
+            // `-dontshrink` — a GLOBAL flag, so it switched shrinking off for
+            // the whole app, not just the SDK. v8 and v9 went out obfuscated
+            // and optimised but unshrunk, and Play Console reported
+            // "shrinking 0%" (deadline February 2027). Its file is dropped
+            // here; the keeps it carried are covered by the broader ones in
+            // proguard-rules.pro, which also restates its -keepattributes.
+            optimization {
+                keepRules {
+                    ignoreFrom("com.onyx.android.sdk:onyxsdk-pen")
+                }
+            }
             // findByName rather than getByName: absent on a machine without
             // the keystore, and null here means "leave it unsigned".
             signingConfig = signingConfigs.findByName("upload")

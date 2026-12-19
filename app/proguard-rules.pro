@@ -12,6 +12,10 @@
 # stylus on the glass. Narrowing this is a later, measured step.
 -keep class com.onyx.** { *; }
 -keep interface com.onyx.** { *; }
+# The pen AAR's own consumer rules are IGNORED (build.gradle.kts: they carry
+# a global -dontshrink). These are the attributes that file kept; restated so
+# fastjson2's generic and annotation reflection over the beans still works.
+-keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
 
 # fastjson2 reads the Onyx beans' fields by reflection.
 -keep class com.alibaba.fastjson2.** { *; }
@@ -37,3 +41,11 @@
 # optional library nothing here uses. Annotations only; no runtime path.
 -dontwarn org.joda.convert.FromString
 -dontwarn org.joda.convert.ToString
+# Hidden until the pen AAR's blanket -dontwarn list was dropped:
+# fastjson2's optional bridge to fastjson 1.x, which is not on the classpath
+# and is only asked for when 1.x is present…
+-dontwarn com.alibaba.fastjson.JSONArray
+-dontwarn com.alibaba.fastjson.JSONObject
+# …and a data-binding class the SDK's Wi-Fi settings UI references, which
+# the pen path never loads.
+-dontwarn com.onyx.android.sdk.BR
