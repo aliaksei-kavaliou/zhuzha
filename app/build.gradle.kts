@@ -27,7 +27,7 @@ android {
         // safety answers, so production starts on them. In the end 6 was
         // approved and auto-published first (2026-12-08) and 7 followed it.
         // 8: R8, greyscale pictures, the Contents measure fix.
-        versionCode = 9
+        versionCode = 10
         versionName = "0.1.0"
         // Whether Application installs Onyx's hidden-API exemption at all.
         // Default true. Build with -Pzhuzha.hiddenApiBypass=false to find out
@@ -80,6 +80,18 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // The Onyx pen AAR ships a consumer proguard.txt containing a bare
+            // `-dontshrink` — a GLOBAL flag, so it switched shrinking off for
+            // the whole app, not just the SDK. v8 and v9 went out obfuscated
+            // and optimised but unshrunk, and Play Console reported
+            // "shrinking 0%" (deadline February 2027). Its file is dropped
+            // here; the keeps it carried are covered by the broader ones in
+            // proguard-rules.pro, which also restates its -keepattributes.
+            optimization {
+                keepRules {
+                    ignoreFrom("com.onyx.android.sdk:onyxsdk-pen")
+                }
+            }
             // findByName rather than getByName: absent on a machine without
             // the keystore, and null here means "leave it unsigned".
             signingConfig = signingConfigs.findByName("upload")
