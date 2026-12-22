@@ -13,7 +13,9 @@ paginated pages on e-ink, mark passages with a stylus, ask about them, and the b
 notices how you read — and carries that forward into the next chapter.
 
 > Personal project, built for one reader on one device. It is in daily use, not for
-> sale, and has no accounts, no server, and no telemetry.
+> sale, and has no accounts, no server, and no telemetry of its own. The one library
+> that reports anything is Google ML Kit, used for offline translation, which sends
+> Google its own diagnostics — see the [privacy policy](docs/play/privacy-policy.md).
 
 ## Why it looks like this
 
@@ -40,7 +42,8 @@ metaphor is the whole idea.
 - **Teaching styles** — chosen per course and stored with it. Conversational
   (concrete before abstract, repeated framings, frequent exercises), formal textbook
   (definition → example → practice), or practical (minimal theory, hands-on first).
-- **Illustrations** — loose greyscale sketches drawn per chapter, plus a cover picture
+- **Illustrations** — loose sketches drawn per chapter (greyscale, or ink with one spot
+  colour in a colour book, chosen per book), plus a cover picture
   of the problem each chapter solves, and a per-course mascot marking exercises and
   recaps. These exist to make a study page feel alive, not to be reference diagrams.
 - **Reading** — paginated chapters with typography tuned on the actual panel,
@@ -98,9 +101,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Then open Settings and paste a [Gemini API key](https://aistudio.google.com/apikey).
-Nothing works without one, and generation costs whatever Google charges for the models
-in use — a Flash-tier text model and a lite image model by default, both configurable
-in Settings.
+Writing a book needs one; reading the two bundled books and translating a word do not.
+Generation costs whatever Google charges for the models in use — a Flash-tier text model
+and a lite image model by default, both configurable in Settings.
+
+**On Google's free tier**, text works and pictures do not: image models have no free
+quota, so every picture is refused. To try the app for free, set the text model to a
+Flash-Lite model in Settings (they get the most free requests a day) and create books
+with *Pictures: None*. Pictures cost roughly 3 cents each on a paid key — about
+$1.50–$3 for a twelve-chapter book.
 
 ## Hardware
 
