@@ -520,7 +520,14 @@ fun paginate(
         // everywhere else: [withShrunkWritingSpace] refuses those.
         if (block is Block.CustomFence && !atTop && h > budget - height) {
             val gap = h - (budget - height)
-            withShrunkWritingSpace(block, gap, density, fontScale)?.let { tighter ->
+            // A plain `if` rather than `?.let { … return@let }`: `return@let`
+            // leaves only the lambda, not the loop. It used to, and the loop
+            // then carried on with the OLD block and the NEW index — off the
+            // end of `srcOf` when the box was the chapter's last piece
+            // (IndexOutOfBounds on every open, Boox, 2026-12-24, after a
+            // font change), and a skipped piece when it was not.
+            val tighter = withShrunkWritingSpace(block, gap, density, fontScale)
+            if (tighter != null) {
                 val tighterH = estimateHeight(
                     tighter, contentWidthPx, density, measurer, fontScale, lineSpacing,
                     hasFigureImage, hasBadge, answerPrefix = answerPrefix,
@@ -533,10 +540,9 @@ fun paginate(
                     carriedPx = 0
                     forceNext = false
                     i++
-                    return@let
+                    continue
                 }
             }
-            if (carry == null && pages.last().lastOrNull()?.index == i) continue
         }
 
         // SHRINK THE FURNITURE BEFORE REACHING FOR THE SCISSORS.
