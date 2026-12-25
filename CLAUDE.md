@@ -884,7 +884,11 @@ chapter open. (2026-11-09)
       document doing its job — the name is printed ABOVE the picture so a reader that does
       not scale the illustration still shows it (see the EPUB rules).
 
-- [ ] **THE READER-MENU SCREENSHOTS LACK "LIBRARY" (2026-12-16) — WAIT FOR v9 TO CLEAR REVIEW.**
+- [x] **THE READER-MENU SCREENSHOTS LACK "LIBRARY" — LEFT AS THEY ARE (Aliaksei, 2026-12-25):
+      "just one extra menu item that doesn't impact anything".** The tablet listing's
+      `07-reader-menu` is stale the same way. Reshoot only when the menu changes for another
+      reason. Original entry:
+      **(2026-12-16) — WAIT FOR v9 TO CLEAR REVIEW.**
       v9 added Library to the menu's Go to row. Two pictures still show the old row: the Play
       listing's phone `08-reader-menu` and the manual's `01-the-page-does-not-move-2.png` (a
       Boox shot, so a Boox reshoot). **Do not touch the listing while v9 is in review** —
