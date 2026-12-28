@@ -127,4 +127,23 @@
     <string name="writing_the_chapter">Writing the chapter…</string>
     <string name="compile_takes_a_few_minutes">This takes a few minutes. You can leave this page — it keeps working, and the chapter will be here when you come back.</string>
     <string name="being_written">writing…</string>
+    <!-- EPUB import (design.md §20) -->
+    <string name="add_a_book">Add a book</string>
+    <string name="write_with_ai">Write a book with AI</string>
+    <string name="write_with_ai_hint">A study book on any subject, written for you</string>
+    <string name="import_epub">Import an EPUB</string>
+    <string name="import_epub_hint">A DRM-free book you already have</string>
+    <string name="importing">Importing…</string>
+    <string name="importing_body">Reading the book. It will be on your shelf in a moment.</string>
+    <string name="imported_title">Imported</string>
+    <string name="imported_body">%1$s is on your shelf.</string>
+    <string name="open">Open</string>
+    <string name="later">Later</string>
+    <string name="ok">OK</string>
+    <string name="import_failed_title">Not imported</string>
+    <string name="import_refused_drm">This book is protected by DRM, so Zhuzha cannot open it. Zhuzha imports only DRM-free EPUBs, which many shops and public-domain libraries offer.</string>
+    <string name="import_refused_not_epub">This file is not an EPUB Zhuzha can read.</string>
+    <string name="import_refused_too_large">This file is too large to be a book.</string>
+    <string name="import_refused_no_text">This book has no text Zhuzha can show.</string>
+    <string name="import_failed_storage">The book could not be saved. Is the device\'s storage full?</string>
 </resources>

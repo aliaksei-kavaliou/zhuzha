@@ -1,0 +1,70 @@
+package com.inkfirst.app.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.inkfirst.app.InkFirstApplication
+import com.inkfirst.app.data.coursesRootFor
+import com.inkfirst.core.CourseStore
+import com.inkfirst.core.EpubImport
+import com.inkfirst.core.EpubImportResult
+import com.inkfirst.core.ImportRefusal
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/** Where an EPUB import stands. The shelf reads it; nothing is called back. */
+internal sealed interface ImportState {
+    data object Idle : ImportState
+    data object Working : ImportState
+    data class Done(val slug: String, val title: String) : ImportState
+    data class Refused(val reason: ImportRefusal) : ImportState
+    /** The book was read but could not be written: storage, mostly. */
+    data object Failed : ImportState
+}
+
+/**
+ * EPUB imports in flight — design.md §20.
+ *
+ * WORK THAT OUTLIVES A SCREEN REPORTS TO THE PROCESS (the standing rule): a
+ * big book takes seconds to read, and a reader who leaves the shelf meanwhile
+ * must still find the book there. So the work runs in the application's
+ * `longRunning` scope, the state lives here, and the shelf ASKS. Finishing
+ * bumps [BackgroundWork], the one counter that means "re-read the disk".
+ */
+internal object EpubImports {
+    var state by mutableStateOf<ImportState>(ImportState.Idle)
+        private set
+
+    fun start(context: Context, uri: Uri) {
+        if (state == ImportState.Working) return
+        state = ImportState.Working
+        val app = context.applicationContext as InkFirstApplication
+        app.longRunning.launch(Dispatchers.IO) {
+            val result = try {
+                app.contentResolver.openInputStream(uri)?.use { EpubImport.read(it) }
+                    ?: EpubImportResult.Refused(ImportRefusal.NOT_AN_EPUB)
+            } catch (e: Exception) {
+                EpubImportResult.Refused(ImportRefusal.NOT_AN_EPUB)
+            }
+            state = when (result) {
+                is EpubImportResult.Refused -> ImportState.Refused(result.reason)
+                is EpubImportResult.Ok -> try {
+                    val course = CourseStore(coursesRootFor(app))
+                        .createImported(result.book, created = LocalDate.now().toString())
+                    BackgroundWork.announce()
+                    ImportState.Done(course.slug, course.title)
+                } catch (e: Exception) {
+                    ImportState.Failed
+                }
+            }
+        }
+    }
+
+    /** The reader has read the outcome. */
+    fun acknowledge() {
+        if (state != ImportState.Working) state = ImportState.Idle
+    }
+}

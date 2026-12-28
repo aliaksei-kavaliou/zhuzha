@@ -1,6 +1,8 @@
 package com.inkfirst.app.ui
 
 import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -71,6 +73,7 @@ import java.io.File
 import com.inkfirst.core.ChapterStatus
 import com.inkfirst.core.CourseStore
 import com.inkfirst.core.CourseSummary
+import com.inkfirst.core.ImportRefusal
 
 @Composable
 fun LibraryScreen(
@@ -91,6 +94,15 @@ fun LibraryScreen(
     // until they try to use it.
     val keys = remember { ApiKeyStore(context) }
     var keyResetNotice by remember { mutableStateOf(keys.owesKeyResetNotice) }
+
+    // "+" offers two ways to add a book: write one, or import one (§20).
+    var choosingAdd by remember { mutableStateOf(false) }
+    // Boox file providers often label an .epub as octet-stream or nothing at
+    // all, so the picker is not narrowed to the EPUB type alone; a file that
+    // is not one is refused with a sentence, not a crash.
+    val pickEpub = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) EpubImports.start(context, uri)
+    }
 
     // Faces for the shelf, resolved once off the main thread. A miss is a
     // real answer — a book with no illustrated chapter yet has no face — so
@@ -113,6 +125,12 @@ fun LibraryScreen(
         withContext(Dispatchers.IO) { DemoBook.installIfAbsent(context, coursesRootFor(context)) }
         summaries = store.list()
         lastReadSlug = store.readLastRead()?.courseSlug
+    }
+
+    // A finished import (or any background write) re-reads the shelf.
+    val written = BackgroundWork.written
+    LaunchedEffect(written) {
+        if (written > 0) summaries = withContext(Dispatchers.IO) { store.list() }
     }
 
     LaunchedEffect(summaries) {
@@ -191,7 +209,7 @@ fun LibraryScreen(
             accents = accents,
             lastReadSlug = lastReadSlug,
             onOpenCourse = onOpenCourse,
-            onNewCourse = onNewCourse,
+            onNewCourse = { choosingAdd = true },
             onRemove = { pendingDelete = it },
         )
     }
@@ -223,6 +241,27 @@ fun LibraryScreen(
             )
         }
     }
+
+    if (choosingAdd) {
+        InkChoiceDialog(
+            title = stringResource(R.string.add_a_book),
+            onDismiss = { choosingAdd = false },
+            dismissLabel = stringResource(R.string.cancel),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AddChoice(stringResource(R.string.write_with_ai), stringResource(R.string.write_with_ai_hint)) {
+                    choosingAdd = false
+                    onNewCourse()
+                }
+                AddChoice(stringResource(R.string.import_epub), stringResource(R.string.import_epub_hint)) {
+                    choosingAdd = false
+                    pickEpub.launch(arrayOf("application/epub+zip", "application/octet-stream", "*/*"))
+                }
+            }
+        }
+    }
+
+    ImportOutcome(onOpenCourse)
 
     if (keyResetNotice) {
         val close = {
@@ -1020,4 +1059,63 @@ private fun ZhuzhaMark(size: Dp, modifier: Modifier = Modifier) {
             // alone grows to fill the space the box reserved.
             .scale(1f / LAUNCHER_HEAD_FILL),
     )
+}
+
+
+/** One way to add a book: its name, and a line saying what it is. */
+@Composable
+private fun AddChoice(label: String, hint: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(label, fontFamily = FontFamily.Serif, fontSize = 16.sp, color = Ink)
+            Text(hint, fontFamily = FontFamily.Serif, fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
+        }
+    }
+}
+
+/**
+ * What became of an EPUB import, asked of [EpubImports] rather than told —
+ * the reader may have left the shelf and come back while it ran.
+ */
+@Composable
+private fun ImportOutcome(onOpenCourse: (String) -> Unit) {
+    val body: @Composable (String) -> Unit = { text ->
+        Text(text, fontFamily = FontFamily.Serif, fontSize = 14.sp, lineHeight = 20.sp)
+    }
+    when (val s = EpubImports.state) {
+        ImportState.Idle -> Unit
+        ImportState.Working -> InkChoiceDialog(
+            title = stringResource(R.string.importing),
+            // Nothing to cancel: the work finishes and the shelf hears of it.
+            onDismiss = {},
+            dismissLabel = stringResource(R.string.later),
+        ) { body(stringResource(R.string.importing_body)) }
+        is ImportState.Done -> InkDialog(
+            title = stringResource(R.string.imported_title),
+            onDismiss = { EpubImports.acknowledge() },
+            confirmLabel = stringResource(R.string.open),
+            onConfirm = {
+                EpubImports.acknowledge()
+                onOpenCourse(s.slug)
+            },
+            dismissLabel = stringResource(R.string.later),
+        ) { body(stringResource(R.string.imported_body, s.title)) }
+        is ImportState.Refused, ImportState.Failed -> InkChoiceDialog(
+            title = stringResource(R.string.import_failed_title),
+            onDismiss = { EpubImports.acknowledge() },
+            dismissLabel = stringResource(R.string.ok),
+        ) {
+            body(
+                stringResource(
+                    when ((s as? ImportState.Refused)?.reason) {
+                        ImportRefusal.DRM -> R.string.import_refused_drm
+                        ImportRefusal.NOT_AN_EPUB -> R.string.import_refused_not_epub
+                        ImportRefusal.TOO_LARGE -> R.string.import_refused_too_large
+                        ImportRefusal.NO_TEXT -> R.string.import_refused_no_text
+                        null -> R.string.import_failed_storage
+                    },
+                ),
+            )
+        }
+    }
 }
