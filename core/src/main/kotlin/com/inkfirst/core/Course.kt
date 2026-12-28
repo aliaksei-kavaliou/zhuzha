@@ -90,6 +90,12 @@ data class Course(
      * Defaulted, so every book already on disk is a written one.
      */
     val imported: Boolean = false,
+    /**
+     * Who wrote an [imported] book, as its EPUB names them. Blank for a book
+     * written here — the app is not its author, and no line claims to be.
+     * Sent with Ask, because a title alone does not say WHICH book.
+     */
+    val author: String = "",
     val created: String,
     val chapters: List<PersistedChapter>,
     val bookmarks: List<Bookmark> = emptyList(),
