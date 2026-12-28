@@ -2782,6 +2782,26 @@ private fun PagedContent(
                                 val block = item.block
                                 val globalIdx = item.index
                                 val blockAnnotations = annotationsForBlock(annotations, block, globalIdx)
+                                // A SPLIT TABLE'S CHROME IS NOBODY'S INK. A
+                                // continuation repeats the header and a head
+                                // closes with a rule, and neither is in the
+                                // whole table's frame. Reported as-is, the two
+                                // pieces' claims overlapped by the header's
+                                // height and a mark on page 1's last rows was
+                                // printed again over page 2's header. So the
+                                // continuation's visible top starts BELOW its
+                                // header and the head's visible bottom stops
+                                // ABOVE its closing rule: both edges are then
+                                // headPx + rows shown in the whole frame, and
+                                // the two claims partition the table.
+                                val tableInset = (block as? Block.Table)?.let { t ->
+                                    val layout = remember(t.rows, t.header, widthPx, fontScale, lineSpacing) {
+                                        tableLayout(t, widthPx, density, measurer, fontScale, lineSpacing)
+                                    }
+                                    val top = if (t.cont) layout.headPx else 0
+                                    val bottom = if (t.until < t.rows.size) layout.footPx else 0
+                                    top to bottom
+                                }
                                 // Wrapper reports each block's top-Y in root
                                 // coords so InkOverlay can convert to its own
                                 // local space (via the diff with its own
@@ -2840,7 +2860,7 @@ private fun PagedContent(
                                             // line that is now on the
                                             // previous page.
                                             blockVisibleTopsInRoot[globalIdx] =
-                                                coords.positionInRoot().y
+                                                coords.positionInRoot().y + (tableInset?.first ?: 0)
                                             // ...and where the slice STOPS.
                                             // The page's foot is not the
                                             // answer: a head whose block
@@ -2849,7 +2869,8 @@ private fun PagedContent(
                                             // below that belongs to the piece
                                             // after it, not here.
                                             blockVisibleBottomsInRoot[globalIdx] =
-                                                coords.positionInRoot().y + coords.size.height
+                                                coords.positionInRoot().y + coords.size.height -
+                                                (tableInset?.second ?: 0)
                                         },
                                 ) {
                                     RenderBlock(
@@ -4199,6 +4220,7 @@ private fun RenderBlock(
             globalIdx, annotations, onOpenAnnotation, onMarkerBounds, block.cont,
         )
         is Block.Rule -> RuleBlock()
+        is Block.Table -> TableBlock(block, fontScale, lineSpacing)
         is Block.CustomFence -> when (block.kind) {
             "exercise" ->
                 ExerciseBlock(
@@ -5480,6 +5502,7 @@ private fun extractAskableText(block: Block): String? = when (block) {
     is Block.Paragraph -> block.inlines.plainText()
     is Block.BulletItem -> block.inlines.plainText()
     is Block.OrderedItem -> block.inlines.plainText()
+    is Block.Table -> block.plainText()
     is Block.CustomFence -> when (block.kind) {
         "recap", "exercise" -> block.body.trim()
         else -> null
@@ -6044,13 +6067,22 @@ private const val PARTIAL_WORD_KEEP_FRACTION = 0.5f
  * selecting the wrong words, or as a clipped last line.
  */
 private data class BlockTextGeometry(
-    val plain: String,
+    /**
+     * The text AS DRAWN — bold, italic and code spans included. Code is set
+     * in monospace and bold is wider, so measuring the plain string put every
+     * glyph after a span somewhere it is not: a ring round `y` chose
+     * "adjust" (Boox, 2026-12-28). The standing rule, at its last site.
+     */
+    val text: AnnotatedString,
     val style: TextStyle,
     /** Width of the text column, which is not the block's width inside a border. */
     val widthPx: Int,
     val leftOffsetPx: Float,
     val topOffsetPx: Float,
-)
+) {
+    /** The same characters, unstyled: every offset into [text] indexes this. */
+    val plain: String get() = text.text
+}
 
 private fun blockTextGeometry(
     block: Block,
@@ -6070,7 +6102,7 @@ private fun blockTextGeometry(
     val bodyStyle = bodyTextStyle(fontScale, lineSpacing)
     return@with when (block) {
         is Block.Paragraph -> BlockTextGeometry(
-            plain = block.inlines.plainText(),
+            text = renderInlines(block.inlines),
             style = bodyStyle,
             widthPx = widthPx,
             leftOffsetPx = 0f,
@@ -6104,7 +6136,7 @@ private fun blockTextGeometry(
                 // Measure what is DRAWN: the renderer strips "Chapter 5:"
                 // from an h1, so the words a stroke can land on are the
                 // stripped ones.
-                plain = headingDrawnText(block).text,
+                text = headingDrawnText(block),
                 style = spec.style,
                 widthPx = widthPx,
                 leftOffsetPx = 0f,
@@ -6126,7 +6158,7 @@ private fun blockTextGeometry(
                 style = bodyStyle,
             ).size.width.toFloat()
             BlockTextGeometry(
-                plain = inlines.plainText(),
+                text = renderInlines(inlines),
                 style = bodyStyle,
                 widthPx = (widthPx - indent - markerWidth).toInt().coerceAtLeast(1),
                 leftOffsetPx = indent + markerWidth,
@@ -6163,7 +6195,7 @@ private fun blockTextGeometry(
             BlockTextGeometry(
                 // Parsed, like the renderer: the backticks and asterisks are
                 // gone from the page, so they must be gone from the measure.
-                plain = parseInlines(body).plainText(),
+                text = renderInlines(parseInlines(body)),
                 style = flowBodyStyle(fontScale, lineSpacing),
                 widthPx = widthPx,
                 leftOffsetPx = 0f,
@@ -6171,6 +6203,10 @@ private fun blockTextGeometry(
             )
         }
         is Block.Rule -> null
+        // Not yet: a ring drawn on a table raises no chip. Its text is in
+        // cells, each at its own offset, and BlockTextGeometry describes one
+        // column. Selecting a cell's text with a finger still asks about it.
+        is Block.Table -> null
     }
 }
 
@@ -6215,7 +6251,7 @@ private fun bodyLineHeightOf(
         ?.takeIf { it.plain.isNotBlank() }
     val layout = if (geometry != null) {
         measurer.measure(
-            text = AnnotatedString(geometry.plain),
+            text = geometry.text,
             style = geometry.style,
             constraints = Constraints(maxWidth = geometry.widthPx),
         )
@@ -6268,7 +6304,7 @@ private fun strokeIsInWorkingRoom(
     // the room over the leaf and leaves every word of the task behind.
     if (geometry.plain.isBlank()) return true
     val layout = measurer.measure(
-        text = AnnotatedString(geometry.plain),
+        text = geometry.text,
         style = geometry.style,
         constraints = Constraints(maxWidth = geometry.widthPx),
     )
@@ -6310,7 +6346,7 @@ private fun extractStrokeText(
     if (plain.isBlank() || stroke.points.isEmpty() || widthPx <= 0) return null
 
     val layout = measurer.measure(
-        text = AnnotatedString(plain),
+        text = geometry.text,
         style = geometry.style,
         constraints = Constraints(maxWidth = geometry.widthPx),
     )

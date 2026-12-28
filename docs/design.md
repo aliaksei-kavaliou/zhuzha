@@ -237,6 +237,37 @@ Two block kinds exist that never appear in the Markdown:
   every one is immediately followed by a heading, so a visible rule separated something that
   already separates. The block is *kept* rather than dropped at parse time because removing it
   would slide every annotation and ink anchor after it.
+- **`Block.Table`** (2026-12-28) — a pipe table with a `|---|` delimiter row. Before this the
+  model wrote tables anyway and every row was joined into one paragraph of pipes and dashes
+  (a training-data table, mandarins against grapefruits, on the Boox). Decisions:
+  - **A table is one block, and only where it already stood alone.** A table glued to prose
+    with no blank line was one paragraph before, and stays one, so stored indices after it do
+    not move. Tables already on disk render without regenerating anything.
+  - **Native type, not a picture.** An image model mangles text and invents values, and a
+    picture cannot be selected, searched, translated or exported as text.
+  - **One layout, `tableLayout()`, read by the paginator AND the renderer**, which draws every
+    row and column at the measured pixel size. Columns start at their longest word and share
+    the rest of the measure; if they cannot fit, the grid is tried once at 0.875 of the cell
+    size, and failing that each row is STACKED (bold first cell, then `Heading: value` lines).
+    Rotating the table was rejected: it means turning the device for one block.
+  - **Rules across only** — above, under the header, below — in Ink. No fills (no grey on
+    e-ink) and no side rules (the EPUB side-border rule).
+  - **Splits between rows**, the header repeated on the continuation, at least two grid rows
+    (or one stacked entry) per piece. Every piece carries the WHOLE table plus a row range
+    (`from`/`until`), so columns, the type step and grid-or-stacked are decided once and a
+    table cannot change shape at a page break. `skippedPx` counts the rows shown, not the
+    repeated header.
+  - **A split table's chrome is nobody's ink.** The continuation's repeated header and the
+    head's closing rule are not in the whole table's frame, so the reader reports the
+    continuation's visible top BELOW its header and the head's visible bottom ABOVE its rule;
+    both edges are then `headPx + rows shown`, and the two pieces partition the strokes.
+    Without that, a mark on page 1's last rows printed again over page 2's header.
+  - A lone heading at a page top forces a split of the table under it, as it does a
+    paragraph — placed whole, a long table ran off the foot.
+  - **Not yet:** a ring drawn on a table raises no chip (`blockTextGeometry` returns null), and
+    marks do not underline inside cells.
+  - The prompt asks for at most 4 columns, short cells, blank lines around, and never a table
+    inside a fence; the stacked layout is what the code does when a model ignores it.
 
   Filling a slot rewrites exactly one line of the chapter file and leaves every other byte alone, so block count and block indices don't move and existing annotations and ink strokes stay anchored. That's also what makes an already-written course illustratable without regenerating a word of its prose — generating with figure *slots* from day one paid off exactly as intended.
 

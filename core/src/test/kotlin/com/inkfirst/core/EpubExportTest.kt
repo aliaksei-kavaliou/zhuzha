@@ -280,6 +280,22 @@ class EpubExportTest {
         assertFalse(css.contains("border-right"), css)
     }
 
+    /** A table exports as a real one, escaped, and ruled only top and bottom. */
+    @Test
+    fun `a table exports as an XHTML table`(@TempDir tmp: File) {
+        val (files, _) = exportOf(tmp) {
+            it.saveChapter(
+                "bread", "02-gluten",
+                "# Gluten\n\n| Flour | Protein |\n|---|---|\n| Bread & pizza | **12%** |\n",
+            )
+        }
+        val ch = text(files, "OEBPS/ch02.xhtml")
+        parseXml(files.getValue("OEBPS/ch02.xhtml"))
+        assertTrue(ch.contains("<thead><tr><th>Flour</th><th>Protein</th></tr></thead>"), ch)
+        assertTrue(ch.contains("<td>Bread &amp; pizza</td><td><strong>12%</strong></td>"), ch)
+        assertFalse(ch.contains("| Flour"), ch)
+    }
+
     /** What marks a block instead: a label band at the top, a rule at the end. */
     @Test
     fun `an exercise and a recap each close with a rule`(@TempDir tmp: File) {

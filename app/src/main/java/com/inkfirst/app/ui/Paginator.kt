@@ -338,7 +338,13 @@ fun paginate(
             // pages once paragraphs could split: a heading plus a nine-line
             // paragraph wouldn't fit, so both moved and the rest of the page
             // was lost even though six lines would have gone under it.
-            val nextH = if (next is Block.Paragraph) {
+            val nextH = if (next is Block.Table) {
+                // A table under a heading needs its head and two rows beside
+                // it, not the whole table — it splits between rows like prose
+                // splits between lines.
+                val layout = tableLayout(next, contentWidthPx, density, measurer, fontScale, lineSpacing)
+                minOf(layout.piecePx(next), tableKeepWithHeadingPx(next, layout))
+            } else if (next is Block.Paragraph) {
                 minOf(
                     estimateHeight(
                         next, contentWidthPx, density, measurer, fontScale, lineSpacing,
@@ -385,6 +391,24 @@ fun paginate(
             // Fall through and place it whole: an opener alone on a page is
             // the worse of the two, and this is the case the 10% budget
             // margin exists to absorb.
+        }
+
+        // Same, for a table under a lone heading: placed whole "regardless", a
+        // twelve-row table ran off the foot of the page. A plain `if` with
+        // `continue` — not `?.let`, whose return only leaves the lambda.
+        if (forceNext && height + h > budget && block is Block.Table) {
+            val forced = splitTable(
+                block, budget - height,
+                tableLayout(block, contentWidthPx, density, measurer, fontScale, lineSpacing),
+            )
+            if (forced != null) {
+                pages.last().add(PageItem(forced.first, srcOf[i], carriedPx))
+                carry = forced.second
+                carriedPx += forced.third
+                forceNext = false
+                newPage()
+                continue
+            }
         }
 
         if (forceNext || height + requiredHeight <= budget) {
@@ -681,6 +705,12 @@ fun paginate(
                     block.inlines, "${block.n}. ", remaining, contentWidthPx, measurer,
                     fontScale, lineSpacing, density,
                 ) { parts, cont -> Block.OrderedItem(block.n, parts, cont) }
+            // Between rows only, the header repeated on the continuation,
+            // and never fewer than two rows on either side — see [splitTable].
+            is Block.Table -> splitTable(
+                block, remaining,
+                tableLayout(block, contentWidthPx, density, measurer, fontScale, lineSpacing),
+            )
             else -> null
         }
 
@@ -1823,6 +1853,8 @@ private fun estimateHeight(
         }
         // Whitespace only — see [RULE_SPACE], which the renderer reads too.
         is Block.Rule -> RULE_SPACE.toPx().toInt()
+        // Measured once, by the same function the renderer draws from.
+        is Block.Table -> tableLayout(block, widthPx, density, measurer, fontScale, lineSpacing).piecePx(block)
         is Block.BulletItem -> measureListItem(block.inlines, "• ", widthPx, density, measurer, fontScale, lineSpacing)
         is Block.OrderedItem -> measureListItem(block.inlines, "${block.n}. ", widthPx, density, measurer, fontScale, lineSpacing)
         is Block.CustomFence -> {

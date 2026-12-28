@@ -262,6 +262,9 @@ pre { white-space: pre-wrap; font-size: 0.85em; padding: 0.6em 0; border-top: 1p
 aside { margin: 1.4em 0; }
 aside > p { font-style: italic; }
 p.block-label { font-style: normal; font-weight: bold; font-size: 0.8em; letter-spacing: 0.08em; text-transform: uppercase; border: 1px solid currentColor; padding: 0.3em 0.6em; margin: 0 0 0.8em; }
+table { border-collapse: collapse; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; margin: 1em 0; font-size: 0.9em; }
+th { text-align: left; font-weight: bold; border-bottom: 1px solid currentColor; }
+th, td { padding: 0.25em 0.8em 0.25em 0; vertical-align: top; }
 hr.block-end { border: 0; border-top: 1px solid currentColor; opacity: 1; margin: 0.2em 0 1.4em; }
 p.answer-link { font-style: italic; font-size: 0.9em; margin-bottom: 0.2em; }
 section.answers, section.reader { margin-top: 2.5em; border-top: 1px solid currentColor; }
