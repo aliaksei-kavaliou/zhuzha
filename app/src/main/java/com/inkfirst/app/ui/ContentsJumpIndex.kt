@@ -2,11 +2,13 @@ package com.inkfirst.app.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -15,10 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.inkfirst.core.Course
 
 /**
@@ -132,11 +132,11 @@ internal fun JumpIndexBar(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val accent = LocalAccent.current
-    // The WHOLE style, merged onto the ambient one exactly as it is drawn —
-    // the width that decides what fits is measured from what the Text uses.
-    val style = LocalTextStyle.current.merge(
-        TextStyle(fontFamily = FontFamily.Serif, fontSize = 14.sp, color = accent),
-    )
+    // The Library button's own type — a TextButton sets its label in
+    // labelLarge — so the bar reads as one row of controls, not a button
+    // beside a line of book text. The WHOLE style, used for both the
+    // measure that decides what fits and the Text that draws it.
+    val style = MaterialTheme.typography.labelLarge.merge(TextStyle(color = accent))
     val sepStyle = style.merge(TextStyle(color = Muted))
     BoxWithConstraints(modifier = modifier) {
         val available = constraints.maxWidth
@@ -156,17 +156,20 @@ internal fun JumpIndexBar(
         ) {
             shown.forEachIndexed { i, item ->
                 if (i > 0) Text(JUMP_SEPARATOR, style = sepStyle, maxLines = 1, softWrap = false)
-                Text(
-                    text = item.label,
-                    style = style,
-                    maxLines = 1,
-                    softWrap = false,
+                // 48dp, the height the Library button already gives this row
+                // (Material's minimum touch target) — a MINIMUM with the text
+                // centred, not padding added to the text. Padding made the
+                // row taller than the button, and every extra dp up here is
+                // a dp taken off every page of the Contents.
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clickable { onJump(item.target) }
-                        // Tall enough to be a finger's target on e-ink; the
-                        // row is already 48dp for the Library button beside it.
-                        .padding(horizontal = JumpItemPadH, vertical = 12.dp),
-                )
+                        .padding(horizontal = JumpItemPadH),
+                ) {
+                    Text(text = item.label, style = style, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
