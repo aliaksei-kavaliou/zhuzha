@@ -247,7 +247,7 @@ internal fun renderChapter(
                 body.append("<table>\n<thead><tr>")
                 block.header.forEach { body.append("<th>${renderInline(it)}</th>") }
                 body.append("</tr></thead>\n<tbody>\n")
-                block.rows.forEach { row ->
+                block.shownRows.forEach { row ->
                     body.append("<tr>")
                     row.forEach { body.append("<td>${renderInline(it)}</td>") }
                     body.append("</tr>\n")

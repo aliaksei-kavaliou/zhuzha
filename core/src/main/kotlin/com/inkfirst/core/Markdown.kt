@@ -48,16 +48,26 @@ sealed interface Block {
      * header — the parser pads or trims ragged rows, so nothing downstream
      * has to ask.
      *
-     * [cont] marks a piece the paginator carried over a page break. A table
-     * splits between rows and its continuation REPEATS the header, as a paper
+     * A piece the paginator cut keeps EVERY row and shows rows [from] until
+     * [until]. Carrying the whole table is deliberate: column widths, the
+     * type step and grid-or-stacked are decided once from all of it, so a
+     * table cannot change shape at a page break and every piece shares one
+     * coordinate frame for ink. A continuation REPEATS the header, as a paper
      * book does — a column of numbers on page 2 means nothing without its
-     * heading. Never set by the parser.
+     * heading. The parser always produces the whole range.
      */
     data class Table(
         val header: List<List<Inline>>,
         val rows: List<List<List<Inline>>>,
-        val cont: Boolean = false,
-    ) : Block
+        val from: Int = 0,
+        val until: Int = rows.size,
+    ) : Block {
+        /** The rows this piece shows. */
+        val shownRows: List<List<List<Inline>>> get() = rows.subList(from, until)
+
+        /** A piece carried over a page break — it opens by repeating the header. */
+        val cont: Boolean get() = from > 0
+    }
     /** `kind` matches the fence info word — "exercise", "recap", "figure", or anything the model emits. */
     data class CustomFence(val kind: String, val params: Map<String, String>, val body: String) : Block
 }
@@ -202,7 +212,10 @@ private fun tableAt(lines: List<String>, start: Int): Pair<Block.Table, Int>? {
     val rows = mutableListOf<List<String>>()
     while (j < lines.size) {
         val t = lines[j].trim()
-        if (t.isEmpty() || !t.contains('|') || t.startsWith("```")) break
+        // A line that would have started a block of its own in the old
+        // parser — a heading, a list item, a fence — ends the table even if
+        // it has a pipe in it, or the blocks after it would renumber.
+        if (!t.contains('|') || startsOwnBlock(t)) break
         rows += splitTableRow(t)
         j++
     }
@@ -392,7 +405,7 @@ fun Block.plainText(): String = when (this) {
     Block.Rule -> ""
     // A row per line, a tab between cells: search finds a word in any cell,
     // and a reported table reads as the grid it was.
-    is Block.Table -> (listOf(header) + rows).joinToString("\n") { row ->
+    is Block.Table -> (listOf(header) + shownRows).joinToString("\n") { row ->
         row.joinToString("\t") { cell -> cell.joinToString("") { it.plainText() } }
     }
 }

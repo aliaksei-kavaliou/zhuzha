@@ -36,8 +36,11 @@ class TableSplitTest {
         val l = layout(10)
         // head 30 + foot 22 + 4 rows of 50 = 252
         val (head, tail, shown) = splitTable(t, 260, l)!!
-        assertEquals(4, head.rows.size)
-        assertEquals(6, tail.rows.size)
+        assertEquals(4, head.shownRows.size)
+        assertEquals(6, tail.shownRows.size)
+        // Both pieces carry the whole table, so neither can change shape.
+        assertEquals(t.rows, head.rows)
+        assertEquals(t.rows, tail.rows)
         assertEquals(t.header, tail.header)
         assertFalse(head.cont)
         assertTrue(tail.cont)
@@ -55,8 +58,8 @@ class TableSplitTest {
     fun `leaves at least two grid rows for the continuation`() {
         // Room for everything but the last row: the cut moves up a row.
         val (head, tail, _) = splitTable(table(6), 30 + 22 + 5 * 50, layout(6))!!
-        assertEquals(4, head.rows.size)
-        assertEquals(2, tail.rows.size)
+        assertEquals(4, head.shownRows.size)
+        assertEquals(2, tail.shownRows.size)
     }
 
     @Test
@@ -69,8 +72,22 @@ class TableSplitTest {
         val l = layout(3, stacked = true)
         // stacked head = 10 air + 2 rule = 12; foot = 0 gap + 2 rule + 20 = 22
         val (head, tail, _) = splitTable(table(3), 12 + 22 + 50, l)!!
-        assertEquals(1, head.rows.size)
-        assertEquals(2, tail.rows.size)
+        assertEquals(1, head.shownRows.size)
+        assertEquals(2, tail.shownRows.size)
+    }
+
+    @Test
+    fun `a continuation is cut again from where it starts`() {
+        val l = layout(10)
+        val (_, tail, _) = splitTable(table(10), 30 + 22 + 3 * 50, l)!!
+        assertEquals(3, tail.from)
+        val (head2, tail2, shown2) = splitTable(tail, 30 + 22 + 4 * 50, l)!!
+        assertEquals(3, head2.from)
+        assertEquals(7, head2.until)
+        assertEquals(7, tail2.from)
+        assertEquals(10, tail2.until)
+        assertEquals(200, shown2)
+        assertEquals(30 + 4 * 50 + 22, l.piecePx(head2))
     }
 
     @Test

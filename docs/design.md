@@ -253,10 +253,19 @@ Two block kinds exist that never appear in the Markdown:
   - **Rules across only** — above, under the header, below — in Ink. No fills (no grey on
     e-ink) and no side rules (the EPUB side-border rule).
   - **Splits between rows**, the header repeated on the continuation, at least two grid rows
-    (or one stacked entry) per piece. `skippedPx` counts the rows shown, not the repeated
-    header.
+    (or one stacked entry) per piece. Every piece carries the WHOLE table plus a row range
+    (`from`/`until`), so columns, the type step and grid-or-stacked are decided once and a
+    table cannot change shape at a page break. `skippedPx` counts the rows shown, not the
+    repeated header.
+  - **A split table's chrome is nobody's ink.** The continuation's repeated header and the
+    head's closing rule are not in the whole table's frame, so the reader reports the
+    continuation's visible top BELOW its header and the head's visible bottom ABOVE its rule;
+    both edges are then `headPx + rows shown`, and the two pieces partition the strokes.
+    Without that, a mark on page 1's last rows printed again over page 2's header.
+  - A lone heading at a page top forces a split of the table under it, as it does a
+    paragraph — placed whole, a long table ran off the foot.
   - **Not yet:** a ring drawn on a table raises no chip (`blockTextGeometry` returns null), and
-    marks do not underline inside cells. Finger selection still asks about a cell.
+    marks do not underline inside cells.
   - The prompt asks for at most 4 columns, short cells, blank lines around, and never a table
     inside a fence; the stacked layout is what the code does when a model ignores it.
 

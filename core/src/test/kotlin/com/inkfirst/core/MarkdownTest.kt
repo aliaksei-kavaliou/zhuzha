@@ -343,6 +343,14 @@ class MarkdownTest {
     }
 
     @Test
+    fun `a row that would start its own block ends the table`() {
+        // The old parser made "- a | b" a bullet; it must stay one, or the
+        // blocks after it renumber.
+        val blocks = parseMarkdown("| a | b |\n|---|---|\n| 1 | 2 |\n- x | y")
+        assertEquals(listOf(Block.Table::class, Block.BulletItem::class), blocks.map { it::class })
+    }
+
+    @Test
     fun `table plain text is a row per line and a tab per cell`() {
         val t = parseMarkdown("| a | **b** |\n|---|---|\n| 1 | 2 |").single()
         assertEquals("a\tb\n1\t2", t.plainText())

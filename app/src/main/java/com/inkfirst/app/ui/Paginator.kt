@@ -343,7 +343,7 @@ fun paginate(
                 // it, not the whole table — it splits between rows like prose
                 // splits between lines.
                 val layout = tableLayout(next, contentWidthPx, density, measurer, fontScale, lineSpacing)
-                minOf(layout.totalPx, tableKeepWithHeadingPx(layout))
+                minOf(layout.piecePx(next), tableKeepWithHeadingPx(next, layout))
             } else if (next is Block.Paragraph) {
                 minOf(
                     estimateHeight(
@@ -391,6 +391,24 @@ fun paginate(
             // Fall through and place it whole: an opener alone on a page is
             // the worse of the two, and this is the case the 10% budget
             // margin exists to absorb.
+        }
+
+        // Same, for a table under a lone heading: placed whole "regardless", a
+        // twelve-row table ran off the foot of the page. A plain `if` with
+        // `continue` — not `?.let`, whose return only leaves the lambda.
+        if (forceNext && height + h > budget && block is Block.Table) {
+            val forced = splitTable(
+                block, budget - height,
+                tableLayout(block, contentWidthPx, density, measurer, fontScale, lineSpacing),
+            )
+            if (forced != null) {
+                pages.last().add(PageItem(forced.first, srcOf[i], carriedPx))
+                carry = forced.second
+                carriedPx += forced.third
+                forceNext = false
+                newPage()
+                continue
+            }
         }
 
         if (forceNext || height + requiredHeight <= budget) {
@@ -1836,7 +1854,7 @@ private fun estimateHeight(
         // Whitespace only — see [RULE_SPACE], which the renderer reads too.
         is Block.Rule -> RULE_SPACE.toPx().toInt()
         // Measured once, by the same function the renderer draws from.
-        is Block.Table -> tableLayout(block, widthPx, density, measurer, fontScale, lineSpacing).totalPx
+        is Block.Table -> tableLayout(block, widthPx, density, measurer, fontScale, lineSpacing).piecePx(block)
         is Block.BulletItem -> measureListItem(block.inlines, "• ", widthPx, density, measurer, fontScale, lineSpacing)
         is Block.OrderedItem -> measureListItem(block.inlines, "${block.n}. ", widthPx, density, measurer, fontScale, lineSpacing)
         is Block.CustomFence -> {

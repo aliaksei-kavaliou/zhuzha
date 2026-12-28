@@ -123,7 +123,12 @@ internal data class TableLayout(
     /** Everything below the last body row: the bottom rule and the air under it. */
     val footPx: Int get() = (if (stacked) stackGapPx else 0) + ruleStrokePx + spaceBelowPx
 
+    /** The whole table. */
     val totalPx: Int get() = headPx + rowPx.sum() + footPx
+
+    /** What one piece draws: the head (repeated on a continuation), its rows, the foot. */
+    fun piecePx(table: Block.Table): Int =
+        headPx + rowPx.subList(table.from, table.until).sum() + footPx
 }
 
 /** The text a stacked entry sets for one row. Shared by measure and render. */
@@ -153,9 +158,12 @@ internal fun tableLayout(
     fontScale: Float,
     lineSpacing: Float,
 ): TableLayout = with(density) {
-    gridLayout(table, widthPx, measurer, fontScale, lineSpacing, 1f)
-        ?: gridLayout(table, widthPx, measurer, fontScale, lineSpacing, TABLE_TIGHT_SCALE)
-        ?: stackedLayout(table, widthPx, measurer, fontScale, lineSpacing)
+    // Measured over EVERY row whatever piece asks — see Block.Table. The
+    // whole-range copy also makes every piece of one table the same cache key.
+    val whole = table.copy(from = 0, until = table.rows.size)
+    gridLayout(whole, widthPx, measurer, fontScale, lineSpacing, 1f)
+        ?: gridLayout(whole, widthPx, measurer, fontScale, lineSpacing, TABLE_TIGHT_SCALE)
+        ?: stackedLayout(whole, widthPx, measurer, fontScale, lineSpacing)
 }
 
 private fun Density.stackedLayout(
@@ -274,8 +282,10 @@ private fun Density.gridLayout(
  * table's head and its first two rows — the same "two lines under a heading"
  * a paragraph is held to, in rows.
  */
-internal fun tableKeepWithHeadingPx(layout: TableLayout): Int =
-    layout.headPx + layout.rowPx.take(minRowsPerPiece(layout)).sum() + layout.footPx
+internal fun tableKeepWithHeadingPx(table: Block.Table, layout: TableLayout): Int =
+    layout.headPx +
+        layout.rowPx.subList(table.from, table.until).take(minRowsPerPiece(layout)).sum() +
+        layout.footPx
 
 /** A piece of a split GRID never holds fewer body rows than this. */
 internal const val MIN_TABLE_ROWS = 2
@@ -304,7 +314,8 @@ internal fun splitTable(
     remainingPx: Int,
     layout: TableLayout,
 ): Triple<Block.Table, Block.Table, Int>? {
-    val rows = layout.rowPx
+    // This piece's rows only — a continuation is cut again from where it starts.
+    val rows = layout.rowPx.subList(table.from, table.until)
     val min = minRowsPerPiece(layout)
     if (rows.size < 2 * min) return null
     var used = layout.headPx + layout.footPx
@@ -315,9 +326,10 @@ internal fun splitTable(
     }
     k = minOf(k, rows.size - min)
     if (k < min) return null
+    val cut = table.from + k
     return Triple(
-        table.copy(rows = table.rows.take(k)),
-        table.copy(rows = table.rows.drop(k), cont = true),
+        table.copy(until = cut),
+        table.copy(from = cut),
         rows.take(k).sum(),
     )
 }
@@ -332,7 +344,8 @@ internal fun TableBlock(table: Block.Table, fontScale: Float, lineSpacing: Float
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val widthPx = constraints.maxWidth
-        val layout = remember(table, widthPx, fontScale, lineSpacing, density) {
+        val whole = remember(table) { table.copy(from = 0, until = table.rows.size) }
+        val layout = remember(whole, widthPx, fontScale, lineSpacing, density) {
             tableLayout(table, widthPx, density, measurer, fontScale, lineSpacing)
         }
         val cellStyle = tableCellStyle(fontScale * layout.typeScale, lineSpacing)
@@ -364,7 +377,8 @@ internal fun TableBlock(table: Block.Table, fontScale: Float, lineSpacing: Float
                 Spacer(Modifier.height(layout.spaceAbovePx.toDp()))
                 Rule()
                 if (layout.stacked) {
-                    table.rows.forEachIndexed { r, row ->
+                    for (r in table.from until table.until) {
+                        val row = table.rows[r]
                         Box(Modifier.height(layout.rowPx[r].toDp())) {
                             Text(
                                 text = stackedEntry(table, row),
@@ -381,7 +395,7 @@ internal fun TableBlock(table: Block.Table, fontScale: Float, lineSpacing: Float
                 } else {
                     GridRow(table.header, layout.headerPx, headStyle)
                     Rule()
-                    table.rows.forEachIndexed { r, row -> GridRow(row, layout.rowPx[r], cellStyle) }
+                    for (r in table.from until table.until) GridRow(table.rows[r], layout.rowPx[r], cellStyle)
                 }
                 Rule()
                 Spacer(Modifier.height(layout.spaceBelowPx.toDp()))
