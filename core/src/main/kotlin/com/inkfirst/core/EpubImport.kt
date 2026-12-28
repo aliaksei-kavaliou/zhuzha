@@ -410,7 +410,7 @@ object EpubImport {
                 "h1", "h2", "h3", "h4", "h5", "h6" -> {
                     mark(e, docPath, deep = true)
                     val runs = inline(e.childNodes(), docPath, ctx.copy(italic = false))
-                        .let(::joinLines)
+                        .let(::joinHeadingLines)
                     if (plain(runs).isNotBlank()) stream += IBlock.Heading(tag[1] - '0', runs)
                 }
                 "p", "dt", "dd" -> {
@@ -594,7 +594,12 @@ object EpubImport {
                 val blocks = carried + p.blocks
                 carried.clear()
                 if (proseChars(blocks) == 0) continue
-                val title = p.entry?.label?.takeIf { it.isNotBlank() }
+                // The TOC's label, but spelled as the chapter's own heading
+                // when the two differ only in punctuation and spacing: a nav
+                // flattens "I<br/>Федор…" to "I Федор…", the heading keeps "I.".
+                val ownHeading = p.blocks.firstNotNullOfOrNull { (it as? IBlock.Heading)?.let { h -> plain(h.runs).trim() } }
+                val label = p.entry?.label?.takeIf { it.isNotBlank() }
+                val title = (if (label != null && ownHeading != null && lettersOf(label) == lettersOf(ownHeading)) ownHeading else label)
                     ?: blocks.firstNotNullOfOrNull { (it as? IBlock.Heading)?.let { h -> plain(h.runs).trim() } }
                     ?: if (out.isEmpty()) bookTitle else "${out.size + 1}"
                 out += ImportedChapter(title, markdown(blocks, carried = blocks.size - p.blocks.size))
@@ -686,6 +691,22 @@ object EpubImport {
     private fun plain(runs: List<Run>): String = runs.joinToString("") { it.text }
 
     private fun joinLines(runs: List<Run>): List<Run> = runs.map { if (it.text == "\n") Run(" ", it.style) else it }
+
+    /**
+     * A heading set on two lines — `I<br/>Федор Павлович Карамазов`,
+     * `Chapter 1<br/>The Beginning` — reads as two phrases, so on one line it
+     * takes a full stop between them: "I. Федор Павлович Карамазов". Not when
+     * the first line already ends in punctuation of its own.
+     */
+    private fun joinHeadingLines(runs: List<Run>): List<Run> {
+        val out = ArrayList<Run>()
+        for (r in runs) {
+            if (r.text != "\n") { out += r; continue }
+            val before = out.joinToString("") { it.text }.trimEnd()
+            out += Run(if (before.isEmpty() || before.last() in HEADING_STOPS) " " else ". ", r.style)
+        }
+        return out
+    }
 
     private fun splitOnBreaks(runs: List<Run>): List<List<Run>> {
         val out = ArrayList<List<Run>>()
@@ -784,3 +805,8 @@ object EpubImport {
         return parts.joinToString("/")
     }
 }
+
+/** Ends a heading's first line well enough that a joined second line needs no full stop. */
+private const val HEADING_STOPS = ".!?:;…—–-,"
+
+private fun lettersOf(s: String): String = s.filter { it.isLetterOrDigit() }.lowercase()

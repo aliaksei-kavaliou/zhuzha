@@ -92,6 +92,22 @@ class EpubImportTest {
         assertFalse(b.chapters[1].markdown.contains("Part One"))
     }
 
+    /** royallib: `<h4>I<br/>Федор…</h4>`, and a nav that flattens it to "I Федор…". */
+    @Test
+    fun `a heading on two lines joins with a full stop, and the title keeps it`() {
+        val nav = xhtml("""<nav epub:type="toc"><ol>
+            <li><a href="a.xhtml#c1">I Федор Павлович</a></li>
+            <li><a href="a.xhtml#c2">Chapter Two</a></li></ol></nav>""")
+        val body = """<h3 id="c1">I<br/>Федор Павлович</h3><p>$prose</p>
+            <h3 id="c2">Chapter 2.<br/> Already stopped</h3><p>$prose</p>"""
+        val b = ok(book("a" to body, extra = mapOf("OPS/nav.xhtml" to nav),
+            manifest = """<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>"""))
+        assertEquals("I. Федор Павлович", b.chapters[0].title)
+        assertTrue(b.chapters[0].markdown.startsWith("## I. Федор Павлович\n"), b.chapters[0].markdown)
+        assertEquals("Chapter Two", b.chapters[1].title, "a label that differs in words is the TOC's own")
+        assertTrue(b.chapters[1].markdown.startsWith("## Chapter 2. Already stopped\n"), b.chapters[1].markdown)
+    }
+
     @Test
     fun `an EPUB 2 NCX is read when there is no nav`() {
         val ncx = """<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>
