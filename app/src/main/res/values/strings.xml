@@ -80,6 +80,7 @@
     <string name="needs_the_chapter_picture_first">needs the chapter picture first</string>
     <string name="newer">Newer</string>
     <string name="no_longer_matches_the_opening">no longer matches the opening</string>
+    <string name="n_chapters">%1$s chapters</string>
     <string name="notes">Notes</string>
     <string name="nothing_recorded_yet">nothing recorded yet</string>
     <string name="older">Older</string>

@@ -194,4 +194,25 @@ class TocBlocksTest {
         // And the apparatus really is last — nothing trails it.
         assertTrue(blocks.last() is TocBlock.ExportEntry)
     }
+
+    @Test
+    fun `an imported book states no pace and keeps no reading record`() {
+        val c = course(emptyList()).copy(imported = true)
+        val blocks = buildTocBlocks(c, null, 0)
+        val title = blocks.filterIsInstance<TocBlock.BookTitle>().single()
+        assertEquals("2 chapters", title.subtitle)
+        assertTrue(blocks.filterIsInstance<TocBlock.ChapterEntry>().all { it.dayLabel.isEmpty() })
+        assertTrue(blocks.none { it is TocBlock.ReaderNotesEntry })
+        // Search and Export are reading tools, not writing ones.
+        assertTrue(blocks.any { it is TocBlock.SearchEntry })
+        assertTrue(blocks.any { it is TocBlock.ExportEntry })
+    }
+
+    @Test
+    fun `a written book keeps its pace, its days and its reading record`() {
+        val blocks = buildTocBlocks(course(emptyList()), null, 0)
+        assertTrue(blocks.filterIsInstance<TocBlock.BookTitle>().single().subtitle.contains("min/day"))
+        assertTrue(blocks.filterIsInstance<TocBlock.ChapterEntry>().all { it.dayLabel.isNotEmpty() })
+        assertTrue(blocks.any { it is TocBlock.ReaderNotesEntry })
+    }
 }

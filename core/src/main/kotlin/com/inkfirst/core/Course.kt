@@ -78,6 +78,18 @@ data class Course(
      * is what those books are.
      */
     @SerialName("colour_pictures") val colourPictures: Boolean = false,
+    /**
+     * A book that was brought in rather than written here: a DRM-free EPUB
+     * the reader already owns. It is read with everything the reader does
+     * (Ask, Translate, marks, ink, bookmarks) and none of what WRITING a
+     * book involves: no daily pacing, no "still to draw", no rewrite, no
+     * picture rows, no reading record fed to the next chapter — because
+     * there is no next chapter to write. Rewrite above all: on a device
+     * with a key it would replace the author's text with a model's.
+     *
+     * Defaulted, so every book already on disk is a written one.
+     */
+    val imported: Boolean = false,
     val created: String,
     val chapters: List<PersistedChapter>,
     val bookmarks: List<Bookmark> = emptyList(),

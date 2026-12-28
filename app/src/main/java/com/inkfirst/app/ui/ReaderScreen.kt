@@ -862,8 +862,9 @@ private fun ReaderScreenContent(
             if (pendingBadges > 0) add(badgesWord)
         }
     }
+    // An imported book draws nothing, so nothing is ever outstanding.
     val picturesOutstanding =
-        if (outstandingWords.isEmpty()) null
+        if (outstandingWords.isEmpty() || course?.imported == true) null
         else stringResource(R.string.still_to_draw, outstandingWords.joinToString(" · "))
     // AN ERROR OUTRANKS A REMINDER, the same way "what the app is doing"
     // already outranks the tap hint. A reader whose drawing is not being kept
@@ -917,8 +918,13 @@ private fun ReaderScreenContent(
                 append(labels.t("Chapter {n}", "n" to chapter.n))
                 append(" · ")
                 append(labels.t("~{n} min", "n" to chapter.estMinutes))
-                if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
-                append(" · ${statusLabel(chapter.status, labels)}")
+                // An imported book has no pace and nothing being written,
+                // so it says neither. The block itself stays whatever it
+                // says: every stored index (marks, ink, bookmarks) counts it.
+                if (course?.imported != true) {
+                    if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
+                    append(" · ${statusLabel(chapter.status, labels)}")
+                }
             }
             // The chapter model usually opens with "# Chapter N: Title", but
             // not always — two of six chapters in the first real course came
@@ -1905,9 +1911,11 @@ private fun ReaderScreenContent(
                     chatSelection = ""  // open with no selection = general Q&A
                     pendingAsk = null
                 },
-                onOpenReaderNotes = {
-                    showFormatMenu = false
-                    onOpenReaderNotes()
+                onOpenReaderNotes = if (course?.imported == true) null else {
+                    {
+                        showFormatMenu = false
+                        onOpenReaderNotes()
+                    }
                 },
                 onSearch = {
                     showFormatMenu = false
@@ -1915,7 +1923,8 @@ private fun ReaderScreenContent(
                 },
                 figureStatus = figureStatus,
                 onOpenTypeTools = { menuPane = MenuPane.TYPE },
-                onOpenChapterTools = { menuPane = MenuPane.CHAPTER },
+                onOpenChapterTools =
+                    if (course?.imported == true) null else { { menuPane = MenuPane.CHAPTER } },
                 onToggleBookmark = {
                     showFormatMenu = false
                     val c = course ?: return@FormatMenu
@@ -3529,10 +3538,15 @@ private fun FormatMenu(
     onOpenContents: () -> Unit,
     onOpenLibrary: () -> Unit,
     onAskAboutChapter: () -> Unit,
-    onOpenReaderNotes: () -> Unit,
+    /** Null hides the row: an imported book has no reading record. */
+    onOpenReaderNotes: (() -> Unit)?,
     onSearch: () -> Unit,
     figureStatus: String?,
-    onOpenChapterTools: () -> Unit,
+    /**
+     * Null hides the row: an imported book has nothing to rewrite or draw,
+     * and Rewrite would replace its author's text with a model's.
+     */
+    onOpenChapterTools: (() -> Unit)?,
     onToggleBookmark: () -> Unit,
     onOpenTypeTools: () -> Unit,
     modifier: Modifier = Modifier,
@@ -3588,7 +3602,7 @@ private fun FormatMenu(
         // cross a line out. Reachable from the page as well as from Contents
         // on purpose: the moment you want to argue with an observation is the
         // moment you are reading the chapter it shaped.
-        MenuRow(label = stringResource(R.string.reading)) {
+        if (onOpenReaderNotes != null) MenuRow(label = stringResource(R.string.reading)) {
             Box(
                 modifier = Modifier
                     .clickable { onOpenReaderNotes() }
@@ -3659,7 +3673,7 @@ private fun FormatMenu(
             }
         }
 
-        MenuDivider()
+        if (onOpenChapterTools != null) MenuDivider()
 
         // Everything that PRODUCES the book — rewriting it, drawing its
         // pictures — lives in a panel of its own now. Those rows are used a
@@ -3670,7 +3684,7 @@ private fun FormatMenu(
         //
         // The row carries the drawing status when there is one, so progress
         // is visible from here without opening the panel to watch it.
-        MenuRow(label = stringResource(R.string.chapter)) {
+        if (onOpenChapterTools != null) MenuRow(label = stringResource(R.string.chapter)) {
             Box(
                 modifier = Modifier
                     .clickable { onOpenChapterTools() }

@@ -317,6 +317,7 @@ private fun CourseDetailContent(
         summary = { ch, mins, days ->
             context.getString(R.string.course_summary, ch, mins, days)
         },
+        chapterCount = { ch -> context.getString(R.string.n_chapters, ch) },
     )
     // A thumb-index tap that has to turn the Contents' page. Search and
     // Export open directly; Notes, Questions and Bookmarks are pages of the
@@ -457,6 +458,8 @@ internal data class TocWords(
     val beingWritten: String = "writing…",
     val summary: (chapters: Int, minutes: Int, days: Int) -> String =
         { c, m, d -> "$c chapters · $m min/day · ~$d days" },
+    /** An imported book's subtitle: it has no pace to state. */
+    val chapterCount: (chapters: Int) -> String = { c -> "$c chapters" },
 )
 
 internal fun buildTocBlocks(
@@ -497,7 +500,11 @@ internal fun buildTocBlocks(
     val totalDays = totalCourseDays(course)
     blocks += TocBlock.BookTitle(
         title = course.title,
-        subtitle = words.summary(course.chapters.size, course.dailyMinutes, totalDays),
+        // An imported book was never paced: "30 min/day · ~51 days" would
+        // be a schedule nobody set. Decided HERE, not in the renderer —
+        // the Contents' paginator measures this string.
+        subtitle = if (course.imported) words.chapterCount(course.chapters.size)
+        else words.summary(course.chapters.size, course.dailyMinutes, totalDays),
     )
     blocks += TocBlock.SectionHeader(words.contents)
     val chaptersWithNotes = course.annotations.map { it.chapterSlug }.toSet()
@@ -520,9 +527,12 @@ internal fun buildTocBlocks(
             // short word in the slot that already exists keeps the width
             // within a few pixels of "Day 5–6", and whatever it is, the
             // paginator measures the same string the page draws.
-            dayLabel =
-                if (chapter.n in compiling) words.beingWritten
-                else schedule[chapter.n]?.labelIn(labels).orEmpty(),
+            dayLabel = when {
+                chapter.n in compiling -> words.beingWritten
+                // No pace, so no "Day 5": see the subtitle above.
+                course.imported -> ""
+                else -> schedule[chapter.n]?.labelIn(labels).orEmpty()
+            },
             isCompiling = chapter.n in compiling,
         )
     }
@@ -585,7 +595,9 @@ internal fun buildTocBlocks(
     // in the reader's own menu, under "Go to", which is where you actually
     // want it — mid-paragraph, thinking "where did it say that".
     blocks += TocBlock.SearchEntry
-    blocks += TocBlock.ReaderNotesEntry(readerNoteCount)
+    // The reading record exists to feed the NEXT chapter's writing; an
+    // imported book has none to write.
+    if (!course.imported) blocks += TocBlock.ReaderNotesEntry(readerNoteCount)
     // Only while it has something to SAY. The cover draws itself now, so a
     // permanent row offering to do it is a control for a thing that already
     // happened; what is left worth printing is "drawing it" and "it failed".
