@@ -914,17 +914,20 @@ private fun ReaderScreenContent(
             // same way, whatever the model wrote. Some chapters opened with
             // "# Chapter 5: …" and others with a bare title, because the
             // number only ever existed when the model happened to type it.
-            val metaBody = buildString {
+            // AN IMPORTED BOOK HAS NO BYLINE AT ALL. Its pace, status and
+            // day are things nobody set, a reading time is an estimate
+            // nobody asked for, and "Chapter 3" is the app's running count —
+            // over a heading reading "I. Fyodor Pavlovich" it contradicts
+            // the book's own numbering. The corner already says "Ch 3/98".
+            // The BLOCK stays, empty: every stored index (marks, ink,
+            // bookmarks) counts it. An empty body draws and measures as
+            // nothing — see [MetaBlock] and the paginator's meta branch.
+            val metaBody = if (course?.imported == true) "" else buildString {
                 append(labels.t("Chapter {n}", "n" to chapter.n))
                 append(" · ")
                 append(labels.t("~{n} min", "n" to chapter.estMinutes))
-                // An imported book has no pace and nothing being written,
-                // so it says neither. The block itself stays whatever it
-                // says: every stored index (marks, ink, bookmarks) counts it.
-                if (course?.imported != true) {
-                    if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
-                    append(" · ${statusLabel(chapter.status, labels)}")
-                }
+                if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
+                append(" · ${statusLabel(chapter.status, labels)}")
             }
             // The chapter model usually opens with "# Chapter N: Title", but
             // not always — two of six chapters in the first real course came
@@ -5067,11 +5070,15 @@ private fun MetaBlock(
     // Small italic muted line at the top of the chapter — the transplanted
     // TOC subtitle. Not a bordered box; it should feel like a byline, not a
     // block.
-    Text(
-        text = f.body,
-        style = bylineStyle(fontScale).copy(color = Muted),
-        modifier = Modifier.padding(bottom = BYLINE_GAP),
-    )
+    // An empty byline (an imported book) is no line AND no gap — the
+    // paginator's meta branch skips the same two.
+    if (f.body.isNotEmpty()) {
+        Text(
+            text = f.body,
+            style = bylineStyle(fontScale).copy(color = Muted),
+            modifier = Modifier.padding(bottom = BYLINE_GAP),
+        )
+    }
     // Stand-in title for a chapter whose Markdown never wrote one. Set in the
     // h1's own style ([headingSpec]) so the two cases are indistinguishable
     // on the page — and measured in it too.
