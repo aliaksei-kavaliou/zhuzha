@@ -6023,13 +6023,22 @@ private const val PARTIAL_WORD_KEEP_FRACTION = 0.5f
  * selecting the wrong words, or as a clipped last line.
  */
 private data class BlockTextGeometry(
-    val plain: String,
+    /**
+     * The text AS DRAWN — bold, italic and code spans included. Code is set
+     * in monospace and bold is wider, so measuring the plain string put every
+     * glyph after a span somewhere it is not: a ring round `y` chose
+     * "adjust" (Boox, 2026-12-28). The standing rule, at its last site.
+     */
+    val text: AnnotatedString,
     val style: TextStyle,
     /** Width of the text column, which is not the block's width inside a border. */
     val widthPx: Int,
     val leftOffsetPx: Float,
     val topOffsetPx: Float,
-)
+) {
+    /** The same characters, unstyled: every offset into [text] indexes this. */
+    val plain: String get() = text.text
+}
 
 private fun blockTextGeometry(
     block: Block,
@@ -6049,7 +6058,7 @@ private fun blockTextGeometry(
     val bodyStyle = bodyTextStyle(fontScale, lineSpacing)
     return@with when (block) {
         is Block.Paragraph -> BlockTextGeometry(
-            plain = block.inlines.plainText(),
+            text = renderInlines(block.inlines),
             style = bodyStyle,
             widthPx = widthPx,
             leftOffsetPx = 0f,
@@ -6083,7 +6092,7 @@ private fun blockTextGeometry(
                 // Measure what is DRAWN: the renderer strips "Chapter 5:"
                 // from an h1, so the words a stroke can land on are the
                 // stripped ones.
-                plain = headingDrawnText(block).text,
+                text = headingDrawnText(block),
                 style = spec.style,
                 widthPx = widthPx,
                 leftOffsetPx = 0f,
@@ -6105,7 +6114,7 @@ private fun blockTextGeometry(
                 style = bodyStyle,
             ).size.width.toFloat()
             BlockTextGeometry(
-                plain = inlines.plainText(),
+                text = renderInlines(inlines),
                 style = bodyStyle,
                 widthPx = (widthPx - indent - markerWidth).toInt().coerceAtLeast(1),
                 leftOffsetPx = indent + markerWidth,
@@ -6142,7 +6151,7 @@ private fun blockTextGeometry(
             BlockTextGeometry(
                 // Parsed, like the renderer: the backticks and asterisks are
                 // gone from the page, so they must be gone from the measure.
-                plain = parseInlines(body).plainText(),
+                text = renderInlines(parseInlines(body)),
                 style = flowBodyStyle(fontScale, lineSpacing),
                 widthPx = widthPx,
                 leftOffsetPx = 0f,
@@ -6194,7 +6203,7 @@ private fun bodyLineHeightOf(
         ?.takeIf { it.plain.isNotBlank() }
     val layout = if (geometry != null) {
         measurer.measure(
-            text = AnnotatedString(geometry.plain),
+            text = geometry.text,
             style = geometry.style,
             constraints = Constraints(maxWidth = geometry.widthPx),
         )
@@ -6247,7 +6256,7 @@ private fun strokeIsInWorkingRoom(
     // the room over the leaf and leaves every word of the task behind.
     if (geometry.plain.isBlank()) return true
     val layout = measurer.measure(
-        text = AnnotatedString(geometry.plain),
+        text = geometry.text,
         style = geometry.style,
         constraints = Constraints(maxWidth = geometry.widthPx),
     )
@@ -6289,7 +6298,7 @@ private fun extractStrokeText(
     if (plain.isBlank() || stroke.points.isEmpty() || widthPx <= 0) return null
 
     val layout = measurer.measure(
-        text = AnnotatedString(plain),
+        text = geometry.text,
         style = geometry.style,
         constraints = Constraints(maxWidth = geometry.widthPx),
     )
