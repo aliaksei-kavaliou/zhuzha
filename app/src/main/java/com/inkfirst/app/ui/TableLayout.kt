@@ -108,6 +108,8 @@ internal data class TableLayout(
     val colWidthsPx: List<Int>,
     /** Grid only: columns whose every body cell is a number, set flush right. */
     val numericCols: List<Boolean> = emptyList(),
+    /** Grid only: headers that wrap, and so break before their "(" — see [cellText]. */
+    val headerBreaks: List<Boolean> = emptyList(),
     val gutterPx: Int,
     /** Grid only: the header row, padding included. Zero when [stacked]. */
     val headerPx: Int,
@@ -231,6 +233,35 @@ internal fun columnWidths(minW: IntArray, bodyW: IntArray, fullW: IntArray, room
     return widths.toList()
 }
 
+/** A lone "=" or dash between spaces: the spaces around it must not break. */
+private val BOUND_OPERATOR = Regex(" ([=\\-\u2013\u2014]) ")
+
+/**
+ * What a grid cell sets: its inlines, with two line-break rules a printed
+ * table follows (Boox, 2026-12-28, "Label (0 = Mandarin, 1 = Grapefruit)"):
+ *  - a lone "=" or dash never ends a line: "0 = Mandarin" breaks as a unit;
+ *  - a wrapping HEADER ([breakBeforeParen]) starts its "(" on a new line, so
+ *    "Label" stands alone over "(0 = Mandarin, 1 = Grapefruit)".
+ * Every change swaps a space for a character of the same length — a
+ * no-break space or a line break — so span offsets still hold. The width,
+ * the measured height and the drawn cell all go through here.
+ */
+internal fun cellText(inlines: List<Inline>, breakBeforeParen: Boolean = false): AnnotatedString {
+    val rendered = renderInlines(inlines)
+    val chars = rendered.text.toCharArray()
+    for (m in BOUND_OPERATOR.findAll(rendered.text)) {
+        chars[m.range.first] = '\u00A0'
+        chars[m.range.last] = '\u00A0'
+    }
+    if (breakBeforeParen) {
+        val paren = rendered.text.indexOf(" (")
+        if (paren > 0) chars[paren] = '\n'
+    }
+    val text = String(chars)
+    if (text == rendered.text) return rendered
+    return AnnotatedString(text, rendered.spanStyles, rendered.paragraphStyles)
+}
+
 /** A number: digits with an optional sign, separators, decimal point or %. */
 private val NUMBER = Regex("^[-+\u2212]?\\d[\\d\\s.,\u00A0\u202F]*%?$")
 
@@ -326,12 +357,14 @@ private fun Density.gridLayout(
     val minW = IntArray(cols)
     val maxW = IntArray(cols)
     val bodyW = IntArray(cols)
+    val headW = IntArray(cols)
     for ((i, rowAndStyle) in allRows.withIndex()) {
         val (row, style) = rowAndStyle
         for (c in 0 until cols) {
-            val text = renderInlines(row.getOrElse(c) { emptyList() })
+            val text = cellText(row.getOrElse(c) { emptyList() })
             if (text.isEmpty()) continue
             val whole = widest(text, style)
+            if (i == 0) headW[c] = whole
             minW[c] = maxOf(minW[c], longestWord(text, style))
             maxW[c] = maxOf(maxW[c], whole)
             if (i > 0) bodyW[c] = maxOf(bodyW[c], whole) // i == 0 is the header
@@ -344,10 +377,13 @@ private fun Density.gridLayout(
 
     val widths = columnWidths(minW, bodyW, maxW, widthPx - gutters)
 
-    fun rowHeight(row: List<List<Inline>>, style: TextStyle): Int {
+    // A header too wide for its column will wrap; it then breaks before its "(".
+    val headerBreaks = List(cols) { c -> headW[c] > widths[c] }
+
+    fun rowHeight(row: List<List<Inline>>, style: TextStyle, header: Boolean = false): Int {
         var h = 0
         for (c in 0 until cols) {
-            val text = renderInlines(row.getOrElse(c) { emptyList() })
+            val text = cellText(row.getOrElse(c) { emptyList() }, header && headerBreaks[c])
             val measured = measurer.measure(
                 text, style, constraints = Constraints(maxWidth = widths[c].coerceAtLeast(1)),
             ).size.height
@@ -364,7 +400,8 @@ private fun Density.gridLayout(
             isNumericColumn(table.rows.map { renderInlines(it.getOrElse(c) { emptyList() }).text })
         },
         gutterPx = gutter,
-        headerPx = rowHeight(table.header, headStyle),
+        headerBreaks = headerBreaks,
+        headerPx = rowHeight(table.header, headStyle, header = true),
         rowPx = table.rows.map { rowHeight(it, cellStyle) },
         ruleStrokePx = rule,
         spaceAbovePx = above,
@@ -454,7 +491,7 @@ internal fun TableBlock(table: Block.Table, fontScale: Float, lineSpacing: Float
             )
 
             @Composable
-            fun GridRow(row: List<List<Inline>>, heightPx: Int, style: TextStyle) {
+            fun GridRow(row: List<List<Inline>>, heightPx: Int, style: TextStyle, header: Boolean = false) {
                 Row(Modifier.height(heightPx.toDp())) {
                     layout.colWidthsPx.forEachIndexed { c, w ->
                         if (c > 0) Spacer(Modifier.width(layout.gutterPx.toDp()))
@@ -462,7 +499,10 @@ internal fun TableBlock(table: Block.Table, fontScale: Float, lineSpacing: Float
                         // changes where it breaks, so the measured heights hold.
                         val numeric = layout.numericCols.getOrElse(c) { false }
                         Text(
-                            text = renderInlines(row.getOrElse(c) { emptyList() }),
+                            text = cellText(
+                                row.getOrElse(c) { emptyList() },
+                                header && layout.headerBreaks.getOrElse(c) { false },
+                            ),
                             style = if (numeric) style.copy(textAlign = TextAlign.End) else style,
                             color = Ink,
                             modifier = Modifier
@@ -493,7 +533,7 @@ internal fun TableBlock(table: Block.Table, fontScale: Float, lineSpacing: Float
                     }
                     Spacer(Modifier.height(layout.stackGapPx.toDp()))
                 } else {
-                    GridRow(table.header, layout.headerPx, headStyle)
+                    GridRow(table.header, layout.headerPx, headStyle, header = true)
                     Rule()
                     for (r in table.from until table.until) GridRow(table.rows[r], layout.rowPx[r], cellStyle)
                 }

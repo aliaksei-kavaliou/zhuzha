@@ -101,4 +101,28 @@ class ColumnWidthsTest {
         assertFalse(isNumericColumn(listOf("Fruit A", "Fruit B")))
         assertFalse(isNumericColumn(listOf("", " ")))
     }
+
+    private fun txt(s: String) = listOf(com.inkfirst.core.Inline.Text(s))
+
+    @Test
+    fun `a lone equals or dash is bound to its neighbours`() {
+        assertEquals("Label (0\u00A0=\u00A0Mandarin, 1\u00A0=\u00A0Grapefruit)",
+            cellText(txt("Label (0 = Mandarin, 1 = Grapefruit)")).text)
+        assertEquals("a\u00A0-\u00A0b", cellText(txt("a - b")).text)
+        assertEquals("well-known x=1", cellText(txt("well-known x=1")).text, "only a LONE sign")
+    }
+
+    @Test
+    fun `a wrapping header breaks before its parenthesis`() {
+        assertEquals("Label\n(0\u00A0=\u00A0Mandarin, 1\u00A0=\u00A0Grapefruit)",
+            cellText(txt("Label (0 = Mandarin, 1 = Grapefruit)"), breakBeforeParen = true).text)
+        assertEquals("(grams)", cellText(txt("(grams)"), breakBeforeParen = true).text, "nothing before it")
+        assertEquals("Weight (grams)", cellText(txt("Weight (grams)")).text, "only when asked")
+    }
+
+    @Test
+    fun `the cell keeps its length so spans still index it`() {
+        val src = "Label (0 = Mandarin, 1 = Grapefruit)"
+        assertEquals(src.length, cellText(txt(src), breakBeforeParen = true).text.length)
+    }
 }
