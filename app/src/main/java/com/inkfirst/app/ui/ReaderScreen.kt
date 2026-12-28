@@ -2770,6 +2770,26 @@ private fun PagedContent(
                                 val block = item.block
                                 val globalIdx = item.index
                                 val blockAnnotations = annotationsForBlock(annotations, block, globalIdx)
+                                // A SPLIT TABLE'S CHROME IS NOBODY'S INK. A
+                                // continuation repeats the header and a head
+                                // closes with a rule, and neither is in the
+                                // whole table's frame. Reported as-is, the two
+                                // pieces' claims overlapped by the header's
+                                // height and a mark on page 1's last rows was
+                                // printed again over page 2's header. So the
+                                // continuation's visible top starts BELOW its
+                                // header and the head's visible bottom stops
+                                // ABOVE its closing rule: both edges are then
+                                // headPx + rows shown in the whole frame, and
+                                // the two claims partition the table.
+                                val tableInset = (block as? Block.Table)?.let { t ->
+                                    val layout = remember(t.rows, t.header, widthPx, fontScale, lineSpacing) {
+                                        tableLayout(t, widthPx, density, measurer, fontScale, lineSpacing)
+                                    }
+                                    val top = if (t.cont) layout.headPx else 0
+                                    val bottom = if (t.until < t.rows.size) layout.footPx else 0
+                                    top to bottom
+                                }
                                 // Wrapper reports each block's top-Y in root
                                 // coords so InkOverlay can convert to its own
                                 // local space (via the diff with its own
@@ -2828,7 +2848,7 @@ private fun PagedContent(
                                             // line that is now on the
                                             // previous page.
                                             blockVisibleTopsInRoot[globalIdx] =
-                                                coords.positionInRoot().y
+                                                coords.positionInRoot().y + (tableInset?.first ?: 0)
                                             // ...and where the slice STOPS.
                                             // The page's foot is not the
                                             // answer: a head whose block
@@ -2837,7 +2857,8 @@ private fun PagedContent(
                                             // below that belongs to the piece
                                             // after it, not here.
                                             blockVisibleBottomsInRoot[globalIdx] =
-                                                coords.positionInRoot().y + coords.size.height
+                                                coords.positionInRoot().y + coords.size.height -
+                                                (tableInset?.second ?: 0)
                                         },
                                 ) {
                                     RenderBlock(
@@ -4182,6 +4203,7 @@ private fun RenderBlock(
             globalIdx, annotations, onOpenAnnotation, onMarkerBounds, block.cont,
         )
         is Block.Rule -> RuleBlock()
+        is Block.Table -> TableBlock(block, fontScale, lineSpacing)
         is Block.CustomFence -> when (block.kind) {
             "exercise" ->
                 ExerciseBlock(
@@ -5459,6 +5481,7 @@ private fun extractAskableText(block: Block): String? = when (block) {
     is Block.Paragraph -> block.inlines.plainText()
     is Block.BulletItem -> block.inlines.plainText()
     is Block.OrderedItem -> block.inlines.plainText()
+    is Block.Table -> block.plainText()
     is Block.CustomFence -> when (block.kind) {
         "recap", "exercise" -> block.body.trim()
         else -> null
@@ -6159,6 +6182,10 @@ private fun blockTextGeometry(
             )
         }
         is Block.Rule -> null
+        // Not yet: a ring drawn on a table raises no chip. Its text is in
+        // cells, each at its own offset, and BlockTextGeometry describes one
+        // column. Selecting a cell's text with a finger still asks about it.
+        is Block.Table -> null
     }
 }
 

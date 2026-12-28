@@ -208,4 +208,13 @@ class ChapterPromptTest {
         assertTrue(prompt.contains("prose"))
         assertTrue(prompt.contains("Metaphors"))
     }
+
+    /** The app sets a table natively now; the prompt has to say what it can set. */
+    @Test
+    fun `the prompt states the table rules`() {
+        val prompt = buildChapterPrompt(course, course.chapters[1], memory = "")
+        assertTrue(prompt.contains("pipe table"), "names the format")
+        assertTrue(prompt.contains("At most 4 columns"), "caps the width")
+        assertTrue(prompt.contains("Never put a table inside a fenced block"), "keeps tables out of fences")
+    }
 }

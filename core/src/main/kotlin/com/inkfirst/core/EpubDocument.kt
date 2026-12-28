@@ -238,6 +238,22 @@ internal fun renderChapter(
                 body.append("<li>${renderInline(block.inlines)}</li>\n")
             }
             Block.Rule -> body.append("<hr/>\n")
+            // A real <table>, which every reader lays out itself. Ruled above,
+            // under the header and below — never down the sides: a reader
+            // that fragments a box paints a SIDE border on every fragment
+            // (see the block-end rule above), and a book's table is set this
+            // way on paper anyway.
+            is Block.Table -> {
+                body.append("<table>\n<thead><tr>")
+                block.header.forEach { body.append("<th>${renderInline(it)}</th>") }
+                body.append("</tr></thead>\n<tbody>\n")
+                block.shownRows.forEach { row ->
+                    body.append("<tr>")
+                    row.forEach { body.append("<td>${renderInline(it)}</td>") }
+                    body.append("</tr>\n")
+                }
+                body.append("</tbody>\n</table>\n")
+            }
             is Block.CustomFence -> when {
                 block.kind == "figure" -> {
                     val alt = block.params["alt"] ?: block.body.trim()

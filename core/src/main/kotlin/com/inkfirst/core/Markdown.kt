@@ -3,8 +3,9 @@ package com.inkfirst.core
 /**
  * The subset of Markdown Zhuzha chapters use. See docs/design.md §2 —
  * vanilla Markdown plus the three custom fenced-block kinds (exercise,
- * recap, figure). Kept lean on purpose: no links, block quotes, tables,
- * HR, or nested lists. A `commonmark` swap-in is possible later without
+ * recap, figure). Kept lean on purpose: no links, block quotes or nested
+ * lists. Pipe tables and thematic breaks were added when the model wrote them
+ * anyway and they rendered as literal markup. A `commonmark` swap-in is possible later without
  * touching callers because [Block] stays as the contract.
  */
 sealed interface Block {
@@ -41,6 +42,32 @@ sealed interface Block {
      * "---" on the page.
      */
     data object Rule : Block
+    /**
+     * A pipe table: one header row and its body rows, each a list of cells,
+     * each cell a run of inlines. Every row has exactly as many cells as the
+     * header — the parser pads or trims ragged rows, so nothing downstream
+     * has to ask.
+     *
+     * A piece the paginator cut keeps EVERY row and shows rows [from] until
+     * [until]. Carrying the whole table is deliberate: column widths, the
+     * type step and grid-or-stacked are decided once from all of it, so a
+     * table cannot change shape at a page break and every piece shares one
+     * coordinate frame for ink. A continuation REPEATS the header, as a paper
+     * book does — a column of numbers on page 2 means nothing without its
+     * heading. The parser always produces the whole range.
+     */
+    data class Table(
+        val header: List<List<Inline>>,
+        val rows: List<List<List<Inline>>>,
+        val from: Int = 0,
+        val until: Int = rows.size,
+    ) : Block {
+        /** The rows this piece shows. */
+        val shownRows: List<List<List<Inline>>> get() = rows.subList(from, until)
+
+        /** A piece carried over a page break — it opens by repeating the header. */
+        val cont: Boolean get() = from > 0
+    }
     /** `kind` matches the fence info word — "exercise", "recap", "figure", or anything the model emits. */
     data class CustomFence(val kind: String, val params: Map<String, String>, val body: String) : Block
 }
@@ -137,6 +164,21 @@ fun parseMarkdown(input: String): List<Block> {
                 blocks += Block.OrderedItem(m.groupValues[1].toInt(), parseInlines(m.groupValues[2]))
             }
 
+            // ONE TABLE IS EXACTLY ONE BLOCK, AND ONLY WHERE IT WAS ONE ALREADY.
+            // Annotations, ink and bookmarks are stored by BLOCK INDEX, and
+            // before tables were parsed a table and any prose glued to it with
+            // no blank line were all one Paragraph. So a table is recognised
+            // only when it stands alone in its run — nothing in the paragraph
+            // buffer above it, and nothing glued below it (see [tableAt]).
+            // Glued, it stays the paragraph it always was: an ugly table is
+            // better than every mark after it moving to the wrong block.
+            paragraphBuf.isEmpty() && tableAt(lines, i) != null -> {
+                val (table, next) = tableAt(lines, i)!!
+                blocks += table
+                i = next
+                continue
+            }
+
             else -> paragraphBuf += trimmed
         }
         i++
@@ -144,6 +186,86 @@ fun parseMarkdown(input: String): List<Block> {
     flushParagraph()
     return blocks
 }
+
+/**
+ * The table starting at [start], and the index of the first line after it —
+ * or null when [start] does not open a table that stands on its own.
+ *
+ * A table is a header row containing a pipe, then a DELIMITER row
+ * (`|---|:---:|`) with the same number of cells, then body rows, each
+ * containing a pipe. The delimiter is what makes it a table: a line of prose
+ * with a pipe in it is not one. It ends at the first line without a pipe, and
+ * that line must be one that would have started a block of its own anyway —
+ * blank, a fence, a heading, a rule or a list item. Prose glued to the bottom
+ * of the table would otherwise become a NEW block, shifting every stored
+ * index after it (see the call site).
+ */
+private fun tableAt(lines: List<String>, start: Int): Pair<Block.Table, Int>? {
+    val headerLine = lines[start].trim()
+    if (!headerLine.contains('|') || start + 1 >= lines.size) return null
+    val delimiter = lines[start + 1].trim()
+    if (!delimiter.contains('|') || !TABLE_DELIMITER.matches(delimiter)) return null
+    val header = splitTableRow(headerLine)
+    if (header.isEmpty() || splitTableRow(delimiter).size != header.size) return null
+
+    var j = start + 2
+    val rows = mutableListOf<List<String>>()
+    while (j < lines.size) {
+        val t = lines[j].trim()
+        // A line that would have started a block of its own in the old
+        // parser — a heading, a list item, a fence — ends the table even if
+        // it has a pipe in it, or the blocks after it would renumber.
+        if (!t.contains('|') || startsOwnBlock(t)) break
+        rows += splitTableRow(t)
+        j++
+    }
+    if (j < lines.size && !startsOwnBlock(lines[j].trim())) return null
+
+    fun cells(raw: List<String>): List<List<Inline>> =
+        List(header.size) { c -> parseInlines(raw.getOrElse(c) { "" }) }
+    return Block.Table(header = cells(header), rows = rows.map { cells(it) }) to j
+}
+
+/**
+ * Whether a line begins a block whatever came before it — what the parser's
+ * own branches already treat as a paragraph break.
+ */
+private fun startsOwnBlock(trimmed: String): Boolean =
+    trimmed.isEmpty() || trimmed.startsWith("```") || trimmed.startsWith("#") ||
+        THEMATIC_BREAK.matches(trimmed) ||
+        trimmed.startsWith("- ") || trimmed.startsWith("* ") ||
+        ORDERED_LIST.matches(trimmed)
+
+/**
+ * The cells of one table row, trimmed. Outer pipes are optional. A pipe is
+ * literal when escaped (`\|`) or inside backticks — a table of shell
+ * commands says `a | b` and means one cell.
+ */
+internal fun splitTableRow(line: String): List<String> {
+    val cells = mutableListOf<String>()
+    val cell = StringBuilder()
+    var inCode = false
+    var i = 0
+    while (i < line.length) {
+        val c = line[i]
+        when {
+            c == '\\' && i + 1 < line.length && line[i + 1] == '|' -> {
+                cell.append('|'); i++
+            }
+            c == '`' -> { inCode = !inCode; cell.append(c) }
+            c == '|' && !inCode -> { cells += cell.toString().trim(); cell.clear() }
+            else -> cell.append(c)
+        }
+        i++
+    }
+    cells += cell.toString().trim()
+    val t = line.trim()
+    if (t.startsWith("|")) cells.removeAt(0)
+    if (t.endsWith("|") && !t.endsWith("\\|") && cells.isNotEmpty()) cells.removeAt(cells.lastIndex)
+    return cells
+}
+
+private val TABLE_DELIMITER = Regex("""^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$""")
 
 private val ORDERED_LIST = Regex("""^(\d+)\.\s+(.*)$""")
 
@@ -281,6 +403,11 @@ fun Block.plainText(): String = when (this) {
     is Block.OrderedItem -> inlines.joinToString("") { it.plainText() }
     is Block.CustomFence -> body
     Block.Rule -> ""
+    // A row per line, a tab between cells: search finds a word in any cell,
+    // and a reported table reads as the grid it was.
+    is Block.Table -> (listOf(header) + shownRows).joinToString("\n") { row ->
+        row.joinToString("\t") { cell -> cell.joinToString("") { it.plainText() } }
+    }
 }
 
 /** One inline run's text, whatever emphasis it carried. */
