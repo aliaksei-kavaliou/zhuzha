@@ -81,6 +81,74 @@ class CourseStore(private val root: File) {
         return course
     }
 
+    /**
+     * Writes an imported EPUB as a book on the shelf (design.md §20) and
+     * returns it. Nothing in it was generated: every chapter is GENERATED
+     * already, so the reader never offers to compile one.
+     *
+     * NEVER HALF A BOOK ON THE SHELF. Chapters and pictures go into a
+     * `_import-…` folder — no slug can start with "_" — which is renamed into
+     * place once they are all written, and course.json, the file that makes a
+     * folder a book, is written LAST. A crash leaves a folder the shelf does
+     * not list, and the next import sweeps it.
+     */
+    fun createImported(book: ImportedBook, created: String): Course {
+        root.mkdirs()
+        root.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.startsWith(IMPORT_PREFIX) }
+            .forEach { it.deleteRecursively() }
+
+        val staging = File(root, IMPORT_PREFIX + System.nanoTime())
+        val chaptersDir = File(staging, "chapters").apply { mkdirs() }
+        File(staging, "notes").mkdirs()
+        File(staging, "memory.md").writeText("")
+        val chapters = book.chapters.mapIndexed { i, c ->
+            val n = i + 1
+            val slug = "%02d-%s".format(n, kebabOf(c.title).ifEmpty { "chapter" })
+            File(chaptersDir, "$slug.md").writeText(c.markdown)
+            PersistedChapter(
+                n = n,
+                slug = slug,
+                title = c.title,
+                objectives = emptyList(),
+                // A reading-time guess for the shelf's arithmetic; an imported
+                // book never prints it.
+                estMinutes = (c.markdown.split(Regex("\\s+")).size / WORDS_PER_MINUTE).coerceAtLeast(1),
+                status = ChapterStatus.GENERATED,
+            )
+        }
+        if (book.images.isNotEmpty()) {
+            val figures = File(staging, "figures").apply { mkdirs() }
+            book.images.forEach { File(figures, it.fileName).writeBytes(it.bytes) }
+        }
+        book.cover?.takeIf { it.fileName.substringAfterLast('.') in PICTURE_EXTENSIONS }
+            ?.let { File(staging, it.fileName).writeBytes(it.bytes) }
+
+        val slug = nextFreeSlug(kebabOf(book.title).ifEmpty { "book" })
+        val target = File(root, slug)
+        if (!staging.renameTo(target)) {
+            staging.deleteRecursively()
+            throw java.io.IOException("could not move the imported book into place")
+        }
+        val course = Course(
+            title = book.title,
+            slug = slug,
+            topicPrompt = "",
+            priorKnowledge = "",
+            dailyMinutes = 30,
+            style = "textbook",
+            model = "",
+            language = book.language,
+            figures = "none",
+            imported = true,
+            author = book.author,
+            created = created,
+            chapters = chapters,
+        )
+        writeCourse(slug, course)
+        return course
+    }
+
     fun list(): List<CourseSummary> {
         if (!root.exists()) return emptyList()
         return root.listFiles()
@@ -1058,5 +1126,10 @@ class CourseStore(private val root: File) {
     private companion object {
         /** What the image model can hand back, lower-cased. */
         val PICTURE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+
+        /** A folder an import is still being written into; never a slug. */
+        const val IMPORT_PREFIX = "_import-"
+
+        const val WORDS_PER_MINUTE = 230
     }
 }
