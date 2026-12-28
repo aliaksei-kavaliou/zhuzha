@@ -1084,10 +1084,11 @@ private fun ImportOutcome(onOpenCourse: (String) -> Unit) {
     }
     when (val s = EpubImports.state) {
         ImportState.Idle -> Unit
-        ImportState.Working -> InkChoiceDialog(
+        ImportState.Working -> if (!EpubImports.progressHidden) InkChoiceDialog(
             title = stringResource(R.string.importing),
-            // Nothing to cancel: the work finishes and the shelf hears of it.
-            onDismiss = {},
+            // Nothing to cancel: Later only hides this, the work finishes and
+            // the shelf hears of it.
+            onDismiss = { EpubImports.hideProgress() },
             dismissLabel = stringResource(R.string.later),
         ) { body(stringResource(R.string.importing_body)) }
         is ImportState.Done -> InkDialog(

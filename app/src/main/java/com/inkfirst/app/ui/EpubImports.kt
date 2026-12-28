@@ -38,8 +38,25 @@ internal object EpubImports {
     var state by mutableStateOf<ImportState>(ImportState.Idle)
         private set
 
+    /**
+     * The reader tapped Later on "Importing…": the work goes on, the dialog
+     * goes away, and the outcome is shown the next time the shelf is up.
+     */
+    var progressHidden by mutableStateOf(false)
+        private set
+
+    fun hideProgress() {
+        progressHidden = true
+    }
+
     fun start(context: Context, uri: Uri) {
-        if (state == ImportState.Working) return
+        // One at a time. A second pick while the first is still reading
+        // brings its progress back rather than doing nothing visible.
+        if (state == ImportState.Working) {
+            progressHidden = false
+            return
+        }
+        progressHidden = false
         state = ImportState.Working
         val app = context.applicationContext as InkFirstApplication
         app.longRunning.launch(Dispatchers.IO) {
