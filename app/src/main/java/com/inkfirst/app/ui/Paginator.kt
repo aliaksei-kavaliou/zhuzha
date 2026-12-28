@@ -1860,11 +1860,13 @@ private fun estimateHeight(
         is Block.CustomFence -> {
             // Meta byline: single line, no border, no label.
             if (block.kind == "meta") {
-                val result = measurer.measure(
+                // An empty byline (an imported book) is drawn as nothing at
+                // all, gap included — [MetaBlock] makes the same test.
+                val byline = if (block.body.isEmpty()) 0 else measurer.measure(
                     text = AnnotatedString(block.body),
                     style = bylineStyle(fontScale),
                     constraints = Constraints(maxWidth = widthPx),
-                )
+                ).size.height + BYLINE_GAP.toPx().toInt()
                 // A chapter whose Markdown had no heading carries its title
                 // here instead — in the h1's own style, as MetaBlock sets it.
                 val standInTitle = block.params["title"]?.let { title ->
@@ -1886,7 +1888,7 @@ private fun estimateHeight(
                 // renderer set the byline in parts and inherited a line
                 // height and a letter spacing this never measured. One style
                 // now, read from [bylineStyle].
-                return@with result.size.height + BYLINE_GAP.toPx().toInt() + standInTitle + cover
+                return@with byline + standInTitle + cover
             }
             // The closing picture: a fixed-ratio image with air above it.
             if (block.kind == "tail") {

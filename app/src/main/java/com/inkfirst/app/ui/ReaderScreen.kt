@@ -862,8 +862,9 @@ private fun ReaderScreenContent(
             if (pendingBadges > 0) add(badgesWord)
         }
     }
+    // An imported book draws nothing, so nothing is ever outstanding.
     val picturesOutstanding =
-        if (outstandingWords.isEmpty()) null
+        if (outstandingWords.isEmpty() || course?.imported == true) null
         else stringResource(R.string.still_to_draw, outstandingWords.joinToString(" · "))
     // AN ERROR OUTRANKS A REMINDER, the same way "what the app is doing"
     // already outranks the tap hint. A reader whose drawing is not being kept
@@ -913,7 +914,15 @@ private fun ReaderScreenContent(
             // same way, whatever the model wrote. Some chapters opened with
             // "# Chapter 5: …" and others with a bare title, because the
             // number only ever existed when the model happened to type it.
-            val metaBody = buildString {
+            // AN IMPORTED BOOK HAS NO BYLINE AT ALL. Its pace, status and
+            // day are things nobody set, a reading time is an estimate
+            // nobody asked for, and "Chapter 3" is the app's running count —
+            // over a heading reading "I. Fyodor Pavlovich" it contradicts
+            // the book's own numbering. The corner already says "Ch 3/98".
+            // The BLOCK stays, empty: every stored index (marks, ink,
+            // bookmarks) counts it. An empty body draws and measures as
+            // nothing — see [MetaBlock] and the paginator's meta branch.
+            val metaBody = if (course?.imported == true) "" else buildString {
                 append(labels.t("Chapter {n}", "n" to chapter.n))
                 append(" · ")
                 append(labels.t("~{n} min", "n" to chapter.estMinutes))
@@ -1905,9 +1914,11 @@ private fun ReaderScreenContent(
                     chatSelection = ""  // open with no selection = general Q&A
                     pendingAsk = null
                 },
-                onOpenReaderNotes = {
-                    showFormatMenu = false
-                    onOpenReaderNotes()
+                onOpenReaderNotes = if (course?.imported == true) null else {
+                    {
+                        showFormatMenu = false
+                        onOpenReaderNotes()
+                    }
                 },
                 onSearch = {
                     showFormatMenu = false
@@ -1915,7 +1926,8 @@ private fun ReaderScreenContent(
                 },
                 figureStatus = figureStatus,
                 onOpenTypeTools = { menuPane = MenuPane.TYPE },
-                onOpenChapterTools = { menuPane = MenuPane.CHAPTER },
+                onOpenChapterTools =
+                    if (course?.imported == true) null else { { menuPane = MenuPane.CHAPTER } },
                 onToggleBookmark = {
                     showFormatMenu = false
                     val c = course ?: return@FormatMenu
@@ -3550,10 +3562,15 @@ private fun FormatMenu(
     onOpenContents: () -> Unit,
     onOpenLibrary: () -> Unit,
     onAskAboutChapter: () -> Unit,
-    onOpenReaderNotes: () -> Unit,
+    /** Null hides the row: an imported book has no reading record. */
+    onOpenReaderNotes: (() -> Unit)?,
     onSearch: () -> Unit,
     figureStatus: String?,
-    onOpenChapterTools: () -> Unit,
+    /**
+     * Null hides the row: an imported book has nothing to rewrite or draw,
+     * and Rewrite would replace its author's text with a model's.
+     */
+    onOpenChapterTools: (() -> Unit)?,
     onToggleBookmark: () -> Unit,
     onOpenTypeTools: () -> Unit,
     modifier: Modifier = Modifier,
@@ -3609,7 +3626,7 @@ private fun FormatMenu(
         // cross a line out. Reachable from the page as well as from Contents
         // on purpose: the moment you want to argue with an observation is the
         // moment you are reading the chapter it shaped.
-        MenuRow(label = stringResource(R.string.reading)) {
+        if (onOpenReaderNotes != null) MenuRow(label = stringResource(R.string.reading)) {
             Box(
                 modifier = Modifier
                     .clickable { onOpenReaderNotes() }
@@ -3680,7 +3697,7 @@ private fun FormatMenu(
             }
         }
 
-        MenuDivider()
+        if (onOpenChapterTools != null) MenuDivider()
 
         // Everything that PRODUCES the book — rewriting it, drawing its
         // pictures — lives in a panel of its own now. Those rows are used a
@@ -3691,7 +3708,7 @@ private fun FormatMenu(
         //
         // The row carries the drawing status when there is one, so progress
         // is visible from here without opening the panel to watch it.
-        MenuRow(label = stringResource(R.string.chapter)) {
+        if (onOpenChapterTools != null) MenuRow(label = stringResource(R.string.chapter)) {
             Box(
                 modifier = Modifier
                     .clickable { onOpenChapterTools() }
@@ -5075,11 +5092,15 @@ private fun MetaBlock(
     // Small italic muted line at the top of the chapter — the transplanted
     // TOC subtitle. Not a bordered box; it should feel like a byline, not a
     // block.
-    Text(
-        text = f.body,
-        style = bylineStyle(fontScale).copy(color = Muted),
-        modifier = Modifier.padding(bottom = BYLINE_GAP),
-    )
+    // An empty byline (an imported book) is no line AND no gap — the
+    // paginator's meta branch skips the same two.
+    if (f.body.isNotEmpty()) {
+        Text(
+            text = f.body,
+            style = bylineStyle(fontScale).copy(color = Muted),
+            modifier = Modifier.padding(bottom = BYLINE_GAP),
+        )
+    }
     // Stand-in title for a chapter whose Markdown never wrote one. Set in the
     // h1's own style ([headingSpec]) so the two cases are indistinguishable
     // on the page — and measured in it too.
