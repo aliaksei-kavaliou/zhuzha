@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -105,6 +106,8 @@ internal data class TableLayout(
     val typeScale: Float,
     /** Grid only: each column's width. Empty when [stacked]. */
     val colWidthsPx: List<Int>,
+    /** Grid only: columns whose every body cell is a number, set flush right. */
+    val numericCols: List<Boolean> = emptyList(),
     val gutterPx: Int,
     /** Grid only: the header row, padding included. Zero when [stacked]. */
     val headerPx: Int,
@@ -190,6 +193,59 @@ private fun Density.stackedLayout(
 }
 
 /**
+ * THE DATA SIZES THE COLUMNS, NOT THE HEADER. A header is often a whole
+ * phrase over a column of one-digit cells — "Label (0 = Mandarin, 1 =
+ * Grapefruit)" over 0s and 1s — and sizing by it gave that column the most
+ * room and left white beside every 0 while "Fruit A" was squeezed (Boox,
+ * 2026-12-28). So:
+ *  - when every cell, header included, fits on one line, that is the grid;
+ *  - otherwise, when every BODY cell fits ([bodyW], never under its column's
+ *    longest word [minW]), each column gets that and the spare is spread
+ *    EVENLY: the header wraps inside its column, and no column grows past
+ *    its one-line width [fullW];
+ *  - otherwise the body itself must wrap, and [shareColumnWidths] decides.
+ */
+internal fun columnWidths(minW: IntArray, bodyW: IntArray, fullW: IntArray, room: Int): List<Int> {
+    val cols = minW.size
+    if (fullW.sum() <= room) return fullW.toList()
+    val base = IntArray(cols) { maxOf(bodyW[it], minW[it]) }
+    if (base.sum() > room) return shareColumnWidths(minW, base, room)
+    // Water-filling: equal shares; a column capped at fullW hands its excess on.
+    val widths = base.copyOf()
+    var spare = room - base.sum()
+    while (spare > 0) {
+        val open = (0 until cols).filter { widths[it] < fullW[it] }
+        if (open.isEmpty()) break
+        val share = spare / open.size
+        if (share == 0) {
+            // Fewer pixels than columns: one each, from the left.
+            for (c in open.take(spare)) widths[c]++
+            break
+        }
+        for (c in open) {
+            val add = minOf(share, fullW[c] - widths[c])
+            widths[c] += add
+            spare -= add
+        }
+    }
+    return widths.toList()
+}
+
+/** A number: digits with an optional sign, separators, decimal point or %. */
+private val NUMBER = Regex("^[-+\u2212]?\\d[\\d\\s.,\u00A0\u202F]*%?$")
+
+/**
+ * A column of numbers is set flush right, so 85 and 105 line up by digit, as
+ * a paper book sets them. Decided from the BODY, since the header is words;
+ * an empty cell neither makes nor breaks it, and a column of empties is text.
+ * The model's `:---` markers are no help: it writes `:---` everywhere.
+ */
+internal fun isNumericColumn(cells: List<String>): Boolean {
+    val filled = cells.map { it.trim() }.filter { it.isNotEmpty() }
+    return filled.isNotEmpty() && filled.all { NUMBER.matches(it) }
+}
+
+/**
  * How [room] pixels are shared between columns that need at least [minW]
  * (their longest word) and would like [maxW] (their longest cell on one line).
  * The caller has already checked that the floors fit.
@@ -269,12 +325,16 @@ private fun Density.gridLayout(
         listOf(table.header to headStyle) + table.rows.map { it to cellStyle }
     val minW = IntArray(cols)
     val maxW = IntArray(cols)
-    for ((row, style) in allRows) {
+    val bodyW = IntArray(cols)
+    for ((i, rowAndStyle) in allRows.withIndex()) {
+        val (row, style) = rowAndStyle
         for (c in 0 until cols) {
             val text = renderInlines(row.getOrElse(c) { emptyList() })
             if (text.isEmpty()) continue
+            val whole = widest(text, style)
             minW[c] = maxOf(minW[c], longestWord(text, style))
-            maxW[c] = maxOf(maxW[c], widest(text, style))
+            maxW[c] = maxOf(maxW[c], whole)
+            if (i > 0) bodyW[c] = maxOf(bodyW[c], whole) // i == 0 is the header
         }
     }
     val gutters = gutter * (cols - 1).coerceAtLeast(0)
@@ -282,7 +342,7 @@ private fun Density.gridLayout(
 
     if (!fitsAsGrid) return null
 
-    val widths = shareColumnWidths(minW, maxW, widthPx - gutters)
+    val widths = columnWidths(minW, bodyW, maxW, widthPx - gutters)
 
     fun rowHeight(row: List<List<Inline>>, style: TextStyle): Int {
         var h = 0
@@ -300,6 +360,9 @@ private fun Density.gridLayout(
         stacked = false,
         typeScale = typeScale,
         colWidthsPx = widths,
+        numericCols = List(cols) { c ->
+            isNumericColumn(table.rows.map { renderInlines(it.getOrElse(c) { emptyList() }).text })
+        },
         gutterPx = gutter,
         headerPx = rowHeight(table.header, headStyle),
         rowPx = table.rows.map { rowHeight(it, cellStyle) },
@@ -395,9 +458,12 @@ internal fun TableBlock(table: Block.Table, fontScale: Float, lineSpacing: Float
                 Row(Modifier.height(heightPx.toDp())) {
                     layout.colWidthsPx.forEachIndexed { c, w ->
                         if (c > 0) Spacer(Modifier.width(layout.gutterPx.toDp()))
+                        // Alignment moves glyphs along a line and never
+                        // changes where it breaks, so the measured heights hold.
+                        val numeric = layout.numericCols.getOrElse(c) { false }
                         Text(
                             text = renderInlines(row.getOrElse(c) { emptyList() }),
-                            style = style,
+                            style = if (numeric) style.copy(textAlign = TextAlign.End) else style,
                             color = Ink,
                             modifier = Modifier
                                 .width(w.toDp())

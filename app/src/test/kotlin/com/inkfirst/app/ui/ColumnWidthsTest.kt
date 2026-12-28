@@ -1,6 +1,7 @@
 package com.inkfirst.app.ui
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -48,5 +49,56 @@ class ColumnWidthsTest {
                 assertTrue(w[c] <= maxOf(max[c], min[c]))
             }
         }
+    }
+
+    /** The mandarin table again, as it really is: long headers over short data. */
+    @Test
+    fun `the data sizes the columns and the spare is spread evenly`() {
+        // Fruit A | 85 | 60 | 0, under headers whose longest words are
+        // "(grams)", "(millimetres)", "Grapefruit)".
+        val min = intArrayOf(60, 90, 160, 140)
+        val body = intArrayOf(85, 40, 40, 15)
+        val full = intArrayOf(85, 170, 260, 420)
+        val w = columnWidths(min, body, full, 700)
+        assertEquals(85, w[0], "Fruit A is set whole and needs no more")
+        assertEquals(700, w.sum(), "the spare is used")
+        // Fruit is capped at its one-line width; the other three share alike.
+        val extra = listOf(w[1] - 90, w[2] - 160, w[3] - 140)
+        assertTrue(extra.max() - extra.min() <= 1, "even spread, got $w")
+    }
+
+    @Test
+    fun `a table whose every cell fits on one line is untouched`() {
+        assertEquals(listOf(50, 80), columnWidths(intArrayOf(30, 40), intArrayOf(50, 20), intArrayOf(50, 80), 200))
+    }
+
+    @Test
+    fun `when the body itself must wrap the floors still hold`() {
+        val w = columnWidths(intArrayOf(40, 60), intArrayOf(300, 500), intArrayOf(300, 500), 400)
+        assertTrue(w.sum() <= 400)
+        assertTrue(w[0] >= 40 && w[1] >= 60)
+    }
+
+    @Test
+    fun `random tables never exceed the room nor a one-line width`() {
+        val rnd = java.util.Random(11)
+        repeat(2000) {
+            val n = 1 + rnd.nextInt(6)
+            val min = IntArray(n) { 5 + rnd.nextInt(100) }
+            val full = IntArray(n) { min[it] + rnd.nextInt(300) }
+            val body = IntArray(n) { rnd.nextInt(full[it] + 1) }
+            val room = min.sum() + rnd.nextInt(900)
+            val w = columnWidths(min, body, full, room)
+            assertTrue(w.sum() <= room)
+            for (c in 0 until n) assertTrue(w[c] >= min[c] && w[c] <= full[c], "$c in $w")
+        }
+    }
+
+    @Test
+    fun `a column of numbers is numeric and words are not`() {
+        assertTrue(isNumericColumn(listOf("85", "105", "3.5", "-2", "1,200", "12%", "")))
+        assertFalse(isNumericColumn(listOf("85", "about 90")))
+        assertFalse(isNumericColumn(listOf("Fruit A", "Fruit B")))
+        assertFalse(isNumericColumn(listOf("", " ")))
     }
 }
