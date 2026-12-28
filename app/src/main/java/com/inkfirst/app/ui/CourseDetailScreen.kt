@@ -303,6 +303,27 @@ private fun CourseDetailContent(
         }
     }
 
+    // Resolved up here, not beside the Contents below, because the thumb
+    // index in the top bar reads them too. stringResource is @Composable,
+    // and buildTocBlocks is pure, so the words are handed in.
+    val tocWords = TocWords(
+        contents = stringResource(R.string.contents_heading),
+        notes = stringResource(R.string.notes),
+        questions = stringResource(R.string.questions),
+        bookmarks = stringResource(R.string.bookmarks),
+        search = stringResource(R.string.search),
+        export = stringResource(R.string.export),
+        beingWritten = stringResource(R.string.being_written),
+        summary = { ch, mins, days ->
+            context.getString(R.string.course_summary, ch, mins, days)
+        },
+    )
+    // A thumb-index tap that has to turn the Contents' page. Search and
+    // Export open directly; Notes, Questions and Bookmarks are pages of the
+    // Contents, and the page index lives in [PagedContents], so the request
+    // is handed down and cleared once it has been honoured.
+    var jumpRequest by remember { mutableStateOf<JumpTarget?>(null) }
+
     CompositionLocalProvider(LocalLabels provides labels) {
     Box(
         modifier = Modifier
@@ -318,6 +339,19 @@ private fun CourseDetailContent(
                 // instead of the direction. Popping back from Contents lands on
                 // the Library shelf.
                 TextButton(onClick = onBack) { Text("≡ " + stringResource(R.string.library), color = LocalAccent.current) }
+                course?.let { book ->
+                    JumpIndexBar(
+                        items = remember(book, tocWords) { jumpItems(book, tocWords) },
+                        onJump = { target ->
+                            when (target) {
+                                JumpTarget.SEARCH -> onSearch()
+                                JumpTarget.EXPORT -> onExport()
+                                else -> jumpRequest = target
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             val c = course
@@ -365,18 +399,6 @@ private fun CourseDetailContent(
                             .toMap()
                     }
             }
-            // Resolved here rather than inside buildTocBlocks: that function is
-            // pure and unit-tested, and stringResource is @Composable.
-            val tocWords = TocWords(
-                contents = stringResource(R.string.contents_heading),
-                notes = stringResource(R.string.notes),
-                questions = stringResource(R.string.questions),
-                bookmarks = stringResource(R.string.bookmarks),
-                beingWritten = stringResource(R.string.being_written),
-                summary = { ch, mins, days ->
-                    context.getString(R.string.course_summary, ch, mins, days)
-                },
-            )
             val tocBlocks = remember(
                 c, effectiveCurrentSlug, readerNoteCount, questionsByChapter, labels, tocWords,
                 coverStatus, compilingChapters, BackgroundWork.written, BookCovers.isDrawing(slug),
@@ -408,6 +430,8 @@ private fun CourseDetailContent(
                 onReaderNotesTap = onOpenReaderNotes,
                 onSearchTap = onSearch,
                 onExportTap = onExport,
+                jumpRequest = jumpRequest,
+                onJumpDone = { jumpRequest = null },
             )
         }
     }
@@ -426,6 +450,9 @@ internal data class TocWords(
     val notes: String = "Notes",
     val questions: String = "Questions",
     val bookmarks: String = "Bookmarks",
+    /** The thumb index's last two words — see [jumpItems]. */
+    val search: String = "Search",
+    val export: String = "Export",
     /** Sits where the day label sits, on a chapter being compiled. */
     val beingWritten: String = "writing…",
     val summary: (chapters: Int, minutes: Int, days: Int) -> String =
@@ -587,6 +614,8 @@ private fun PagedContents(
     onReaderNotesTap: () -> Unit,
     onSearchTap: () -> Unit,
     onExportTap: () -> Unit,
+    jumpRequest: JumpTarget? = null,
+    onJumpDone: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -646,6 +675,14 @@ private fun PagedContents(
                 page.any { it is TocBlock.ChapterEntry && it.isCurrent }
             }
             if (target > 0) pageIndex = target
+        }
+        // The thumb index asked for a section. Read off the pages as they
+        // are laid out NOW, so the jump can never disagree with what is drawn.
+        LaunchedEffect(jumpRequest, pages) {
+            val target = jumpRequest ?: return@LaunchedEffect
+            val page = pageOf(target, pages)
+            if (page >= 0) pageIndex = page
+            onJumpDone()
         }
         val hasPrev = pageIndex > 0
         val hasNext = pageIndex < pages.size - 1
@@ -756,7 +793,15 @@ private fun PagedContents(
                     text = if (pages.size <= 1) ""
                     else stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size),
                     style = MaterialTheme.typography.bodySmall.copy(color = Muted),
-                    modifier = Modifier.weight(1f),
+                    // The way back to the title page from anywhere: the
+                    // Contents opens at the current chapter, often many
+                    // pages in. Away from page 1 only — on it there is
+                    // nowhere to go.
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (pageIndex > 0) Modifier.clickable { pageIndex = 0 } else Modifier,
+                        ),
                 )
                 Text(
                     text = if (pages.size > 1) stringResource(R.string.tap_edges_to_turn) else "",
