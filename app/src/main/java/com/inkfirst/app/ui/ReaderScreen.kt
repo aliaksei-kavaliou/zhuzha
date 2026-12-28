@@ -4182,6 +4182,7 @@ private fun RenderBlock(
             globalIdx, annotations, onOpenAnnotation, onMarkerBounds, block.cont,
         )
         is Block.Rule -> RuleBlock()
+        is Block.Table -> TableBlock(block, fontScale, lineSpacing)
         is Block.CustomFence -> when (block.kind) {
             "exercise" ->
                 ExerciseBlock(
@@ -5459,6 +5460,7 @@ private fun extractAskableText(block: Block): String? = when (block) {
     is Block.Paragraph -> block.inlines.plainText()
     is Block.BulletItem -> block.inlines.plainText()
     is Block.OrderedItem -> block.inlines.plainText()
+    is Block.Table -> block.plainText()
     is Block.CustomFence -> when (block.kind) {
         "recap", "exercise" -> block.body.trim()
         else -> null
@@ -6150,6 +6152,10 @@ private fun blockTextGeometry(
             )
         }
         is Block.Rule -> null
+        // Not yet: a ring drawn on a table raises no chip. Its text is in
+        // cells, each at its own offset, and BlockTextGeometry describes one
+        // column. Selecting a cell's text with a finger still asks about it.
+        is Block.Table -> null
     }
 }
 

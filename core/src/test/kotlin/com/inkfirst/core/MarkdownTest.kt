@@ -247,4 +247,104 @@ class MarkdownTest {
             parseInlines("a **b** *c* `d` **e"),
         )
     }
+
+    // ---- Tables ----
+
+    private fun cellText(cell: List<Inline>) = cell.joinToString("") { it.plainText() }
+
+    @Test
+    fun `a pipe table parses as one Table block`() {
+        val md = """
+            Before.
+
+            | Fruit | Weight (g) | Diameter (cm) | Label |
+            |-------|-----------:|:-------------:|-------|
+            | Mandarin | 80 | 6 | mandarin |
+            | Grapefruit | 350 | 11 | grapefruit |
+
+            After.
+        """.trimIndent()
+        val blocks = parseMarkdown(md)
+        assertEquals(3, blocks.size)
+        val t = blocks[1] as Block.Table
+        assertEquals(listOf("Fruit", "Weight (g)", "Diameter (cm)", "Label"), t.header.map(::cellText))
+        assertEquals(2, t.rows.size)
+        assertEquals(listOf("Grapefruit", "350", "11", "grapefruit"), t.rows[1].map(::cellText))
+        assertEquals(false, t.cont)
+    }
+
+    @Test
+    fun `outer pipes are optional`() {
+        val t = parseMarkdown("a | b\n--- | ---\n1 | 2").single() as Block.Table
+        assertEquals(listOf("a", "b"), t.header.map(::cellText))
+        assertEquals(listOf("1", "2"), t.rows.single().map(::cellText))
+    }
+
+    @Test
+    fun `cells keep their inline markup`() {
+        val t = parseMarkdown("| a | b |\n|---|---|\n| **bold** | `x` |").single() as Block.Table
+        assertEquals(listOf(Inline.Bold("bold")), t.rows.single()[0])
+        assertEquals(listOf(Inline.Code("x")), t.rows.single()[1])
+    }
+
+    @Test
+    fun `an escaped pipe or one inside backticks stays in its cell`() {
+        val t = parseMarkdown("| cmd | note |\n|---|---|\n| `a | b` | x \\| y |").single() as Block.Table
+        assertEquals(listOf("a | b", "x | y"), t.rows.single().map(::cellText))
+    }
+
+    @Test
+    fun `ragged rows are padded and trimmed to the header`() {
+        val t = parseMarkdown("| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 |").single() as Block.Table
+        assertEquals(listOf("1", "", ""), t.rows[0].map(::cellText))
+        assertEquals(listOf("1", "2", "3"), t.rows[1].map(::cellText))
+    }
+
+    @Test
+    fun `a header with no body rows is still a table`() {
+        val t = parseMarkdown("| a | b |\n|---|---|").single() as Block.Table
+        assertTrue(t.rows.isEmpty())
+    }
+
+    @Test
+    fun `without a delimiter row a pipe line is prose`() {
+        val blocks = parseMarkdown("| a | b |\n| 1 | 2 |")
+        assertTrue(blocks.single() is Block.Paragraph)
+    }
+
+    @Test
+    fun `a delimiter with the wrong cell count is not a table`() {
+        assertTrue(parseMarkdown("| a | b |\n|---|\n| 1 | 2 |").single() is Block.Paragraph)
+    }
+
+    /**
+     * Stored marks, ink and bookmarks are indexed by block. Before tables were
+     * parsed, a table glued to prose was ONE paragraph — so it must stay one,
+     * or every index after it moves.
+     */
+    @Test
+    fun `a table glued to prose above stays one paragraph`() {
+        val blocks = parseMarkdown("Here is the data:\n| a | b |\n|---|---|\n| 1 | 2 |\n\nNext.")
+        assertEquals(2, blocks.size)
+        assertTrue(blocks[0] is Block.Paragraph)
+    }
+
+    @Test
+    fun `a table glued to prose below stays one paragraph`() {
+        val blocks = parseMarkdown("| a | b |\n|---|---|\n| 1 | 2 |\nSo the grapefruit is heavier.\n\nNext.")
+        assertEquals(2, blocks.size)
+        assertTrue(blocks[0] is Block.Paragraph)
+    }
+
+    @Test
+    fun `a table may be followed directly by a heading or a list`() {
+        val blocks = parseMarkdown("| a | b |\n|---|---|\n| 1 | 2 |\n## Next\n- item")
+        assertEquals(listOf(Block.Table::class, Block.Heading::class, Block.BulletItem::class), blocks.map { it::class })
+    }
+
+    @Test
+    fun `table plain text is a row per line and a tab per cell`() {
+        val t = parseMarkdown("| a | **b** |\n|---|---|\n| 1 | 2 |").single()
+        assertEquals("a\tb\n1\t2", t.plainText())
+    }
 }

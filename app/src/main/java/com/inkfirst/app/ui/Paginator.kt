@@ -338,7 +338,13 @@ fun paginate(
             // pages once paragraphs could split: a heading plus a nine-line
             // paragraph wouldn't fit, so both moved and the rest of the page
             // was lost even though six lines would have gone under it.
-            val nextH = if (next is Block.Paragraph) {
+            val nextH = if (next is Block.Table) {
+                // A table under a heading needs its head and two rows beside
+                // it, not the whole table — it splits between rows like prose
+                // splits between lines.
+                val layout = tableLayout(next, contentWidthPx, density, measurer, fontScale, lineSpacing)
+                minOf(layout.totalPx, tableKeepWithHeadingPx(layout))
+            } else if (next is Block.Paragraph) {
                 minOf(
                     estimateHeight(
                         next, contentWidthPx, density, measurer, fontScale, lineSpacing,
@@ -681,6 +687,12 @@ fun paginate(
                     block.inlines, "${block.n}. ", remaining, contentWidthPx, measurer,
                     fontScale, lineSpacing, density,
                 ) { parts, cont -> Block.OrderedItem(block.n, parts, cont) }
+            // Between rows only, the header repeated on the continuation,
+            // and never fewer than two rows on either side — see [splitTable].
+            is Block.Table -> splitTable(
+                block, remaining,
+                tableLayout(block, contentWidthPx, density, measurer, fontScale, lineSpacing),
+            )
             else -> null
         }
 
@@ -1823,6 +1835,8 @@ private fun estimateHeight(
         }
         // Whitespace only — see [RULE_SPACE], which the renderer reads too.
         is Block.Rule -> RULE_SPACE.toPx().toInt()
+        // Measured once, by the same function the renderer draws from.
+        is Block.Table -> tableLayout(block, widthPx, density, measurer, fontScale, lineSpacing).totalPx
         is Block.BulletItem -> measureListItem(block.inlines, "• ", widthPx, density, measurer, fontScale, lineSpacing)
         is Block.OrderedItem -> measureListItem(block.inlines, "${block.n}. ", widthPx, density, measurer, fontScale, lineSpacing)
         is Block.CustomFence -> {
