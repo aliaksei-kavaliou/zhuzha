@@ -189,6 +189,51 @@ private fun Density.stackedLayout(
     )
 }
 
+/**
+ * How [room] pixels are shared between columns that need at least [minW]
+ * (their longest word) and would like [maxW] (their longest cell on one line).
+ * The caller has already checked that the floors fit.
+ *
+ * A NARROW COLUMN IS SET WHOLE FIRST. Sharing only in proportion to what each
+ * column wants starves a short column beside a long one: "Fruit A" next to
+ * "Label (0 = Mandarin, 1 = Grapefruit)" got a few pixels over "Fruit" and
+ * broke its "A" onto a line of its own (Boox, 2026-12-28), while the long
+ * column wraps anyway and hardly noticed the pixels it took. So any column
+ * whose whole width fits in an equal share of what is left gets it outright,
+ * repeated until none does — and only then is the rest shared by want, over
+ * the floors. A column is only granted its whole width if the columns still
+ * waiting keep their floors.
+ */
+internal fun shareColumnWidths(minW: IntArray, maxW: IntArray, room: Int): List<Int> {
+    val cols = minW.size
+    if (maxW.sum() <= room) return maxW.toList()
+    val widths = minW.copyOf()
+    val settled = BooleanArray(cols)
+    var left = room
+    while (true) {
+        val open = (0 until cols).filter { !settled[it] }
+        if (open.isEmpty()) return widths.toList()
+        val fair = left / open.size
+        val narrow = open.filter { maxW[it] <= fair }
+        val restFloors = open.filterNot { it in narrow }.sumOf { minW[it] }
+        if (narrow.isEmpty() || left - narrow.sumOf { maxW[it] } < restFloors) break
+        for (c in narrow) {
+            widths[c] = maxW[c]
+            settled[c] = true
+            left -= maxW[c]
+        }
+    }
+    // Every open column gets its floor; what is left is shared out by how much
+    // MORE each would like. Integer division, so the sum never exceeds the room.
+    val open = (0 until cols).filter { !settled[it] }
+    val spare = left - open.sumOf { minW[it] }
+    val totalWant = open.sumOf { maxW[it] - minW[it] }.coerceAtLeast(1)
+    for (c in open) {
+        widths[c] = minW[c] + (spare.toLong() * (maxW[c] - minW[c]) / totalWant).toInt()
+    }
+    return widths.toList()
+}
+
 /** The grid at [typeScale] of the cell size, or null when its columns cannot fit. */
 private fun Density.gridLayout(
     table: Block.Table,
@@ -237,18 +282,7 @@ private fun Density.gridLayout(
 
     if (!fitsAsGrid) return null
 
-    val room = widthPx - gutters
-    val widths = if (maxW.sum() <= room) {
-        maxW.toList()
-    } else {
-        // Every column gets its floor; what is left is shared out by how much
-        // MORE each column would like. Integer pixels, and the remainder goes
-        // to the left so the sum never exceeds the measure.
-        val spare = room - minW.sum()
-        val wants = IntArray(cols) { maxW[it] - minW[it] }
-        val totalWant = wants.sum().coerceAtLeast(1)
-        MutableList(cols) { c -> minW[c] + (spare.toLong() * wants[c] / totalWant).toInt() }
-    }
+    val widths = shareColumnWidths(minW, maxW, widthPx - gutters)
 
     fun rowHeight(row: List<List<Inline>>, style: TextStyle): Int {
         var h = 0
