@@ -50,6 +50,7 @@ import com.inkfirst.app.InkFirstApplication
 import com.inkfirst.app.R
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -1323,13 +1324,18 @@ private fun ReaderScreenContent(
 
             // Header at ReaderScreen scope so it can read/toggle bookmarks
             // via the hoisted headerFirstBlock / headerBookmarked state.
+            // Its taps are decided by the pager's own resolveTap, handed up
+            // through this sink: the header sits outside PagedContent, and a
+            // second copy of the tap rule here is how the two would drift.
+            val headerTap = remember { HeaderTapSink() }
             ReaderHeader(
-                modifier = Modifier.padding(horizontal = horizontalPadding.dp),
+                horizontalPadding = horizontalPadding,
+                chapterTitle = chapter?.title?.let { stripChapterPrefix(it) },
                 chapterN = chapter?.n,
                 chapterCount = course?.chapters?.size,
                 isBookmarked = headerBookmarked,
                 canBookmark = headerFirstBlock >= 0 && course != null,
-                onOpenContents = onOpenContents,
+                onTap = { x, width -> headerTap.handler?.invoke(x, width) },
                 onBookmarkToggle = {
                     val c = course ?: return@ReaderHeader
                     if (headerFirstBlock < 0) return@ReaderHeader
@@ -1356,6 +1362,16 @@ private fun ReaderScreenContent(
                 LocalClipboardManager provides clipboard,
             ) {
                 PagedContent(
+                    headerTap = headerTap,
+                    bookProgress = course?.chapters?.let { chs ->
+                        val i = chs.indexOfFirst { it.slug == chapterSlug }
+                        val total = chs.sumOf { it.estMinutes.coerceAtLeast(1) }.toFloat()
+                        if (i < 0 || total <= 0f) null
+                        else BookProgress(
+                            before = chs.take(i).sumOf { it.estMinutes.coerceAtLeast(1) } / total,
+                            share = chs[i].estMinutes.coerceAtLeast(1) / total,
+                        )
+                    },
                     labels = labels,
                     fontScale = fontScale,
                     lineSpacing = lineSpacing,
@@ -2150,6 +2166,10 @@ private fun ReaderScreenContent(
 
 @Composable
 private fun PagedContent(
+    /** Where the header's taps are routed; see [HeaderTapSink]. */
+    headerTap: HeaderTapSink,
+    /** This chapter's place in the whole book, for the footer's percent. */
+    bookProgress: BookProgress?,
     /**
      * The reader's margin setting, in dp. Applied to the TEXT rather than to
      * the page, so the ink overlay can span the full width and the margins
@@ -2656,6 +2676,23 @@ private fun PagedContent(
                     TapAction.PrevChapter -> onOpenPrevChapter?.invoke()
                     TapAction.NextChapter -> onOpenNextChapter?.invoke()
                     TapAction.Ignore -> Unit
+                }
+            }
+            // The header row asks the same rule with y = 0 and no menu band,
+            // so only its corners mean anything: PREV / NEXT like the page,
+            // or close whatever is open. Published in a SideEffect, not
+            // during composition, and into a plain holder, so writing it
+            // recomposes nothing.
+            SideEffect {
+                headerTap.handler = { x, width ->
+                    performTap(
+                        resolveTap(
+                            x, 0f, width, 1f, 0f,
+                            menuOpen = menuOpen,
+                            chipOpen = chipOpen,
+                            selectionActive = selectionActive,
+                        )
+                    )
                 }
             }
 
@@ -3337,7 +3374,17 @@ private fun PagedContent(
                 ) {
                     Text(
                         text = if (pages.isEmpty()) ""
-                        else stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size),
+                        else if (bookProgress == null) {
+                            stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size)
+                        } else {
+                            // Through the BOOK, weighted by each chapter's
+                            // reading estimate (word count for an imported
+                            // book), so a short chapter moves it less.
+                            val percent = ((bookProgress.before +
+                                bookProgress.share * (pageIndex + 1) / pages.size) * 100)
+                                .toInt().coerceIn(0, 100)
+                            stringResource(R.string.page_n_of_total_book, pageIndex + 1, pages.size, percent)
+                        },
                         style = MaterialTheme.typography.bodySmall.copy(color = Muted),
                         // The page number never wraps. It used to take the
                         // weight, and a Row measures its unweighted children
@@ -3411,14 +3458,15 @@ private fun PagedContent(
 
 @Composable
 private fun ReaderHeader(
-    modifier: Modifier = Modifier,
+    horizontalPadding: Float,
+    chapterTitle: String?,
     chapterN: Int?,
     chapterCount: Int?,
     isBookmarked: Boolean,
     canBookmark: Boolean,
-    onOpenContents: () -> Unit,
-    onBookmarkToggle: () -> Unit,
-) {
+    /** A tap on the row at x across a row [width] px wide. */
+    onTap: (x: Float, width: Float) -> Unit,
+    onBookmarkToggle: () -> Unit,) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         // The gap below is deliberately wide: a running head needs clear air
@@ -3448,45 +3496,47 @@ private fun ReaderHeader(
         //
         // alpha, not a conditional: the row keeps its height, so nothing below
         // it moves and the page count cannot change.
-        modifier = modifier
+        // The tap node goes BEFORE the side padding, so it measures the full
+        // page width and its corners line up with the page's turn bands.
+        // The header used to ignore every tap but its Contents link, so the
+        // top corners did not turn pages while every other corner did.
+        modifier = Modifier
             .fillMaxWidth()
             .alpha(if (ReaderChrome.menuOpen) 0f else 1f)
+            .pointerInput(Unit) {
+                detectTapGestures { at -> onTap(at.x, size.width.toFloat()) }
+            }
+            .padding(horizontal = horizontalPadding.dp)
             .padding(top = 4.dp, bottom = 8.dp),
     ) {
-        // Explicit-destination nav rather than popBackStack — the auto-resume
-        // cold-start pushes Reader directly on top of Library with no
-        // Contents in between, so a back-pop would land on Library. The
-        // button label says Contents; it should always go to Contents.
-        // A plain target rather than a TextButton. M3 gives a TextButton a
-        // 40dp minimum height and its own content padding, so a 20px label was
-        // costing about twice that in chrome at the very top of every page —
-        // an unrestyled Material default in an app whose rule is to restyle
-        // every one of them. The padding here is the same shape the menu rows
-        // use, so the header and the menus agree about what a tap target is.
-        // THE PADDING MUST NOT MOVE THE TEXT. Measured on the Boox from a
-        // screenshot taken after the bars were reported looking wrong: the
-        // header sat 53.9dp from the edge against the body's 40.5dp, because
-        // this Box's 12dp of touch padding pushed the label inward while the
-        // page's own margin was already applied by the parent. A running head
-        // that does not line up with the text under it reads as a mistake,
-        // and on a 7in page 13dp is visible.
+        // THE CHAPTER'S OWN TITLE, where the "≡ Contents" link was (UX review,
+        // 2026-12-29). The link sat in the top of the previous-page band, so
+        // aiming at that corner sometimes left the chapter; the menu's first
+        // row already goes to Contents. And "Ch 3/15" alone misled in an
+        // imported book, whose front matter counts as chapters, so the title
+        // says where you are and the number only says how far.
         //
-        // Offset it back out by exactly what the padding adds, rather than
-        // dropping the padding: the tap target is the point of it. This is
-        // strictly better than shrinking it, because the target now extends
-        // 12dp INTO the margin, which is the easiest place to hit a header.
+        // SAME BOX, SAME TYPE, SAME PADDING as the link it replaces, and one
+        // line only: the row's height must not change between chapters, or
+        // the page under it would repaginate.
         Box(
             modifier = Modifier
-                .offset(x = (-12).dp)
-                .clickable { onOpenContents() }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .weight(1f)
+                .padding(vertical = 8.dp),
         ) {
-            Text("≡ " + stringResource(R.string.contents), color = LocalAccent.current, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(
+                text = chapterTitle.orEmpty(),
+                color = Muted,
+                fontSize = 14.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
         if (chapterN != null && chapterCount != null) {
             Text(
-                text = stringResource(R.string.ch_n_of_total, chapterN, chapterCount),
+                text = stringResource(R.string.n_of_total_short, chapterN, chapterCount),
                 style = MaterialTheme.typography.bodySmall.copy(color = Muted),
                 // Only a SEPARATOR from the ribbon, so it exists only when the
                 // ribbon does. Unconditional, it held the chapter counter 8dp
@@ -8037,3 +8087,16 @@ private fun ChipLabel(full: Int, short: Int) {
     val text = stringResource(if (LocalShortChipLabels.current) short else full)
     Text(text, color = Paper, maxLines = 1, softWrap = false)
 }
+
+/**
+ * Where the running head's taps go. The header is drawn outside
+ * [PagedContent], but the rule for what a tap means and the code that turns a
+ * page both live inside it, so the pager publishes its handler here. A plain
+ * holder rather than Compose state: nothing should recompose when it changes.
+ */
+internal class HeaderTapSink {
+    var handler: ((x: Float, width: Float) -> Unit)? = null
+}
+
+/** A chapter's place in the book: the share read before it, and its own share. */
+internal data class BookProgress(val before: Float, val share: Float)
