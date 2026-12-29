@@ -1288,18 +1288,6 @@ private fun ReaderScreenContent(
             ) {
                 PagedContent(
                     headerTap = headerTap,
-                    bookProgress = course?.takeIf { it.imported }?.chapters?.let { chs ->
-                        // Weighted by each chapter's word count (its estMinutes),
-                        // so a short chapter moves the percent less.
-                        val w = { c: PersistedChapter -> c.estMinutes.coerceAtLeast(1).toFloat() }
-                        val i = chs.indexOfFirst { it.slug == chapterSlug }
-                        val total = chs.sumOf { w(it).toDouble() }.toFloat()
-                        if (i < 0) null
-                        else BookProgress(
-                            before = chs.take(i).sumOf { w(it).toDouble() }.toFloat() / total,
-                            share = w(chs[i]) / total,
-                        )
-                    },
                     labels = labels,
                     fontScale = fontScale,
                     lineSpacing = lineSpacing,
@@ -2097,8 +2085,6 @@ private fun ReaderScreenContent(
 private fun PagedContent(
     /** Where the header's taps are routed; see [HeaderTapSink]. */
     headerTap: HeaderTapSink,
-    /** An imported book's place in the whole book, for the footer; null otherwise. */
-    bookProgress: BookProgress?,
     /**
      * The reader's margin setting, in dp. Applied to the TEXT rather than to
      * the page, so the ink overlay can span the full width and the margins
@@ -3352,7 +3338,7 @@ private fun PagedContent(
                 ) {
                     Text(
                         text = if (pages.isEmpty()) ""
-                        else if (bookProgress == null) {
+                        else if (course?.imported != true) {
                             stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size)
                         } else if (bookCounts != null &&
                             course?.chapters?.indexOfFirst { it.slug == chapterSlug }
@@ -3366,10 +3352,15 @@ private fun PagedContent(
                             val page = counts.take(i).sum() + pageIndex + 1
                             stringResource(R.string.page_n_of_book, page, total, page * 100 / total)
                         } else {
-                            val percent = ((bookProgress.before +
-                                bookProgress.share * (pageIndex + 1) / pages.size) * 100)
-                                .toInt().coerceIn(0, 100)
-                            stringResource(R.string.page_n_of_total_book, pageIndex + 1, pages.size, percent)
+                            // NOTHING until the whole-book count lands. A
+                            // stand-in line ("Page 2 of 29 · 2% of book")
+                            // counted the chapter and then changed under the
+                            // reader into a different kind of number; blank
+                            // says less and says nothing wrong (Aliaksei,
+                            // 2026-12-29). The footer's height is reserved
+                            // either way, so the page does not move when the
+                            // number arrives.
+                            ""
                         },
                         style = MaterialTheme.typography.bodySmall.copy(color = Muted),
                         // The page number never wraps. It used to take the
@@ -8110,9 +8101,6 @@ private fun ChipLabel(full: Int, short: Int) {
 internal class HeaderTapSink {
     var handler: ((x: Float, width: Float) -> Unit)? = null
 }
-
-/** A chapter's place in the book: the share read before it, and its own share. */
-internal data class BookProgress(val before: Float, val share: Float)
 
 /**
  * A chapter's blocks exactly as the reader lays them out: the parsed text
