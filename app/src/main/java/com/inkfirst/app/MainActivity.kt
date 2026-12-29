@@ -156,6 +156,12 @@ private fun InkFirstApp() {
         val bars = WindowCompat.getInsetsController(window, view)
         bars.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        // DARK ICONS. Edge-to-edge, the bar has no background of its own and
+        // paints over our white page, and the default icons are white: on a
+        // phone the clock was shown and invisible (Android reported the bar
+        // visible while the screenshot was blank, 2026-12-29). Onyx draws its
+        // own dark bar, which is why the clock was only ever seen on the Boox.
+        bars.isAppearanceLightStatusBars = true
         // The navigation bar always stays: the reader's only back affordance
         // is one "≡ Contents" link, and a screen you can get stuck in is worse
         // than a screen with a clock on it.
