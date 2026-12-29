@@ -86,8 +86,8 @@
     <string name="older">Older</string>
     <string name="opening">Opening</string>
     <string name="page_n_of_total">Page %1$s of %2$s</string>
-    <!-- Footer: page in chapter, then how far through the whole book. -->
-    <string name="page_n_of_total_book">%1$s / %2$s · %3$d%%</string>
+    <!-- Reader menu, under the chapter title. -->
+    <string name="chapter_n_of_total_book">Chapter %1$d of %2$d · %3$d%% of the book</string>
     <!-- Running head: this chapter's number out of the book's. -->
     <string name="n_of_total_short">%1$s/%2$s</string>
     <string name="pictures_and_rewrite">Pictures, rewrite, report →</string>

@@ -431,6 +431,8 @@ private fun ReaderScreenContent(
     var headerBookmarkBlock by remember(chapterSlug) { mutableStateOf<PagePosition?>(null) }
     val headerBookmarked = headerBookmarkBlock != null
     var fontScale by remember { mutableStateOf(readerPrefs.getFontScale()) }
+    // What the pager tells the chrome around it; see [HeaderTapSink].
+    val headerTap = remember { HeaderTapSink() }
     var lineSpacing by remember { mutableStateOf(readerPrefs.getLineSpacing()) }
     var textAlign by remember { mutableStateOf(readerPrefs.getTextAlign()) }
     var horizontalPadding by remember { mutableStateOf(readerPrefs.getHorizontalPadding()) }
@@ -1328,10 +1330,8 @@ private fun ReaderScreenContent(
             // Its taps are decided by the pager's own resolveTap, handed up
             // through this sink: the header sits outside PagedContent, and a
             // second copy of the tap rule here is how the two would drift.
-            val headerTap = remember { HeaderTapSink() }
             ReaderHeader(
                 horizontalPadding = horizontalPadding,
-                chapterTitle = chapter?.title?.let { stripChapterPrefix(it) },
                 chapterN = chapter?.n,
                 chapterCount = course?.chapters?.size,
                 isBookmarked = headerBookmarked,
@@ -1364,15 +1364,6 @@ private fun ReaderScreenContent(
             ) {
                 PagedContent(
                     headerTap = headerTap,
-                    bookProgress = course?.chapters?.let { chs ->
-                        val i = chs.indexOfFirst { it.slug == chapterSlug }
-                        val total = chs.sumOf { it.estMinutes.coerceAtLeast(1) }.toFloat()
-                        if (i < 0 || total <= 0f) null
-                        else BookProgress(
-                            before = chs.take(i).sumOf { it.estMinutes.coerceAtLeast(1) } / total,
-                            share = chs[i].estMinutes.coerceAtLeast(1) / total,
-                        )
-                    },
                     labels = labels,
                     fontScale = fontScale,
                     lineSpacing = lineSpacing,
@@ -1944,6 +1935,21 @@ private fun ReaderScreenContent(
 
         if (showFormatMenu && menuPane == MenuPane.READING) {
             FormatMenu(
+                chapterTitle = chapter?.title?.let { stripChapterPrefix(it) },
+                whereLine = run {
+                    val chs = course?.chapters ?: return@run null
+                    val i = chs.indexOfFirst { it.slug == chapterSlug }
+                    if (i < 0) return@run null
+                    // Through the BOOK, weighted by each chapter's reading
+                    // estimate (word count for an imported book), so a short
+                    // chapter moves it less.
+                    val weight = { c: PersistedChapter -> c.estMinutes.coerceAtLeast(1).toFloat() }
+                    val total = chs.sumOf { weight(it).toDouble() }.toFloat()
+                    val read = chs.take(i).sumOf { weight(it).toDouble() }.toFloat() +
+                        weight(chs[i]) * headerTap.pageFraction
+                    val percent = (read / total * 100).toInt().coerceIn(0, 100)
+                    stringResource(R.string.chapter_n_of_total_book, i + 1, chs.size, percent)
+                },
                 isBookmarked = headerBookmarked,
                 canBookmark = headerFirstBlock >= 0 && course != null,
                 onOpenContents = {
@@ -2169,8 +2175,6 @@ private fun ReaderScreenContent(
 private fun PagedContent(
     /** Where the header's taps are routed; see [HeaderTapSink]. */
     headerTap: HeaderTapSink,
-    /** This chapter's place in the whole book, for the footer's percent. */
-    bookProgress: BookProgress?,
     /**
      * The reader's margin setting, in dp. Applied to the TEXT rather than to
      * the page, so the ink overlay can span the full width and the margins
@@ -2685,6 +2689,7 @@ private fun PagedContent(
             // during composition, and into a plain holder, so writing it
             // recomposes nothing.
             SideEffect {
+                headerTap.pageFraction = if (pages.isEmpty()) 0f else (pageIndex + 1f) / pages.size
                 headerTap.handler = { x, width ->
                     performTap(
                         resolveTap(
@@ -3375,17 +3380,7 @@ private fun PagedContent(
                 ) {
                     Text(
                         text = if (pages.isEmpty()) ""
-                        else if (bookProgress == null) {
-                            stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size)
-                        } else {
-                            // Through the BOOK, weighted by each chapter's
-                            // reading estimate (word count for an imported
-                            // book), so a short chapter moves it less.
-                            val percent = ((bookProgress.before +
-                                bookProgress.share * (pageIndex + 1) / pages.size) * 100)
-                                .toInt().coerceIn(0, 100)
-                            stringResource(R.string.page_n_of_total_book, pageIndex + 1, pages.size, percent)
-                        },
+                        else stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size),
                         style = MaterialTheme.typography.bodySmall.copy(color = Muted),
                         // The page number never wraps. It used to take the
                         // weight, and a Row measures its unweighted children
@@ -3460,7 +3455,6 @@ private fun PagedContent(
 @Composable
 private fun ReaderHeader(
     horizontalPadding: Float,
-    chapterTitle: String?,
     chapterN: Int?,
     chapterCount: Int?,
     isBookmarked: Boolean,
@@ -3510,52 +3504,22 @@ private fun ReaderHeader(
             .padding(horizontal = horizontalPadding.dp)
             .padding(top = 4.dp, bottom = 8.dp),
     ) {
-        // THE CHAPTER'S OWN TITLE, where the "≡ Contents" link was (UX review,
-        // 2026-12-29). The link sat in the top of the previous-page band, so
-        // aiming at that corner sometimes left the chapter; the menu's first
-        // row already goes to Contents. And "Ch 3/15" alone misled in an
-        // imported book, whose front matter counts as chapters, so the title
-        // says where you are and the number only says how far.
+        // NOTHING ON THE LEFT, and the box stays to hold the row's height.
+        // It was the "≡ Contents" link, which sat in the top of the
+        // previous-page band and duplicated the menu's first row (UX review,
+        // 2026-12-29). A chapter title was tried in its place and dropped:
+        // on a punch-hole phone the camera sits mid-row and cut it to
+        // "CHAPTER I. D…". The title and the book's progress now open the
+        // menu instead, which is when a reader asks "where am I".
         //
-        // SAME BOX, SAME TYPE, SAME PADDING as the link it replaces, and one
-        // line only: the row's height must not change between chapters, or
-        // the page under it would repaginate.
-        //
-        // AND IT STOPS SHORT OF A CAMERA HOLE. The reader draws to the top
-        // edge with the status bar hidden, so on a phone with a punch-hole
-        // camera the middle of this row is under the lens. The old link and
-        // counter sat at the two ends and never met it; a title runs through
-        // it. Narrowing the title costs nothing, where moving the row below
-        // the hole would take ~49dp off every page on such a phone. The width
-        // only changes per device, never per chapter, and the row's height
-        // does not change at all.
-        val view = LocalView.current
-        val density = LocalDensity.current
-        val cameraLeftPx: Int? = remember(view.width) {
-            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) return@remember null
-            view.rootWindowInsets?.displayCutout?.boundingRects
-                ?.filter { it.top <= 0 && it.centerX() > view.width / 4 }
-                ?.minOfOrNull { it.left }
-        }
-        var titleLeftPx by remember { mutableStateOf(0f) }
-        val titleMax = cameraLeftPx?.let {
-            with(density) { (it - titleLeftPx).toDp() } - 12.dp
-        }
+        // Same box, same type size, same padding as the link, holding one
+        // blank: the row's height must not change, or every page repaginates.
         Box(
             modifier = Modifier
                 .weight(1f)
-                .onGloballyPositioned { titleLeftPx = it.positionInRoot().x }
                 .padding(vertical = 8.dp),
         ) {
-            Text(
-                text = chapterTitle.orEmpty(),
-                color = Muted,
-                fontSize = 14.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = if (titleMax != null) Modifier.widthIn(max = titleMax.coerceAtLeast(0.dp)) else Modifier,
-            )
+            Text(text = " ", fontSize = 14.sp, maxLines = 1)
         }
         Spacer(Modifier.width(12.dp))
         if (chapterN != null && chapterCount != null) {
@@ -3664,6 +3628,10 @@ private enum class MenuPane { READING, TYPE, CHAPTER }
 
 @Composable
 private fun FormatMenu(
+    /** The chapter's own title, shown as the menu's first line. */
+    chapterTitle: String?,
+    /** "Chapter 3 of 15 · 2% of the book", under the title. */
+    whereLine: String?,
     isBookmarked: Boolean,
     canBookmark: Boolean,
     onOpenContents: () -> Unit,
@@ -3684,6 +3652,24 @@ private fun FormatMenu(
 ) {
 
     MenuSheet(modifier = modifier) {
+        // WHERE YOU ARE, FIRST. Opening the menu is when a reader stops to
+        // ask it, and it is the one place with room for a whole title: the
+        // running head lost its title to a phone's camera hole, and a bare
+        // percent in the footer read as the chapter's (2026-12-29).
+        if (!chapterTitle.isNullOrBlank()) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                Text(
+                    text = chapterTitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = Ink, fontWeight = FontWeight.Bold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (whereLine != null) {
+                    Text(text = whereLine, style = MaterialTheme.typography.bodySmall.copy(color = Muted))
+                }
+            }
+            MenuDivider()
+        }
         // Contents jump — and the shelf, one step further out. Without it
         // the only way from a page to another book was the Contents and then
         // its "≡ Library" link: two screens, one of them a full e-ink repaint,
@@ -8120,7 +8106,6 @@ private fun ChipLabel(full: Int, short: Int) {
  */
 internal class HeaderTapSink {
     var handler: ((x: Float, width: Float) -> Unit)? = null
+    /** How far through the chapter the shown page is, for the menu's percent. */
+    var pageFraction: Float = 0f
 }
-
-/** A chapter's place in the book: the share read before it, and its own share. */
-internal data class BookProgress(val before: Float, val share: Float)
