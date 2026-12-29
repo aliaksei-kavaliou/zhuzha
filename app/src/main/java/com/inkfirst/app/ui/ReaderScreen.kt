@@ -1331,8 +1331,6 @@ private fun ReaderScreenContent(
             ReaderHeader(
                 horizontalPadding = horizontalPadding,
                 chapterTitle = chapter?.title?.let { stripChapterPrefix(it) },
-                chapterN = chapter?.n,
-                chapterCount = course?.chapters?.size,
                 isBookmarked = headerBookmarked,
                 canBookmark = headerFirstBlock >= 0 && course != null,
                 onTap = { x, width -> headerTap.handler?.invoke(x, width) },
@@ -3460,8 +3458,6 @@ private fun PagedContent(
 private fun ReaderHeader(
     horizontalPadding: Float,
     chapterTitle: String?,
-    chapterN: Int?,
-    chapterCount: Int?,
     isBookmarked: Boolean,
     canBookmark: Boolean,
     /** A tap on the row at x across a row [width] px wide. */
@@ -3514,7 +3510,7 @@ private fun ReaderHeader(
         // aiming at that corner sometimes left the chapter; the menu's first
         // row already goes to Contents. And "Ch 3/15" alone misled in an
         // imported book, whose front matter counts as chapters, so the title
-        // says where you are and the number only says how far.
+        // says where you are and the footer's percent says how far.
         //
         // SAME BOX, SAME TYPE, SAME PADDING as the link it replaces, and one
         // line only: the row's height must not change between chapters, or
@@ -3534,17 +3530,10 @@ private fun ReaderHeader(
             )
         }
         Spacer(Modifier.width(12.dp))
-        if (chapterN != null && chapterCount != null) {
-            Text(
-                text = stringResource(R.string.n_of_total_short, chapterN, chapterCount),
-                style = MaterialTheme.typography.bodySmall.copy(color = Muted),
-                // Only a SEPARATOR from the ribbon, so it exists only when the
-                // ribbon does. Unconditional, it held the chapter counter 8dp
-                // off the right margin the body text uses — the same
-                // misalignment as the Contents label, mirrored.
-                modifier = Modifier.padding(end = if (isBookmarked) 8.dp else 0.dp),
-            )
-        }
+        // NO CHAPTER COUNTER. "3/98" said little in a long novel and was
+        // wrong in an imported one, whose front matter counts as chapters;
+        // the title says where you are and the footer's percent says how far
+        // through the book (Aliaksei, 2026-12-29).
         // Bookmark ribbon: appears in the header only when this page is
         // bookmarked. Tap to remove. Setting a bookmark happens via the
         // reader menu (center tap → "Bookmark this page"). This keeps the
