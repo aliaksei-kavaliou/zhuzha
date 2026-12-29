@@ -4281,6 +4281,9 @@ private fun RenderBlock(
  */
 internal class HeadingSpec(val style: TextStyle, val topPad: Dp, val bottomPad: Dp)
 
+private const val BODY_SP = 18f
+private const val HEADING_EXTRA_MAX_SCALE = 1.5f
+
 internal fun headingSpec(level: Int, fontScale: Float): HeadingSpec {
     val (baseSize, top, bottom) = when (level) {
         1 -> Triple(30.sp, 40.dp, 28.dp)
@@ -4288,7 +4291,17 @@ internal fun headingSpec(level: Int, fontScale: Float): HeadingSpec {
         3 -> Triple(20.sp, 26.dp, 20.dp)
         else -> Triple(18.sp, 22.dp, 16.dp)
     }
-    val fontSize = baseSize * fontScale
+    // A heading is the body size plus its own extra. Up to 1.5 the extra
+    // grows with the reader's size, which is exactly baseSize * fontScale,
+    // so every size that shipped before 1.75 sets headings as it always did.
+    // Past 1.5 only the body keeps growing: at 2.0 a title at 30sp * 2 was
+    // 60sp, nine lines for a Gutenberg title on a phone, words split mid-word
+    // ("Adventure-s"), and with its cover the block overran the page foot
+    // (emulator, 2026-12-29). The type is large so the BODY can be read
+    // without glasses; a heading only has to stay larger than the body.
+    // (sp values cannot be added to each other, hence the plain floats.)
+    val fontSize = (BODY_SP * fontScale +
+        (baseSize.value - BODY_SP) * minOf(fontScale, HEADING_EXTRA_MAX_SCALE)).sp
     return HeadingSpec(
         style = TextStyle(
             fontFamily = FontFamily.Serif,
