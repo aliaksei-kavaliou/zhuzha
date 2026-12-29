@@ -37,10 +37,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.rememberNavController
 import com.inkfirst.app.data.courseStoreFor
 import com.inkfirst.core.currentChapter
 import com.inkfirst.core.resumeBlock
+import com.inkfirst.core.resumeOffset
 import com.inkfirst.app.ui.BackupScreen
 import com.inkfirst.app.ui.ExportScreen
 import com.inkfirst.app.ui.CourseDetailScreen
@@ -63,7 +66,9 @@ private object Routes {
     // From the Reader menu we pass the current chapterSlug so the Contents page
     // can highlight the "you are here" row.
     const val COURSE_DETAIL = "course/{slug}/{currentChapter}"
-    const val READER = "reader/{courseSlug}/{chapterSlug}/{blockIndex}"
+    // `offset`: characters into the block where the page starts — see
+    // PagePosition. Optional, so a route without it opens at the block.
+    const val READER = "reader/{courseSlug}/{chapterSlug}/{blockIndex}?offset={offset}"
     const val READER_NOTES = "reader-notes/{slug}"
     fun readerNotes(slug: String) = "reader-notes/$slug"
     const val SEARCH = "search/{slug}"
@@ -72,8 +77,8 @@ private object Routes {
     fun export(slug: String) = "export/$slug"
     fun courseDetail(slug: String, currentChapter: String? = null) =
         "course/$slug/${currentChapter?.takeIf { it.isNotBlank() } ?: "-"}"
-    fun reader(courseSlug: String, chapterSlug: String, blockIndex: Int = 0) =
-        "reader/$courseSlug/$chapterSlug/$blockIndex"
+    fun reader(courseSlug: String, chapterSlug: String, blockIndex: Int = 0, charOffset: Int = 0) =
+        "reader/$courseSlug/$chapterSlug/$blockIndex?offset=$charOffset"
 }
 
 class MainActivity : ComponentActivity() {
@@ -186,7 +191,7 @@ private fun InkFirstApp() {
         // place at all now, and resuming it means its LAST page — the one
         // with "next chapter →" on it — not its first. The Contents asks a
         // different question and gets a different answer.
-        Routes.reader(course.slug, chapter.slug, chapter.resumeBlock)
+        Routes.reader(course.slug, chapter.slug, chapter.resumeBlock, chapter.resumeOffset)
     }
 
     if (resumeRoute != null) {
@@ -254,7 +259,7 @@ private fun InkFirstApp() {
                     } else {
                         // Same question the cold start asks, so the same
                         // answer — see [resumeBlock].
-                        nav.navigate(Routes.reader(slug, chapter.slug, chapter.resumeBlock))
+                        nav.navigate(Routes.reader(slug, chapter.slug, chapter.resumeBlock, chapter.resumeOffset))
                     }
                 },
             )
@@ -301,8 +306,8 @@ private fun InkFirstApp() {
                 onOpenReaderNotes = { nav.navigate(Routes.readerNotes(slug)) },
                 onSearch = { nav.navigate(Routes.search(slug)) },
                 onExport = { nav.navigate(Routes.export(slug)) },
-                onReadChapter = { chapterSlug, blockIndex ->
-                    nav.navigate(Routes.reader(slug, chapterSlug, blockIndex))
+                onReadChapter = { chapterSlug, blockIndex, charOffset ->
+                    nav.navigate(Routes.reader(slug, chapterSlug, blockIndex, charOffset))
                 },
             )
         }
@@ -366,10 +371,14 @@ private fun InkFirstApp() {
                 },
             )
         }
-        composable(Routes.READER) { entry ->
+        composable(
+            Routes.READER,
+            arguments = listOf(navArgument("offset") { type = NavType.StringType; defaultValue = "0" }),
+        ) { entry ->
             val courseSlug = entry.arguments?.getString("courseSlug").orEmpty()
             val chapterSlug = entry.arguments?.getString("chapterSlug").orEmpty()
             val blockIndex = entry.arguments?.getString("blockIndex")?.toIntOrNull() ?: 0
+            val charOffset = entry.arguments?.getString("offset")?.toIntOrNull() ?: 0
             // WHITE FIRST, THEN THE PAGE. The reader is laid out edge to edge
             // and hides the status bar, but the bar goes a moment AFTER the
             // screen arrives — so the page was drawn under the clock and the
@@ -392,6 +401,7 @@ private fun InkFirstApp() {
                     courseSlug = courseSlug,
                     chapterSlug = chapterSlug,
                     startBlockIndex = blockIndex,
+                    startCharOffset = charOffset,
                     onBack = { nav.popBackStack() },
                     onSettings = { nav.navigate(Routes.SETTINGS) },
                     onOpenContents = {

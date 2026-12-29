@@ -449,11 +449,13 @@ class CourseStore(private val root: File) {
      * (see PersistedChapter.lastBlockIndex — block index, not page number).
      * Cheap: rewrites the small course.json.
      */
-    fun updateChapterProgress(courseSlug: String, chapterN: Int, blockIndex: Int): Course? {
+    fun updateChapterProgress(courseSlug: String, chapterN: Int, blockIndex: Int, charOffset: Int = 0): Course? {
         val course = load(courseSlug) ?: return null
+        // A forgotten place (-1, a finished chapter) or a block start has no offset.
+        val offset = if (blockIndex < 0) 0 else charOffset.coerceAtLeast(0)
         val updated = course.copy(
             chapters = course.chapters.map {
-                if (it.n == chapterN) it.copy(lastBlockIndex = blockIndex) else it
+                if (it.n == chapterN) it.copy(lastBlockIndex = blockIndex, lastCharOffset = offset) else it
             },
         )
         writeCourse(courseSlug, updated)
@@ -479,22 +481,31 @@ class CourseStore(private val root: File) {
      * bookmark for the same (chapter, block) already exists, the existing
      * one wins and the course is returned unchanged.
      */
-    fun addBookmark(courseSlug: String, chapterSlug: String, blockIndex: Int, created: String): Course? {
+    fun addBookmark(
+        courseSlug: String,
+        chapterSlug: String,
+        blockIndex: Int,
+        created: String,
+        charOffset: Int = 0,
+    ): Course? {
         val course = load(courseSlug) ?: return null
-        val already = course.bookmarks.any { it.chapterSlug == chapterSlug && it.blockIndex == blockIndex }
+        val already = course.bookmarks.any {
+            it.chapterSlug == chapterSlug && it.blockIndex == blockIndex && it.charOffset == charOffset
+        }
         if (already) return course
         val updated = course.copy(
-            bookmarks = course.bookmarks + Bookmark(chapterSlug, blockIndex, created),
+            bookmarks = course.bookmarks + Bookmark(chapterSlug, blockIndex, created, charOffset),
         )
         writeCourse(courseSlug, updated)
         return updated
     }
 
-    fun removeBookmark(courseSlug: String, chapterSlug: String, blockIndex: Int): Course? {
+    fun removeBookmark(courseSlug: String, chapterSlug: String, blockIndex: Int, charOffset: Int = 0): Course? {
         val course = load(courseSlug) ?: return null
+        // Two bookmarks can share a long paragraph; only the one asked for goes.
         val updated = course.copy(
             bookmarks = course.bookmarks.filterNot {
-                it.chapterSlug == chapterSlug && it.blockIndex == blockIndex
+                it.chapterSlug == chapterSlug && it.blockIndex == blockIndex && it.charOffset == charOffset
             },
         )
         writeCourse(courseSlug, updated)

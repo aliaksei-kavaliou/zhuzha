@@ -794,6 +794,31 @@ class CourseStoreTest {
     }
 
     @Test
+    fun `two bookmarks inside one long paragraph are two bookmarks`(@TempDir tmp: File) {
+        val store = CourseStore(tmp)
+        store.createTest("kotlin")
+        store.addBookmark("kotlin", "01-intro", 5, "2026-12-29", charOffset = 400)
+        val both = store.addBookmark("kotlin", "01-intro", 5, "2026-12-29", charOffset = 900)!!
+        assertEquals(listOf(400, 900), both.bookmarks.map { it.charOffset })
+        // Removing one leaves the other.
+        val one = store.removeBookmark("kotlin", "01-intro", 5, charOffset = 400)!!
+        assertEquals(listOf(900), store.load("kotlin")!!.bookmarks.map { it.charOffset })
+        assertEquals(1, one.bookmarks.size)
+    }
+
+    @Test
+    fun `the remembered place keeps its offset, and a forgotten place has none`(@TempDir tmp: File) {
+        val store = CourseStore(tmp)
+        store.createTest("kotlin")
+        store.updateChapterProgress("kotlin", 1, 5, charOffset = 1400)
+        val ch = store.load("kotlin")!!.chapters.first { it.n == 1 }
+        assertEquals(5, ch.resumeBlock)
+        assertEquals(1400, ch.resumeOffset)
+        store.updateChapterProgress("kotlin", 1, -1, charOffset = 1400)
+        assertEquals(0, store.load("kotlin")!!.chapters.first { it.n == 1 }.resumeOffset)
+    }
+
+    @Test
     fun `saveStrokes and readStrokes round-trip, empty list deletes the file`(@TempDir tmp: File) {
         val store = CourseStore(tmp)
         store.createTest("kotlin")

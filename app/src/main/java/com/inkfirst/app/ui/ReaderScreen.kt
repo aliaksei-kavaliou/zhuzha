@@ -351,6 +351,8 @@ fun ReaderScreen(
     courseSlug: String,
     chapterSlug: String,
     startBlockIndex: Int = 0,
+    /** Characters into [startBlockIndex] where the page to open starts — see [PagePosition]. */
+    startCharOffset: Int = 0,
     onBack: () -> Unit,
     onOpenContents: () -> Unit,
     onOpenLibrary: () -> Unit,
@@ -362,7 +364,7 @@ fun ReaderScreen(
     val accent = rememberBookAccent(rememberCourseStore(), courseSlug)
     CompositionLocalProvider(LocalAccent provides accent) {
         ReaderScreenContent(
-            courseSlug, chapterSlug, startBlockIndex, onBack, onOpenContents,
+            courseSlug, chapterSlug, startBlockIndex, startCharOffset, onBack, onOpenContents,
             onOpenLibrary, onOpenReaderNotes, onSearch, onOpenChapter, onSettings,
         )
     }
@@ -373,6 +375,7 @@ private fun ReaderScreenContent(
     courseSlug: String,
     chapterSlug: String,
     startBlockIndex: Int,
+    startCharOffset: Int,
     onBack: () -> Unit,
     onOpenContents: () -> Unit,
     onOpenLibrary: () -> Unit,
@@ -406,6 +409,9 @@ private fun ReaderScreenContent(
     // Hoisted here so both the header (bookmark ribbon indicator) and the
     // format menu (Bookmark this page row) can read/toggle without prop-drilling.
     var headerFirstBlock by remember(chapterSlug) { mutableStateOf(-1) }
+    // How far into headerFirstBlock this page starts: non-zero only on a page
+    // inside one long paragraph. See [PagePosition].
+    var headerFirstOffset by remember(chapterSlug) { mutableStateOf(0) }
     /** Whether the content-report dialog is up — see [ReportDialog]. */
     var reportingPage by remember(chapterSlug) { mutableStateOf(false) }
     // The bookmark THIS page carries, as its stored block index, or null.
@@ -420,7 +426,7 @@ private fun ReaderScreenContent(
     // this page" instead of "Remove". Asking the pager which bookmark lands
     // here uses the same relation as the jump does, so the two cannot drift
     // apart again.
-    var headerBookmarkBlock by remember(chapterSlug) { mutableStateOf<Int?>(null) }
+    var headerBookmarkBlock by remember(chapterSlug) { mutableStateOf<PagePosition?>(null) }
     val headerBookmarked = headerBookmarkBlock != null
     var fontScale by remember { mutableStateOf(readerPrefs.getFontScale()) }
     var lineSpacing by remember { mutableStateOf(readerPrefs.getLineSpacing()) }
@@ -594,6 +600,8 @@ private fun ReaderScreenContent(
     // late, so the chapter opened at page 1 and then jumped to its end, which
     // on e-ink is two full repaints and reads as the reader losing the page.
     var anchorBlockIndex by remember(chapterSlug) { mutableStateOf(startBlockIndex) }
+    // The rest of the place: characters into anchorBlockIndex. See [PagePosition].
+    var anchorCharOffset by remember(chapterSlug) { mutableStateOf(startCharOffset) }
     /**
      * Whether the reader has moved within this chapter in this session.
      *
@@ -605,7 +613,7 @@ private fun ReaderScreenContent(
      */
     var anchorMoved by remember(chapterSlug) { mutableStateOf(false) }
     /** The anchor of this chapter's last page, once the pager has said; -1 until then. */
-    var lastPageAnchor by remember(chapterSlug) { mutableIntStateOf(-1) }
+    var lastPageAnchor by remember(chapterSlug) { mutableStateOf<PagePosition?>(null) }
     // PICTURE WORK THE READER ASKED FOR, from this screen's own menu — a
     // figure, a cover, the badges. Screen-scoped on purpose: it belongs to
     // the menu that started it and is meaningless once that menu is gone.
@@ -725,6 +733,7 @@ private fun ReaderScreenContent(
             if (!samePlace) {
                 strokes = store.readStrokes(courseSlug, chapterSlug)
                 anchorBlockIndex = 0
+                anchorCharOffset = 0
             }
         }
         // Unconditional: badges are book-level and a compile of any chapter
@@ -1148,11 +1157,12 @@ private fun ReaderScreenContent(
 
     // The anchor actually in force. Negative means the sentinel is still
     // waiting for blocks; once they arrive it resolves to the chapter's end.
-    val effectiveAnchor = if (anchorBlockIndex >= 0) {
-        anchorBlockIndex
+    val effectivePosition = if (anchorBlockIndex >= 0) {
+        PagePosition(anchorBlockIndex, anchorCharOffset)
     } else {
-        blocks.lastIndex.coerceAtLeast(0)
+        PagePosition.endOf(blocks)
     }
+    val effectiveAnchor = effectivePosition.block
 
     // IS THE READER ON THE LAST PAGE? Asked ONCE, and the two answers below
     // both come from it: it is what marks a chapter finished, and it is what
@@ -1169,8 +1179,11 @@ private fun ReaderScreenContent(
     // tick never came and the finished page was kept as the bookmark (code
     // review, 2026-11-30). Until the pager has reported, the last block is
     // the best answer there is.
-    val endAnchor = if (lastPageAnchor >= 0) lastPageAnchor else blocks.lastIndex
-    val atChapterEnd = blocks.isNotEmpty() && effectiveAnchor >= endAnchor
+    // Compared as POSITIONS: when the last page is the tail of one long
+    // paragraph, every page of that paragraph has the same block, and a
+    // block comparison called the chapter finished pages before its end.
+    val endPosition = lastPageAnchor ?: PagePosition(blocks.lastIndex)
+    val atChapterEnd = blocks.isNotEmpty() && effectivePosition >= endPosition
 
     // Persist the anchor whenever it changes — this is the "last block read"
     // that Contents uses to put you back, and [placeToRemember] is where the
@@ -1179,12 +1192,15 @@ private fun ReaderScreenContent(
     // what flipping backwards out of the next chapter means — so it counts as
     // a move even before the first page turn.
     val anchorWorthSaving = anchorMoved || startBlockIndex < 0
-    LaunchedEffect(effectiveAnchor, anchorWorthSaving, courseSlug, chapterSlug, atChapterEnd) {
+    LaunchedEffect(effectivePosition, anchorWorthSaving, courseSlug, chapterSlug, atChapterEnd) {
         if (anchorWorthSaving && course != null && chapter != null && blocks.isNotEmpty()) {
+            // [placeToRemember]'s rule, on the position: the last page is no place.
+            val place = if (atChapterEnd) -1 else effectivePosition.block
             store.updateChapterProgress(
                 courseSlug,
                 chapter.n,
-                placeToRemember(effectiveAnchor, endAnchor),
+                place,
+                if (place < 0) 0 else effectivePosition.offset,
             )
         }
     }
@@ -1317,9 +1333,12 @@ private fun ReaderScreenContent(
                     val updated = if (headerBookmarkBlock != null) {
                         // Its own stored index — which after a reflow is not
                         // necessarily this page's anchor.
-                        store.removeBookmark(c.slug, chapterSlug, headerBookmarkBlock!!)
+                        val bm = headerBookmarkBlock!!
+                        store.removeBookmark(c.slug, chapterSlug, bm.block, bm.offset)
                     } else {
-                        store.addBookmark(c.slug, chapterSlug, headerFirstBlock, LocalDate.now().toString())
+                        store.addBookmark(
+                            c.slug, chapterSlug, headerFirstBlock, LocalDate.now().toString(), headerFirstOffset,
+                        )
                     }
                     course = updated ?: course
                 },
@@ -1346,6 +1365,7 @@ private fun ReaderScreenContent(
                     chapterSlug = chapterSlug,
                     pictureVersion = pictureVersion,
                                 anchorBlockIndex = effectiveAnchor,
+                                anchorCharOffset = effectivePosition.offset,
                     focusRequester = focusRequester,
                     strokes = strokes,
                     fingerDraws = fingerDraws,
@@ -1379,12 +1399,15 @@ private fun ReaderScreenContent(
                         pendingGestureStroke = null
                         gloss = null
                     },
-                    onFirstBlockChange = { headerFirstBlock = it },
+                    onFirstBlockChange = {
+                        headerFirstBlock = it.block
+                        headerFirstOffset = it.offset
+                    },
                     onLastPageAnchor = { lastPageAnchor = it },
                     status = readerStatus,
                     bookmarkedBlocks = course?.bookmarks
                         ?.filter { it.chapterSlug == chapterSlug }
-                        ?.map { it.blockIndex }
+                        ?.map { PagePosition(it.blockIndex, it.charOffset) }
                         .orEmpty(),
                     onPageBookmarkChange = { headerBookmarkBlock = it },
                     onOpenAnnotation = { a ->
@@ -1433,7 +1456,8 @@ private fun ReaderScreenContent(
                         viewingStroke == null &&
                         pendingGestureStroke == null,
                     onAnchorChange = {
-                        anchorBlockIndex = it
+                        anchorBlockIndex = it.block
+                        anchorCharOffset = it.offset
                         anchorMoved = true
                     },
                     onToggleMenu = {
@@ -1933,9 +1957,12 @@ private fun ReaderScreenContent(
                     val c = course ?: return@FormatMenu
                     if (headerFirstBlock < 0) return@FormatMenu
                     val updated = if (headerBookmarkBlock != null) {
-                        store.removeBookmark(c.slug, chapterSlug, headerBookmarkBlock!!)
+                        val bm = headerBookmarkBlock!!
+                        store.removeBookmark(c.slug, chapterSlug, bm.block, bm.offset)
                     } else {
-                        store.addBookmark(c.slug, chapterSlug, headerFirstBlock, LocalDate.now().toString())
+                        store.addBookmark(
+                            c.slug, chapterSlug, headerFirstBlock, LocalDate.now().toString(), headerFirstOffset,
+                        )
                     }
                     course = updated ?: course
                 },
@@ -2146,6 +2173,7 @@ private fun PagedContent(
     lineSpacing: Float,
     textAlign: TextAlignPref,
     anchorBlockIndex: Int,
+    anchorCharOffset: Int,
     menuOpen: Boolean,
     /**
      * False while anything is open over the page — a menu, a modal, the chat
@@ -2159,7 +2187,7 @@ private fun PagedContent(
     onStrokeErased: (InkStroke?) -> Unit,
     onStrokeTapped: (InkStroke) -> Unit,
     onStrokeGesture: (InkStroke) -> Unit,
-    onAnchorChange: (Int) -> Unit,
+    onAnchorChange: (PagePosition) -> Unit,
     /**
      * The page turned. A stroke chip belongs to a stroke on a particular
      * page, so it has to go when that page does — otherwise it stays up
@@ -2181,15 +2209,15 @@ private fun PagedContent(
     onClearSelection: () -> Unit,
     onDismissChip: () -> Unit,
     onToggleMenu: () -> Unit,
-    onFirstBlockChange: (Int) -> Unit,
-    /** The anchor of the chapter's last page — what "the reader is at the end" means. */
-    onLastPageAnchor: (Int) -> Unit = {},
+    onFirstBlockChange: (PagePosition) -> Unit,
+    /** The position of the chapter's last page — what "the reader is at the end" means. */
+    onLastPageAnchor: (PagePosition) -> Unit = {},
     /** A line of chrome for the footer — what the app is doing, or null. */
     status: String?,
-    /** Block indices of this chapter's bookmarks, for resolving against pages. */
-    bookmarkedBlocks: List<Int>,
-    /** The stored block index of the bookmark that lands on the current page, or null. */
-    onPageBookmarkChange: (Int?) -> Unit,
+    /** This chapter's bookmarks, for resolving against pages. */
+    bookmarkedBlocks: List<PagePosition>,
+    /** The stored position of the bookmark that lands on the current page, or null. */
+    onPageBookmarkChange: (PagePosition?) -> Unit,
     onOpenPrevChapter: (() -> Unit)?,
     onOpenNextChapter: (() -> Unit)?,
     onOpenAnnotation: (Annotation) -> Unit,
@@ -2366,8 +2394,9 @@ private fun PagedContent(
             val shownPage = remember { intArrayOf(-1) }
             var pageIndex by remember(pages) {
                 mutableStateOf(
-                    pageForAnchor(pages, blocks, anchorBlockIndex, hint = shownPage[0])
-                        .coerceAtLeast(0),
+                    pageForAnchor(
+                        pages, blocks, PagePosition(anchorBlockIndex, anchorCharOffset), hint = shownPage[0],
+                    ).coerceAtLeast(0),
                 )
             }
             shownPage[0] = pageIndex
@@ -2414,7 +2443,7 @@ private fun PagedContent(
                         // Agree with the anchor machinery rather than fight
                         // it: block `target` is on this page, so its own
                         // resync sees nothing to do.
-                        onAnchorChange(target)
+                        onAnchorChange(positionForPage(pages, p))
                     }
                     else -> revealTarget = -1
                 }
@@ -2423,7 +2452,7 @@ private fun PagedContent(
                 val onThisPage = pages.getOrNull(pageIndex)
                     ?.any { it.index == anchorBlockIndex } == true
                 if (!onThisPage) {
-                    pageIndex = findPageContainingBlock(pages, blocks, anchorBlockIndex)
+                    pageIndex = pageForPosition(pages, blocks, PagePosition(anchorBlockIndex, anchorCharOffset))
                         .coerceAtLeast(0)
                 }
             }
@@ -2491,10 +2520,10 @@ private fun PagedContent(
             val firstBlockIndex = pages.getOrNull(pageIndex)?.firstOrNull()?.index ?: 0
             // What a bookmark or a resume stores for this page. NOT the same
             // as the first block: see [anchorForPage].
-            val pageAnchorIndex = anchorForPage(pages.getOrNull(pageIndex))
-            LaunchedEffect(pageAnchorIndex) { onFirstBlockChange(pageAnchorIndex) }
-            val lastPageAnchor = anchorForPage(pages.lastOrNull())
-            LaunchedEffect(lastPageAnchor) { onLastPageAnchor(lastPageAnchor) }
+            val pagePosition = positionForPage(pages, pageIndex)
+            LaunchedEffect(pagePosition) { onFirstBlockChange(pagePosition) }
+            val lastPagePosition = positionForPage(pages, pages.lastIndex)
+            LaunchedEffect(lastPagePosition) { onLastPageAnchor(lastPagePosition) }
 
             // Which bookmark, if any, this page is the destination of —
             // asked exactly the way the jump asks it, so a bookmark shows its
@@ -2587,9 +2616,9 @@ private fun PagedContent(
             // is the same question asked for the pen.
             val turnPage = rememberUpdatedState<(Boolean) -> Unit> { forward ->
                 if (forward) {
-                    goNext(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
+                    goNext(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
                 } else {
-                    goPrev(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
+                    goPrev(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
                 }
             }
             DisposableEffect(penEnabled) {
@@ -2617,9 +2646,9 @@ private fun PagedContent(
                     is TapAction.ShowStrokeChip -> onStrokeTapped(action.stroke)
                     TapAction.ToggleMenu -> onToggleMenu()
                     TapAction.PrevPage ->
-                        goPrev(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
+                        goPrev(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
                     TapAction.NextPage ->
-                        goNext(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
+                        goNext(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
                     TapAction.PrevChapter -> onOpenPrevChapter?.invoke()
                     TapAction.NextChapter -> onOpenNextChapter?.invoke()
                     TapAction.Ignore -> Unit
@@ -2648,11 +2677,11 @@ private fun PagedContent(
                             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                             when (event.key) {
                                 Key.VolumeUp, Key.PageUp, Key.DirectionUp -> {
-                                    goPrev(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
+                                    goPrev(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
                                     true
                                 }
                                 Key.VolumeDown, Key.PageDown, Key.DirectionDown -> {
-                                    goNext(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
+                                    goNext(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
                                     true
                                 }
                                 else -> false
@@ -5520,13 +5549,14 @@ private fun List<Inline>.plainText(): String = joinToString("") { it.plainText()
 private fun goPrev(
     pageIndex: Int,
     pages: List<List<PageItem>>,
+    blocks: List<Block>,
     setPage: (Int) -> Unit,
-    onAnchorChange: (Int) -> Unit,
+    onAnchorChange: (PagePosition) -> Unit,
     onOpenPrevChapter: (() -> Unit)?,
 ) {
     if (pageIndex > 0) {
         setPage(pageIndex - 1)
-        onAnchorChange(anchorForPage(pages.getOrNull(pageIndex - 1)))
+        onAnchorChange(positionForPage(pages, pageIndex - 1))
     } else {
         onOpenPrevChapter?.invoke()
     }
@@ -5535,13 +5565,14 @@ private fun goPrev(
 private fun goNext(
     pageIndex: Int,
     pages: List<List<PageItem>>,
+    blocks: List<Block>,
     setPage: (Int) -> Unit,
-    onAnchorChange: (Int) -> Unit,
+    onAnchorChange: (PagePosition) -> Unit,
     onOpenNextChapter: (() -> Unit)?,
 ) {
     if (pageIndex < pages.size - 1) {
         setPage(pageIndex + 1)
-        onAnchorChange(anchorForPage(pages.getOrNull(pageIndex + 1)))
+        onAnchorChange(positionForPage(pages, pageIndex + 1))
     } else {
         onOpenNextChapter?.invoke()
     }

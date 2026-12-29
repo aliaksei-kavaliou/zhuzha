@@ -205,6 +205,12 @@ data class Bookmark(
     @SerialName("chapter_slug") val chapterSlug: String,
     @SerialName("block_index") val blockIndex: Int,
     val created: String,
+    /**
+     * How far into [blockIndex]'s text the bookmarked page starts, in
+     * characters; 0 when a block begins on that page. Needed because one
+     * paragraph can span several pages (2026-12-29). Absent in older files.
+     */
+    @SerialName("char_offset") val charOffset: Int = 0,
 )
 
 @Serializable
@@ -219,6 +225,8 @@ data class PersistedChapter(
     // recompute with font/spacing/screen changes; block index stays valid.
     // -1 means FINISHED, no place: see [placeToRemember]. 0 is page one.
     @SerialName("last_block_index") val lastBlockIndex: Int = 0,
+    /** Characters into [lastBlockIndex] where the remembered page starts; see [Bookmark.charOffset]. */
+    @SerialName("last_char_offset") val lastCharOffset: Int = 0,
 )
 
 @Serializable
@@ -312,6 +320,11 @@ fun placeToRemember(pageStartsAt: Int, lastPageStartsAt: Int): Int =
 val PersistedChapter.resumeBlock: Int
     get() =
         if (lastBlockIndex < 0) -1 else lastBlockIndex
+
+/** The offset that goes with [resumeBlock]: none when resuming at the end. */
+val PersistedChapter.resumeOffset: Int
+    get() =
+        if (lastBlockIndex < 0) 0 else lastCharOffset
 
 /** A lightweight projection for the Library screen — avoids re-reading full chapter lists. */
 data class CourseSummary(
