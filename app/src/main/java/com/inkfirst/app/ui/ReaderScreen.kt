@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -196,6 +197,13 @@ import java.time.LocalDateTime
  * above the way every other line can.
  */
 private val INK_TOP_MARGIN = 28.dp
+
+/**
+ * The running head's whole height, fixed. Fits one 14sp line at the Boox's
+ * system font scale of 1.3 (~25dp) and the 20dp ribbon, with a little air.
+ * Changing it repaginates every book, once.
+ */
+private val READER_HEADER_HEIGHT = 32.dp
 
 /**
  * Depth of the menu band across the top of the page.
@@ -3484,7 +3492,15 @@ private fun ReaderHeader(
                 detectTapGestures { at -> onTap(at.x, size.width.toFloat()) }
             }
             .padding(horizontal = horizontalPadding.dp)
-            .padding(top = 4.dp, bottom = 8.dp),
+            // ONE FIXED HEIGHT, whatever the row carries. It used to be
+            // whatever its tallest child asked for: 47dp with the counter
+            // alone, and more once the ribbon's TextButton brought Material's
+            // 48dp touch minimum in — so bookmarking a page could change the
+            // page height under it. Fixed, it cannot, and it is tighter:
+            // an imported book's row is empty most of the time, and 47dp of
+            // nothing over the first line read as a missing page top
+            // (Aliaksei, 2026-12-29).
+            .height(READER_HEADER_HEIGHT),
     ) {
         // NOTHING ON THE LEFT, and the box stays to hold the row's height.
         // It was the "≡ Contents" link, which sat in the top of the
@@ -3496,13 +3512,8 @@ private fun ReaderHeader(
         //
         // Same box, same type size, same padding as the link, holding one
         // blank: the row's height must not change, or every page repaginates.
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = 8.dp),
-        ) {
-            Text(text = " ", fontSize = 14.sp, maxLines = 1)
-        }
+        // The row's height is fixed above, so nothing here needs to hold it.
+        Spacer(Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         if (chapterN != null && chapterCount != null) {
             Text(
@@ -3521,14 +3532,17 @@ private fun ReaderHeader(
         // header quiet when no bookmark is set — the "appear-only-when-on"
         // pattern we agreed on earlier.
         if (isBookmarked) {
-            TextButton(
-                onClick = onBookmarkToggle,
-                enabled = canBookmark,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-                // Same correction as the Contents label, mirrored: cancel the
-                // button's own content padding so the ribbon sits on the
-                // page's right margin instead of 8dp inside it.
-                modifier = Modifier.offset(x = 8.dp),
+            // A plain clickable box, not a TextButton: the button's 48dp
+            // touch minimum would make the row taller than its fixed height.
+            // It spans the full row height and 8dp either side of the ribbon,
+            // and the offset puts the ribbon itself on the page's right margin.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .offset(x = 8.dp)
+                    .fillMaxHeight()
+                    .clickable(enabled = canBookmark, onClick = onBookmarkToggle)
+                    .padding(horizontal = 8.dp),
             ) {
                 // The shape lives in [BookmarkPennant]: the Library shelf
                 // draws the same pennant, larger and outlined, on the book
@@ -7071,7 +7085,7 @@ private fun CompilePrompt(
         Spacer(Modifier.height(16.dp))
         if (frontPageCount > 1) {
             Text(
-                text = "Page ${frontPage + 1} of $frontPageCount",
+                text = stringResource(R.string.page_n_of_total, (frontPage + 1).toString(), frontPageCount.toString()),
                 fontFamily = FontFamily.Serif,
                 fontSize = 12.sp,
                 color = Muted,
@@ -7079,18 +7093,30 @@ private fun CompilePrompt(
                 textAlign = TextAlign.Center,
             )
         }
-        Text(
-            text = buildString {
-                if (onOpenPrevChapter != null) append("← tap for previous chapter")
-                if (onOpenPrevChapter != null && onOpenNextChapter != null) append("   ·   ")
-                if (onOpenNextChapter != null) append("next chapter →")
-            },
-            fontFamily = FontFamily.Serif,
-            fontSize = 12.sp,
-            color = Muted,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            textAlign = TextAlign.Center,
-        )
+        // Each half under the side a tap on it goes to, one line each. As one
+        // centred sentence it wrapped on a phone and left "chapter →" alone
+        // on a second line (2026-12-29).
+        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            if (onOpenPrevChapter != null) {
+                Text(
+                    text = stringResource(R.string.hint_previous_chapter),
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 12.sp,
+                    color = Muted,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (onOpenNextChapter != null) {
+                Text(
+                    text = stringResource(R.string.hint_next_chapter),
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 12.sp,
+                    color = Muted,
+                    maxLines = 1,
+                )
+            }
+        }
     }
     }  // close Column
 }

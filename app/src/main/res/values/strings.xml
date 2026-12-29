@@ -85,6 +85,8 @@
     <string name="nothing_recorded_yet">nothing recorded yet</string>
     <string name="older">Older</string>
     <string name="opening">Opening</string>
+    <string name="hint_previous_chapter">← previous chapter</string>
+    <string name="hint_next_chapter">next chapter →</string>
     <string name="page_n_of_total">Page %1$s of %2$s</string>
     <!-- Footer of an imported book: page in chapter, then how far through the book. -->
     <!-- Footer of an imported book once its pages are counted: page in the whole book. -->
