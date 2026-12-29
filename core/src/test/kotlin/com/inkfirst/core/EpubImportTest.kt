@@ -92,6 +92,30 @@ class EpubImportTest {
         assertFalse(b.chapters[1].markdown.contains("Part One"))
     }
 
+    /** Gutenberg's Alice: a "Contents" section whose table rows are the chapter titles. */
+    @Test
+    fun `the book's own contents page is left out, a chapter naming chapters is not`() {
+        val nav = xhtml("""<nav epub:type="toc"><ol>
+            <li><a href="a.xhtml#toc">Contents</a></li>
+            <li><a href="a.xhtml#c1">CHAPTER I. Down the Rabbit-Hole</a></li>
+            <li><a href="a.xhtml#c2">CHAPTER II. The Pool of Tears</a></li>
+            <li><a href="a.xhtml#c3">CHAPTER III. A Caucus-Race</a></li>
+            <li><a href="a.xhtml#c4">Afterword</a></li></ol></nav>""")
+        val rows = listOf("I." to "Down the Rabbit-Hole", "II." to "The Pool of Tears", "III." to "A Caucus-Race")
+            .joinToString("") { (n, t) -> "<tr><td>CHAPTER $n</td><td>$t</td></tr>" }
+        val body = """<h2 id="toc">Contents</h2><table>$rows</table>
+            <h2 id="c1">CHAPTER I. Down the Rabbit-Hole</h2><p>$prose</p>
+            <h2 id="c2">CHAPTER II. The Pool of Tears</h2><p>$prose</p>
+            <h2 id="c3">CHAPTER III. A Caucus-Race</h2><p>$prose</p>
+            <h2 id="c4">Afterword</h2><p>CHAPTER I. Down the Rabbit-Hole</p><p>$prose</p><p>$prose</p>"""
+        val b = ok(book("a" to body, extra = mapOf("OPS/nav.xhtml" to nav),
+            manifest = """<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>"""))
+        assertEquals(
+            listOf("CHAPTER I. Down the Rabbit-Hole", "CHAPTER II. The Pool of Tears", "CHAPTER III. A Caucus-Race", "Afterword"),
+            b.chapters.map { it.title },
+        )
+    }
+
     /** royallib: `<h4>I<br/>Федор…</h4>`, and a nav that flattens it to "I Федор…". */
     @Test
     fun `a heading on two lines joins with a full stop, and the title keeps it`() {

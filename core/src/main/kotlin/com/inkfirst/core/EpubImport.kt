@@ -575,9 +575,15 @@ object EpubImport {
                 Piece(stream.subList(c.at, cuts.getOrNull(i + 1)?.at ?: stream.size).toList(), c.entry)
             }
 
+            val labelKeys = toc.map { lettersOf(it.label) }.filter { it.isNotEmpty() }.toSet()
             val out = ArrayList<ImportedChapter>()
             val carried = ArrayList<IBlock>()
             for ((i, p) in pieces.withIndex()) {
+                // THE BOOK'S OWN CONTENTS PAGE IS LEFT OUT. Its links do not
+                // survive import, so it read as a list you could not tap, a
+                // chapter of its own, above the app's Contents that does the
+                // same job (Gutenberg's Alice, 2026-12-29).
+                if (p.entry != null && looksLikeContents(p.blocks, labelKeys)) continue
                 val prose = proseChars(p.blocks)
                 val last = i == pieces.lastIndex
                 // A heading with nothing under it and nothing nested under it
@@ -605,6 +611,26 @@ object EpubImport {
                 out += ImportedChapter(title, markdown(blocks, carried = blocks.size - p.blocks.size))
             }
             return out
+        }
+
+        /**
+         * A section that is mostly the book's own chapter titles, one per
+         * line: at least [CONTENTS_MIN_TITLES] of them, and most of its lines.
+         * A chapter that NAMES other chapters in its prose never qualifies,
+         * because its paragraphs are not titles.
+         */
+        private fun looksLikeContents(blocks: List<IBlock>, labelKeys: Set<String>): Boolean {
+            if (labelKeys.isEmpty()) return false
+            val lines = blocks.flatMap { b ->
+                when (b) {
+                    is IBlock.Para -> listOf(plain(b.runs))
+                    is IBlock.Item -> listOf(plain(b.runs))
+                    is IBlock.Table -> b.rows.map { r -> r.joinToString(" ") { plain(it) } }
+                    else -> emptyList()
+                }
+            }.map { lettersOf(it) }.filter { it.isNotEmpty() }
+            val titles = lines.count { it in labelKeys }
+            return titles >= CONTENTS_MIN_TITLES && titles * 10 >= lines.size * 6
         }
 
         private fun proseChars(blocks: List<IBlock>): Int = blocks.sumOf { b ->
@@ -810,3 +836,6 @@ object EpubImport {
 private const val HEADING_STOPS = ".!?:;…—–-,"
 
 private fun lettersOf(s: String): String = s.filter { it.isLetterOrDigit() }.lowercase()
+
+/** How many chapter titles a list needs before it counts as the book's own contents page. */
+private const val CONTENTS_MIN_TITLES = 3
