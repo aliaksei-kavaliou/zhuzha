@@ -17,9 +17,15 @@ class HeadingSpecTest {
     }
 
     @Test
+    fun aTitleStillGrowsAtEveryStep() {
+        val sizes = listOf(1.3f, 1.5f, 1.75f, 2.0f).map { headingSpec(1, it).style.fontSize.value }
+        assertTrue(sizes.zipWithNext().all { (a, b) -> b > a }, sizes.toString())
+    }
+
+    @Test
     fun past1_5OnlyTheBodyGrowsButHeadingsStayLarger() {
         val h1 = headingSpec(1, 2.0f).style.fontSize.value
-        assertEquals(36f + 12f * 1.5f, h1, 0.01f) // 54sp, not 60
+        assertEquals(36f + 12f, h1, 0.01f) // 48sp, not 60
         for (level in 1..3) {
             assertTrue(headingSpec(level, 2.0f).style.fontSize.value > 18f * 2.0f)
             assertTrue(

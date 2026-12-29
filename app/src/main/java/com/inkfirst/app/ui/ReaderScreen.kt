@@ -4299,9 +4299,17 @@ internal fun headingSpec(level: Int, fontScale: Float): HeadingSpec {
     // ("Adventure-s"), and with its cover the block overran the page foot
     // (emulator, 2026-12-29). The type is large so the BODY can be read
     // without glasses; a heading only has to stay larger than the body.
+    // Past 1.5 the extra eases back, to its 1.0 size at 2.0, so a heading
+    // still grows at every step (45 -> 46.5 -> 48sp for a title) while the
+    // gap over the body narrows. Capping the extra at 1.5 was tried first and
+    // still split "Wonderlan-d" and pushed a title's cover over the page foot.
     // (sp values cannot be added to each other, hence the plain floats.)
-    val fontSize = (BODY_SP * fontScale +
-        (baseSize.value - BODY_SP) * minOf(fontScale, HEADING_EXTRA_MAX_SCALE)).sp
+    val extraScale = if (fontScale <= HEADING_EXTRA_MAX_SCALE) {
+        fontScale
+    } else {
+        (HEADING_EXTRA_MAX_SCALE - (fontScale - HEADING_EXTRA_MAX_SCALE)).coerceAtLeast(1f)
+    }
+    val fontSize = (BODY_SP * fontScale + (baseSize.value - BODY_SP) * extraScale).sp
     return HeadingSpec(
         style = TextStyle(
             fontFamily = FontFamily.Serif,
