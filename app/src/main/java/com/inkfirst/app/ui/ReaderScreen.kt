@@ -115,6 +115,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
@@ -915,102 +921,7 @@ private fun ReaderScreenContent(
     // Safe to recompute: the tail is appended at the END, so no existing
     // block index moves and no annotation or ink anchor goes with it.
     val blocks = remember(markdown, chapter, course, pictureVersion) {
-        val parsed = markdown?.let { parseMarkdown(it) } ?: emptyList()
-        if (chapter == null || parsed.isEmpty()) parsed
-        else {
-            // Small italic intro line — shows est-minutes + day range + status
-            // once at the start of the chapter so the TOC can stay clean.
-            val dayLabel = course?.let { c ->
-                courseDaySchedule(c).firstOrNull { it.chapterN == chapter.n }?.labelIn(labels)
-            }
-            // "Chapter N" leads the byline so every chapter is numbered the
-            // same way, whatever the model wrote. Some chapters opened with
-            // "# Chapter 5: …" and others with a bare title, because the
-            // number only ever existed when the model happened to type it.
-            // AN IMPORTED BOOK HAS NO BYLINE AT ALL. Its pace, status and
-            // day are things nobody set, a reading time is an estimate
-            // nobody asked for, and "Chapter 3" is the app's running count —
-            // over a heading reading "I. Fyodor Pavlovich" it contradicts
-            // the book's own numbering. The corner already says "Ch 3/98".
-            // The BLOCK stays, empty: every stored index (marks, ink,
-            // bookmarks) counts it. An empty body draws and measures as
-            // nothing — see [MetaBlock] and the paginator's meta branch.
-            val metaBody = if (course?.imported == true) "" else buildString {
-                append(labels.t("Chapter {n}", "n" to chapter.n))
-                append(" · ")
-                append(labels.t("~{n} min", "n" to chapter.estMinutes))
-                if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
-                append(" · ${statusLabel(chapter.status, labels)}")
-            }
-            // The chapter model usually opens with "# Chapter N: Title", but
-            // not always — two of six chapters in the first real course came
-            // back with no heading at all, and the reader showed a chapter
-            // with no title. The title is known from the outline, so stop
-            // depending on the model remembering.
-            //
-            // It rides in the meta block rather than being prepended as its
-            // own Heading on purpose: annotations and ink are anchored by
-            // block index, and inserting a block would slide every anchor in
-            // exactly the chapters that lack a title.
-            // A chapter opens with its own title if its first block is a
-            // heading at title depth. LEVEL 1 OR 2, not level 1 alone: the
-            // model writes the title as "##" often enough, and reading that
-            // as "no title here" made the app inject one from the outline and
-            // then render the model's heading underneath it — the same
-            // chapter titled twice, the second time carrying "Chapter 6:".
-            // Level 3 and deeper are section headings; a chapter that opens
-            // straight into one genuinely has no title of its own.
-            val openingHeading = (parsed.firstOrNull() as? Block.Heading)
-                ?.takeIf { it.level <= 2 }
-            val opensWithTitle = openingHeading != null
-            val coverName = course?.slug?.let { slug ->
-                store.coverFile(slug, chapter.slug)?.name
-            }
-            val metaParams = buildMap {
-                if (!opensWithTitle) put("title", chapter.title)
-                // The cover belongs AFTER the title, always. When the model
-                // wrote its own h1 the cover used to sit in the meta block
-                // above it, so the picture came before the title in some
-                // chapters and after it in others. It rides with whichever
-                // block actually shows the title.
-                if (coverName != null && !opensWithTitle) put("cover", coverName)
-            }
-            val meta = Block.CustomFence(kind = "meta", params = metaParams, body = metaBody)
-            val rest = if (openingHeading != null) {
-                // Tag the model's own heading rather than adding a block, so
-                // every annotation and ink anchor keeps its index. Normalised
-                // to level 1 while we are here: whether a chapter title is
-                // set in title type or section type should not depend on how
-                // many hashes the model happened to type.
-                parsed.mapIndexed { i, b ->
-                    if (i == 0 && b is Block.Heading) {
-                        b.copy(
-                            level = 1,
-                            inlines = stripChapterNumber(b.inlines),
-                            coverSrc = coverName,
-                        )
-                    } else {
-                        b
-                    }
-                }
-            } else {
-                parsed
-            }
-            // The closing picture rides in a synthetic block appended at the
-            // END. Unlike the title, this one can safely be a block of its
-            // own: adding to the tail shifts no existing index, so no
-            // annotation or ink anchor moves.
-            val tailName = course?.slug?.let { slug ->
-                store.tailFile(slug, chapter.slug)?.name
-            }
-            val tail = tailName?.let {
-                Block.CustomFence(kind = "tail", params = mapOf("src" to it), body = "")
-            }
-            // One leading block, and exactly one — see [READER_LEADING_BLOCKS],
-            // which anything converting a parsed index into this space relies
-            // on. Add a second and search results land a block early.
-            listOf(meta) + rest + listOfNotNull(tail)
-        }
+        buildChapterBlocks(markdown, chapter, course, store, labels)
     }
 
     // A STORED ANCHOR CAN POINT AT A BLOCK THAT PRINTS NOTHING.
@@ -2407,6 +2318,55 @@ private fun PagedContent(
                     isRevealed = { idx -> revealed[idx] == true },
                 )
             }
+            // AN IMPORTED BOOK COUNTS ITS PAGES ACROSS THE WHOLE BOOK.
+            // Its chapters are the EPUB's files, so "page 2 of 29" in one of
+            // them says little; "page 245 of 1830" is what a reader of a
+            // novel expects. Every chapter is paginated by the SAME function
+            // with the same blocks (buildChapterBlocks) the reader draws, in
+            // the background, with its own TextMeasurer (the composition's
+            // has a cache that is not for other threads). Counts are kept per
+            // book and layout for the session, so the next chapter costs
+            // nothing. Until they arrive, and if counting fails, the footer
+            // keeps the per-chapter line.
+            val fontFamilyResolver = LocalFontFamilyResolver.current
+            val layoutDirection = LocalLayoutDirection.current
+            val bookCountKey = course?.takeIf { it.imported }?.let {
+                "${it.slug}|${it.chapters.size}|$widthPx|$availableHeightPx|$fontScale|$lineSpacing"
+            }
+            val appScope = (LocalContext.current.applicationContext as InkFirstApplication).longRunning
+            val bookCounts by produceState(BookPageCounts.get(bookCountKey), bookCountKey) {
+                // A key change keeps the OLD value (produceState does not
+                // reset it), so always start from the current key's answer.
+                value = BookPageCounts.get(bookCountKey)
+                val c = course
+                if (bookCountKey == null || value != null || c == null) return@produceState
+                // The count runs in the PROCESS's scope and is shared per key:
+                // turning into the next chapter before it finishes waits for
+                // the same count instead of cancelling it and starting over —
+                // on the Boox the first count of a long novel takes a while.
+                value = BookPageCounts.count(bookCountKey, appScope) {
+                    val bg = TextMeasurer(fontFamilyResolver, density, layoutDirection, 0)
+                    val inkTop = with(density) { INK_TOP_MARGIN.toPx().toInt() }
+                    IntArray(c.chapters.size) { i ->
+                        val ch = c.chapters[i]
+                        val md = store.readChapter(c.slug, ch.slug)
+                        paginate(
+                            blocks = buildChapterBlocks(md, ch, c, store, labels),
+                            contentWidthPx = widthPx,
+                            contentHeightPx = availableHeightPx,
+                            density = density,
+                            measurer = bg,
+                            fontScale = fontScale,
+                            lineSpacing = lineSpacing,
+                            hasFigureImage = { src -> store.figureFile(c.slug, src) != null },
+                            hasBadge = { false },
+                            inkTopMarginPx = inkTop,
+                            answerPrefix = answerPrefix,
+                        ).size.coerceAtLeast(1)
+                    }
+                }
+            }
+
             // Page index is view state; the block anchor is for persistence
             // and for jumps from outside (TOC, bookmark, cold-start resume).
             //
@@ -3386,6 +3346,17 @@ private fun PagedContent(
                         text = if (pages.isEmpty()) ""
                         else if (bookProgress == null) {
                             stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size)
+                        } else if (bookCounts != null &&
+                            course?.chapters?.indexOfFirst { it.slug == chapterSlug }
+                                ?.let { it in bookCounts!!.indices } == true
+                        ) {
+                            val counts = bookCounts!!
+                            val i = course!!.chapters.indexOfFirst { it.slug == chapterSlug }
+                            // This chapter's live count, not the stored one:
+                            // it is the pagination actually on screen.
+                            val total = counts.sum() - counts[i] + pages.size
+                            val page = counts.take(i).sum() + pageIndex + 1
+                            stringResource(R.string.page_n_of_book, page, total, page * 100 / total)
                         } else {
                             val percent = ((bookProgress.before +
                                 bookProgress.share * (pageIndex + 1) / pages.size) * 100)
@@ -8116,3 +8087,149 @@ internal class HeaderTapSink {
 
 /** A chapter's place in the book: the share read before it, and its own share. */
 internal data class BookProgress(val before: Float, val share: Float)
+
+/**
+ * A chapter's blocks exactly as the reader lays them out: the parsed text
+ * behind ONE leading meta block (byline, injected title, cover) and an
+ * optional closing picture. The reader and the whole-book page count both
+ * call this, because a count built from different blocks than the ones on
+ * screen would disagree with the page you are on.
+ */
+internal fun buildChapterBlocks(
+    markdown: String?,
+    chapter: PersistedChapter?,
+    course: Course?,
+    store: CourseStore,
+    labels: UiLabels,
+): List<Block> {
+    val parsed = markdown?.let { parseMarkdown(it) } ?: emptyList()
+    return if (chapter == null || parsed.isEmpty()) parsed
+    else {
+        // Small italic intro line — shows est-minutes + day range + status
+        // once at the start of the chapter so the TOC can stay clean.
+        val dayLabel = course?.let { c ->
+            courseDaySchedule(c).firstOrNull { it.chapterN == chapter.n }?.labelIn(labels)
+        }
+        // "Chapter N" leads the byline so every chapter is numbered the
+        // same way, whatever the model wrote. Some chapters opened with
+        // "# Chapter 5: …" and others with a bare title, because the
+        // number only ever existed when the model happened to type it.
+        // AN IMPORTED BOOK HAS NO BYLINE AT ALL. Its pace, status and
+        // day are things nobody set, a reading time is an estimate
+        // nobody asked for, and "Chapter 3" is the app's running count —
+        // over a heading reading "I. Fyodor Pavlovich" it contradicts
+        // the book's own numbering. The corner already says "Ch 3/98".
+        // The BLOCK stays, empty: every stored index (marks, ink,
+        // bookmarks) counts it. An empty body draws and measures as
+        // nothing — see [MetaBlock] and the paginator's meta branch.
+        val metaBody = if (course?.imported == true) "" else buildString {
+            append(labels.t("Chapter {n}", "n" to chapter.n))
+            append(" · ")
+            append(labels.t("~{n} min", "n" to chapter.estMinutes))
+            if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
+            append(" · ${statusLabel(chapter.status, labels)}")
+        }
+        // The chapter model usually opens with "# Chapter N: Title", but
+        // not always — two of six chapters in the first real course came
+        // back with no heading at all, and the reader showed a chapter
+        // with no title. The title is known from the outline, so stop
+        // depending on the model remembering.
+        //
+        // It rides in the meta block rather than being prepended as its
+        // own Heading on purpose: annotations and ink are anchored by
+        // block index, and inserting a block would slide every anchor in
+        // exactly the chapters that lack a title.
+        // A chapter opens with its own title if its first block is a
+        // heading at title depth. LEVEL 1 OR 2, not level 1 alone: the
+        // model writes the title as "##" often enough, and reading that
+        // as "no title here" made the app inject one from the outline and
+        // then render the model's heading underneath it — the same
+        // chapter titled twice, the second time carrying "Chapter 6:".
+        // Level 3 and deeper are section headings; a chapter that opens
+        // straight into one genuinely has no title of its own.
+        val openingHeading = (parsed.firstOrNull() as? Block.Heading)
+            ?.takeIf { it.level <= 2 }
+        val opensWithTitle = openingHeading != null
+        val coverName = course?.slug?.let { slug ->
+            store.coverFile(slug, chapter.slug)?.name
+        }
+        val metaParams = buildMap {
+            if (!opensWithTitle) put("title", chapter.title)
+            // The cover belongs AFTER the title, always. When the model
+            // wrote its own h1 the cover used to sit in the meta block
+            // above it, so the picture came before the title in some
+            // chapters and after it in others. It rides with whichever
+            // block actually shows the title.
+            if (coverName != null && !opensWithTitle) put("cover", coverName)
+        }
+        val meta = Block.CustomFence(kind = "meta", params = metaParams, body = metaBody)
+        val rest = if (openingHeading != null) {
+            // Tag the model's own heading rather than adding a block, so
+            // every annotation and ink anchor keeps its index. Normalised
+            // to level 1 while we are here: whether a chapter title is
+            // set in title type or section type should not depend on how
+            // many hashes the model happened to type.
+            parsed.mapIndexed { i, b ->
+                if (i == 0 && b is Block.Heading) {
+                    b.copy(
+                        level = 1,
+                        inlines = stripChapterNumber(b.inlines),
+                        coverSrc = coverName,
+                    )
+                } else {
+                    b
+                }
+            }
+        } else {
+            parsed
+        }
+        // The closing picture rides in a synthetic block appended at the
+        // END. Unlike the title, this one can safely be a block of its
+        // own: adding to the tail shifts no existing index, so no
+        // annotation or ink anchor moves.
+        val tailName = course?.slug?.let { slug ->
+            store.tailFile(slug, chapter.slug)?.name
+        }
+        val tail = tailName?.let {
+            Block.CustomFence(kind = "tail", params = mapOf("src" to it), body = "")
+        }
+        // One leading block, and exactly one — see [READER_LEADING_BLOCKS],
+        // which anything converting a parsed index into this space relies
+        // on. Add a second and search results land a block early.
+        listOf(meta) + rest + listOfNotNull(tail)
+    }
+}
+
+/**
+ * Whole-book page counts of imported books, per book and layout, for this
+ * process. Small (one Int per chapter) and rebuilt on demand, so never
+ * persisted: a font change or a new device simply counts again.
+ */
+internal object BookPageCounts {
+    private val counts = HashMap<String, IntArray>()
+    private val running = HashMap<String, kotlinx.coroutines.Deferred<IntArray?>>()
+
+    @Synchronized fun get(key: String?): IntArray? = key?.let { counts[it] }
+
+    /**
+     * The counts for [key], counted once in [scope] however many screens
+     * ask; null if counting failed, and then the footer keeps the
+     * per-chapter line.
+     */
+    suspend fun count(key: String, scope: kotlinx.coroutines.CoroutineScope, work: () -> IntArray): IntArray? {
+        val job = synchronized(this) {
+            counts[key]?.let { return it }
+            running.getOrPut(key) {
+                scope.async(Dispatchers.Default) {
+                    runCatching(work).getOrNull().also { result ->
+                        synchronized(this@BookPageCounts) {
+                            if (result != null) counts[key] = result
+                            running.remove(key)
+                        }
+                    }
+                }
+            }
+        }
+        return job.await()
+    }
+}
