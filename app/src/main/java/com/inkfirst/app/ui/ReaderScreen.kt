@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -3519,9 +3520,31 @@ private fun ReaderHeader(
         // SAME BOX, SAME TYPE, SAME PADDING as the link it replaces, and one
         // line only: the row's height must not change between chapters, or
         // the page under it would repaginate.
+        //
+        // AND IT STOPS SHORT OF A CAMERA HOLE. The reader draws to the top
+        // edge with the status bar hidden, so on a phone with a punch-hole
+        // camera the middle of this row is under the lens. The old link and
+        // counter sat at the two ends and never met it; a title runs through
+        // it. Narrowing the title costs nothing, where moving the row below
+        // the hole would take ~49dp off every page on such a phone. The width
+        // only changes per device, never per chapter, and the row's height
+        // does not change at all.
+        val view = LocalView.current
+        val density = LocalDensity.current
+        val cameraLeftPx: Int? = remember(view.width) {
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) return@remember null
+            view.rootWindowInsets?.displayCutout?.boundingRects
+                ?.filter { it.top <= 0 && it.centerX() > view.width / 4 }
+                ?.minOfOrNull { it.left }
+        }
+        var titleLeftPx by remember { mutableStateOf(0f) }
+        val titleMax = cameraLeftPx?.let {
+            with(density) { (it - titleLeftPx).toDp() } - 12.dp
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
+                .onGloballyPositioned { titleLeftPx = it.positionInRoot().x }
                 .padding(vertical = 8.dp),
         ) {
             Text(
@@ -3531,6 +3554,7 @@ private fun ReaderHeader(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (titleMax != null) Modifier.widthIn(max = titleMax.coerceAtLeast(0.dp)) else Modifier,
             )
         }
         Spacer(Modifier.width(12.dp))
