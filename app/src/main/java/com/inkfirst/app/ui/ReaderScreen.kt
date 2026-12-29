@@ -1024,13 +1024,16 @@ private fun ReaderScreenContent(
     // rule a fresh mark now uses; a stored anchor that holds its passage is
     // kept exactly as it is, and an annotation whose chapter has been
     // rewritten under it keeps its stored index rather than guessing.
-    val chapterAnnotationsAnchored = remember(blocks, chapterAnnotations) {
+    val chapterAnnotationsAnchored = remember(blocks, chapterAnnotations, course?.imported) {
         chapterAnnotations.map { a ->
             val held = blocks.getOrNull(a.blockIndex)
                 ?.let { extractAskableText(it) }
                 ?.let { holdsPassage(it, a.quote) } ?: false
             if (held) a else a.copy(blockIndex = findBlockContainingQuote(blocks, a.quote) ?: a.blockIndex)
-        }
+        } +
+            // An imported book's footnote marks, tappable like a note. Only
+            // for imported books: a generated chapter never writes notes.
+            if (course?.imported == true) footnoteMarks(blocks, chapterSlug) else emptyList()
     }
 
     // Resolve the "-1 = open at last" sentinel once blocks arrive.
@@ -1714,8 +1717,9 @@ private fun ReaderScreenContent(
             NoteViewOverlay(
                 annotation = annotation,
                 onClose = { viewingAnnotation = null },
-                onDelete = {
-                    val c = course ?: return@NoteViewOverlay
+                // A footnote is the book's, not the reader's: nothing to delete.
+                onDelete = if (annotation.kind == FOOTNOTE_KIND) null else fun() {
+                    val c = course ?: return
                     val updated = store.removeAnnotation(
                         courseSlug = c.slug,
                         chapterSlug = annotation.chapterSlug,
@@ -4654,7 +4658,11 @@ private fun RowScope.MarkableText(
             ownMarkers.forEach { a ->
                 val y = markerYs[a] ?: 0f
                 Text(
-                    text = if (a.kind == "ask") "?" else "✎",
+                    text = when (a.kind) {
+                        "ask" -> "?"
+                        FOOTNOTE_KIND -> "†"
+                        else -> "✎"
+                    },
                     style = markerStyle,
                     color = Ink,
                     maxLines = 1,

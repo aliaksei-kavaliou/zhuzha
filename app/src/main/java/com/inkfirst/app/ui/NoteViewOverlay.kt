@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -38,8 +39,10 @@ import com.inkfirst.core.Annotation
 fun NoteViewOverlay(
     annotation: Annotation,
     onClose: () -> Unit,
-    onDelete: () -> Unit,
+    /** Null for a footnote, which is the book's and cannot be deleted. */
+    onDelete: (() -> Unit)?,
 ) {
+    val footnote = annotation.kind == FOOTNOTE_KIND
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -59,14 +62,14 @@ fun NoteViewOverlay(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "NOTE",
+                    text = if (footnote) "NOTE ${annotation.quote}" else "NOTE",
                     fontFamily = FontFamily.SansSerif,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
                     color = Muted,
                     modifier = Modifier.padding(end = 8.dp),
                 )
-                Text(
+                if (!footnote) Text(
                     text = annotation.created,
                     fontFamily = FontFamily.Serif,
                     fontStyle = FontStyle.Italic,
@@ -74,7 +77,7 @@ fun NoteViewOverlay(
                     color = Muted,
                 )
             }
-            SelectionContainer {
+            if (!footnote) SelectionContainer {
                 Text(
                     text = "\"${annotation.quote.trim()}\"",
                     fontFamily = FontFamily.Serif,
@@ -85,7 +88,7 @@ fun NoteViewOverlay(
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
-            HorizontalDivider(color = Hairline)
+            if (!footnote) HorizontalDivider(color = Hairline)
             SelectionContainer {
                 Text(
                     text = annotation.note.trim(),
@@ -101,8 +104,12 @@ fun NoteViewOverlay(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDelete) {
-                    Text(stringResource(R.string.delete), color = Muted)
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text(stringResource(R.string.delete), color = Muted)
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
                 }
                 TextButton(onClick = onClose) {
                     Text(stringResource(R.string.close), color = Ink)
