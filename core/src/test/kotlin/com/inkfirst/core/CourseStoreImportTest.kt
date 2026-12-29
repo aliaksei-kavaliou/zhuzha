@@ -42,6 +42,16 @@ class CourseStoreImportTest {
     }
 
     @Test
+    fun `the colour choice is stored, and the pictures are kept as carried`(@TempDir tmp: File) {
+        val store = CourseStore(tmp)
+        val colour = store.createImported(book(), "2026-12-29", colourPictures = true)
+        assertTrue(store.load(colour.slug)!!.colourPictures)
+        assertEquals(listOf<Byte>(4), store.figureFile(colour.slug, "img-1.png")!!.readBytes().toList())
+        val grey = store.createImported(book(), "2026-12-29")
+        assertEquals(false, store.load(grey.slug)!!.colourPictures)
+    }
+
+    @Test
     fun `a second import of the same title gets its own folder`(@TempDir tmp: File) {
         val store = CourseStore(tmp)
         store.createImported(book(), "2026-12-28")

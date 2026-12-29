@@ -70,7 +70,13 @@ internal object EpubImports {
                 is EpubImportResult.Refused -> ImportState.Refused(result.reason)
                 is EpubImportResult.Ok -> try {
                     val course = CourseStore(coursesRootFor(app))
-                        .createImported(result.book, created = LocalDate.now().toString())
+                        .createImported(
+                            result.book,
+                            created = LocalDate.now().toString(),
+                            // Colour on a phone, grey on an Onyx: the same
+                            // default a new book gets (NewCourseScreen).
+                            colourPictures = !PenSupport.isOnyxDevice,
+                        )
                     BackgroundWork.announce()
                     ImportState.Done(course.slug, course.title)
                 } catch (e: Exception) {

@@ -92,7 +92,12 @@ class CourseStore(private val root: File) {
      * folder a book, is written LAST. A crash leaves a folder the shelf does
      * not list, and the next import sweeps it.
      */
-    fun createImported(book: ImportedBook, created: String): Course {
+    /**
+     * [colourPictures]: the book's pictures are stored exactly as the EPUB
+     * carried them either way; this only says whether they are DRAWN in
+     * colour. The caller passes the same device default a new book gets.
+     */
+    fun createImported(book: ImportedBook, created: String, colourPictures: Boolean = false): Course {
         root.mkdirs()
         root.listFiles().orEmpty()
             .filter { it.isDirectory && it.name.startsWith(IMPORT_PREFIX) }
@@ -141,6 +146,7 @@ class CourseStore(private val root: File) {
             language = book.language,
             figures = "none",
             imported = true,
+            colourPictures = colourPictures,
             author = book.author,
             created = created,
             chapters = chapters,
