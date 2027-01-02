@@ -717,6 +717,21 @@ chapter open. (2026-11-09)
       It ships in the same versionCode as the shelf, which is the rule it was waiting on
       anyway.
 
+- [ ] **THE MANUAL IN RUSSIAN — AGREED, QUEUED AFTER DRIVE SYNC (Aliaksei, 2027-01-02).**
+      A Russian copy of `how-zhuzha-works`. **The UI stays English**, so button names stay
+      English in bold, exactly as on screen, and the SCREENSHOTS ARE SHARED with the English
+      book: no second set to reshoot. Rejected for now: translating the UI first, because a
+      Russian UI needs Russian screenshots and every UI change would then be reshot twice.
+      *Shape:* ONE manual per device, picked by the device locale with English as the
+      fallback, never both on the shelf. English is the source: a change lands there first,
+      then in Russian. Russian only, because Aliaksei can vet it; a language nobody here
+      reads is the worst place for an unchecked translation in the one authoritative book.
+      The DEMO book stays English (it is a sample of generated writing, not documentation).
+      *Check before building:* how the bundled-book install treats a NEW bundled book on an
+      existing install, and what happens when the device locale changes later.
+      *Play listing translations wait for this* — a Russian listing for English screens
+      promises more than the app gives.
+
 - [ ] **A BOOK SHOULD SAY WHAT IT IS AND WHO IT IS FOR (Aliaksei, 2026-11-22).** Jacket
       copy, the way a paper book carries it: two or three sentences written once at
       creation from the inputs that are already in `course.json` — `topic_prompt`,
