@@ -1446,3 +1446,58 @@ Verified on the device, both directions:
 on a 320×640 emulator a chapter with several objectives pushes "Compile chapter" off-screen and
 unreachable. Same class as the reader-menu defect already open in CLAUDE.md, invisible on the Boox,
 and worked around here by lowering `wm density`.
+
+## 20. Importing an EPUB (2026-12-28)
+
+A reader brings a book they already own, DRM-free, and reads it with the app's own tools:
+paginated pages, ink, Ask, Translate, bookmarks. Nothing is generated. An imported book is an
+ordinary course folder with `imported = true` and an `author`, so every screen that already
+reads a course reads it; the imported-book differences (no pace byline, no pictures or rewrite
+menu, the Contents' chapter count, a spoiler-free Ask) shipped first, against a hand-converted
+book.
+
+**A legal tool, not a cracking tool (Aliaksei: "I want to have totally legal tool").** A book
+with DRM is REFUSED with one sentence, never decrypted. The markers: `META-INF/rights.xml`
+(Adobe ADEPT), `META-INF/sinf.xml` or `iTunesMetadata` (Apple FairPlay), `license.lcpl` (Readium
+LCP), or an `encryption.xml` that encrypts anything but fonts. FONT OBFUSCATION IS NOT DRM — the
+IDPF (`http://www.idpf.org/2008/embedding`) and Adobe (`http://ns.adobe.com/pdf/enc#RC`)
+algorithms only scramble embedded fonts so they cannot be lifted, Standard Ebooks ships it, and
+the text is plain. Those books import; the fonts are not used anyway.
+
+**Where it lives.** `:core` `EpubImport` turns bytes into an `ImportedBook` (title, author,
+language, chapters as Markdown, cover, images) with no Android in it, so every rule below is a
+JVM test against real files. HTML is read with jsoup: real XHTML is often not well-formed, and
+jsoup does not resolve external entities, so there is no XXE to disable. `CourseStore
+.createImported` writes the folder. The app only picks the file and runs the work in
+`longRunning`, as background work must (see the standing rule).
+
+**What a chapter is.** The book's own table of contents decides — the EPUB 3 nav, else the
+EPUB 2 NCX — because a spine document is a FILE, not a chapter: Gutenberg and royallib both put
+several chapters in one file and point the TOC at anchors inside it. The linear spine is read
+as one stream, every TOC entry marks a cut, and a piece that is only headings or an epigraph
+(a "Part One" page) is folded into the chapter after it, so a part title opens its first
+chapter instead of standing as a chapter of one line. No usable TOC: one chapter per spine
+document that has text. A page that is only a picture (a cover wrapper) is not a chapter.
+
+**Footnotes** (`epub:type="noteref"`, or a short link into an `aside`/footnote/notes document)
+become `[n]` in the text and a notes section after a rule at the end of the chapter, which is
+where a paper book prints them on a page of this size. A notes document whose every entry was
+taken this way leaves no chapter behind.
+
+**Language** comes from `dc:language`, named in English through `Locale` and checked against the
+ONE table (`langCodeOrNull`) — Translate's source is the book's language, so a wrong value breaks
+Translate silently. Missing: English.
+
+**Escaping is a contract with a test.** The chapter Markdown has no escape character, so prose
+must not become syntax: `*` and backticks inside text become look-alike characters (U+2217,
+U+02CB), and a paragraph that would open as a heading, list item, fence or rule gets an invisible
+U+2060 word joiner in front. Every block is written with a blank line around it, so a line with
+a pipe cannot become a table. The test parses every imported chapter of real books back and
+compares the text.
+
+**Hostile files.** The zip is read into memory with caps on entry count, per-entry and total
+UNCOMPRESSED size (counted while reading, never trusted from the header). Entry names are only
+ever looked up, never used as paths: images are written under names the importer makes up.
+
+**Not carried over:** the book's CSS, fonts, page-list, and any annotations — a reader starts
+the book fresh. Tables map to the app's tables; images to figure fences (`src=`, no frame).
