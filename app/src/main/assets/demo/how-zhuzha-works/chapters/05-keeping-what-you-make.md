@@ -161,7 +161,8 @@ bother to learn about any app they use daily.
 
 Turn pages at the edges. Write in the room the book leaves you. Select a
 passage and ask about it. Mark the margin when you have no question but want
-to remember. Make a book about whatever you have been meaning to learn.
+to remember. Make a book about whatever you have been meaning to learn, or
+bring in one you already have.
 
 Then put it down and read it tomorrow, fifteen minutes at a time, the way
 books have always worked.

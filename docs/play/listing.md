@@ -30,6 +30,13 @@ the whole listing. It has to carry the category AND the e-ink story, because
 that is who the app is for.
 
 ```
+AI writes you a study book, or open your own EPUB. Paginated for e-ink.
+```
+
+v11 (2027-01-02): the app now imports DRM-free EPUBs, so the line names both
+halves. The one it replaces, used v1–v10:
+
+```
 AI writes you a study book. Paginated for e-ink, and yours to write in.
 ```
 
@@ -124,4 +131,17 @@ Worth trying: tap the page edges to turn, select a passage to ask about it, and 
 
 On a phone, "Finger draws ink" in Settings is how you write in an exercise — it takes over page turns while it is on. The stylus features are for e-ink hardware.
 </en-US>
+```
+
+---
+
+## What's new — versionCode 11 (500 max, this is 402)
+
+```
+• Import your own books: any DRM-free EPUB joins your shelf and reads like the rest. Ask about a passage without spoilers, translate a word, tap a footnote to read it.
+• Two bigger type sizes.
+• Bookmarks land on the right page, even inside a long paragraph.
+• Tables display properly.
+• A one-line index at the top of the Contents: notes, questions, bookmarks, search.
+• The manual explains importing.
 ```

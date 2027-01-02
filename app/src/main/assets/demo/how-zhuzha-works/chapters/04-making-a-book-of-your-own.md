@@ -31,8 +31,8 @@ If you would rather not, that is a perfectly good answer and nothing in this cha
 
 ## Describing what you want to learn
 
-**Start a new book** — the empty card standing at the front of your shelf —
-and the app asks you a few things. None of them is a form you have to fill in
+Tap the empty card standing at the front of your shelf and choose **Write a
+book with AI**, and the app asks you a few things. None of them is a form you have to fill in
 perfectly; they are prompts for a sentence each.
 
 **Topic (what do you want to learn?)** Be specific if you can: "bread making"
@@ -120,4 +120,34 @@ evening.
 Got a key in Settings? Make one. A small topic, fifteen minutes a day, honest about what you already know. Then put the device down and come back later — the first chapter will be waiting.
 
 No key? Then this is the one exercise in the book you cannot do today, and nothing else in the app is closed to you. The shelf you already have keeps working exactly as it does now.
+```
+
+## A book you already have
+
+The empty card offers a second way onto the shelf: **Import an EPUB**. Pick a
+book file from the device, and a moment later it is standing with the others,
+its own cover on the front and its own contents inside.
+
+Only a book without DRM. A book from a shop that locks it to the shop's own app
+is protected, and Zhuzha says so and leaves it alone; it does not try to unlock
+anything. Plenty of books come without a lock: public-domain libraries such as
+Project Gutenberg, and many publishers and shops that sell DRM-free.
+
+```figure frame="true" alt="SCREENSHOT: the Add a book choice on the shelf, offering Write a book with AI and Import an EPUB." src="04-making-a-book-of-your-own-3.png"
+```
+
+An imported book reads the way this one does. The page does not move, you can
+write on it, mark a passage, translate a word and bookmark a page. A footnote
+mark such as [10] opens its note when you tap it, and the bottom of the page
+tells you where you are in the whole book rather than in one chapter.
+
+**Ask works too**, with your key. It knows which book you are reading and how
+far you have got, and it will not give away what happens later.
+
+What an imported book does not get is anything that would change it. No
+exercises are added, no pictures drawn, no chapter rewritten: it is somebody
+else's book, printed the way they wrote it.
+
+```exercise space="none"
+Got a DRM-free EPUB on the device? Tap the empty card, choose Import an EPUB and pick it. Then open it and turn a few pages.
 ```
