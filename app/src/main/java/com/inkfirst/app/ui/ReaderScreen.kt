@@ -2324,21 +2324,37 @@ private fun PagedContent(
             // keeps the per-chapter line.
             val fontFamilyResolver = LocalFontFamilyResolver.current
             val layoutDirection = LocalLayoutDirection.current
-            val bookCountKey = course?.takeIf { it.imported }?.let {
-                "${it.slug}|${it.chapters.size}|$widthPx|$availableHeightPx|$fontScale|$lineSpacing"
+            val appContext = LocalContext.current.applicationContext
+            // The build stamp: a new install may paginate differently, and a
+            // debug build keeps one versionCode all afternoon, so the install
+            // time is what changes.
+            val buildStamp = remember {
+                runCatching {
+                    appContext.packageManager.getPackageInfo(appContext.packageName, 0).lastUpdateTime
+                }.getOrDefault(0L)
             }
-            val appScope = (LocalContext.current.applicationContext as InkFirstApplication).longRunning
+            // EVERYTHING the page breaks depend on, because this key is also
+            // what a saved count is found by: miss one and a stale count is
+            // read back. The slug must stay first (it names the file).
+            val bookCountKey = course?.takeIf { it.imported }?.let {
+                "${it.slug}|${it.chapters.size}|$widthPx|$availableHeightPx|$fontScale|$lineSpacing" +
+                    "|${density.density}|${density.fontScale}|$buildStamp"
+            }
+            val countsDir = remember { java.io.File(appContext.cacheDir, "book-pages") }
+            val appScope = (appContext as InkFirstApplication).longRunning
             val bookCounts by produceState(BookPageCounts.get(bookCountKey), bookCountKey) {
                 // A key change keeps the OLD value (produceState does not
                 // reset it), so always start from the current key's answer.
                 value = BookPageCounts.get(bookCountKey)
                 val c = course
                 if (bookCountKey == null || value != null || c == null) return@produceState
+                value = withContext(Dispatchers.IO) { BookPageCounts.load(countsDir, bookCountKey) }
+                if (value != null) return@produceState
                 // The count runs in the PROCESS's scope and is shared per key:
                 // turning into the next chapter before it finishes waits for
                 // the same count instead of cancelling it and starting over —
                 // on the Boox the first count of a long novel takes a while.
-                value = BookPageCounts.count(bookCountKey, appScope) {
+                value = BookPageCounts.count(bookCountKey, countsDir, appScope) {
                     val bg = TextMeasurer(fontFamilyResolver, density, layoutDirection, 0)
                     val inkTop = with(density) { INK_TOP_MARGIN.toPx().toInt() }
                     IntArray(c.chapters.size) { i ->
@@ -8215,22 +8231,66 @@ internal fun buildChapterBlocks(
 }
 
 /**
- * Whole-book page counts of imported books, per book and layout, for this
- * process. Small (one Int per chapter) and rebuilt on demand, so never
- * persisted: a font change or a new device simply counts again.
+ * Whole-book page counts of imported books, per book and layout.
+ *
+ * Kept in memory for the process AND in a small file per book under the
+ * app's cache, so reopening a book does not count it again — on the Boox a
+ * long novel takes a while (Aliaksei, 2027-01-02). The key names everything
+ * pagination depends on, the app build included, so a font change or a new
+ * build simply misses and counts again. Cache, not data: it is never backed
+ * up, and the system may clear it, which only costs one recount.
  */
 internal object BookPageCounts {
     private val counts = HashMap<String, IntArray>()
     private val running = HashMap<String, kotlinx.coroutines.Deferred<IntArray?>>()
 
+    /** Layouts remembered per book, newest last: a reader switching between
+     *  two sizes should not recount either. */
+    private const val LAYOUTS_PER_BOOK = 4
+
     @Synchronized fun get(key: String?): IntArray? = key?.let { counts[it] }
+
+    /** Forgets what is in memory, as a new process would. For tests. */
+    @Synchronized internal fun forgetMemory() = counts.clear()
+
+    /** One file per book; the key's first field is the book's slug, which is
+     *  already a folder name and so safe as a file name. */
+    private fun fileFor(dir: java.io.File, key: String) =
+        java.io.File(dir, key.substringBefore('|') + ".txt")
+
+    /** Reads [key] from disk into memory. Call off the main thread. */
+    fun load(dir: java.io.File, key: String): IntArray? {
+        get(key)?.let { return it }
+        val line = runCatching { fileFor(dir, key).readLines() }.getOrNull()
+            ?.lastOrNull { it.substringBefore('\t') == key } ?: return null
+        val parsed = line.substringAfter('\t').split(',')
+            .map { it.toIntOrNull() ?: return null }.toIntArray()
+        synchronized(this) { counts[key] = parsed }
+        return parsed
+    }
+
+    private fun save(dir: java.io.File, key: String, result: IntArray) {
+        runCatching {
+            dir.mkdirs()
+            val file = fileFor(dir, key)
+            val kept = (if (file.exists()) file.readLines() else emptyList())
+                .filter { it.isNotBlank() && it.substringBefore('\t') != key }
+                .takeLast(LAYOUTS_PER_BOOK - 1)
+            file.writeText((kept + (key + "\t" + result.joinToString(","))).joinToString("\n"))
+        }
+    }
 
     /**
      * The counts for [key], counted once in [scope] however many screens
-     * ask; null if counting failed, and then the footer keeps the
-     * per-chapter line.
+     * ask, and saved under [dir]; null if counting failed, and then the
+     * footer stays blank.
      */
-    suspend fun count(key: String, scope: kotlinx.coroutines.CoroutineScope, work: () -> IntArray): IntArray? {
+    suspend fun count(
+        key: String,
+        dir: java.io.File,
+        scope: kotlinx.coroutines.CoroutineScope,
+        work: () -> IntArray,
+    ): IntArray? {
         val job = synchronized(this) {
             counts[key]?.let { return it }
             running.getOrPut(key) {
@@ -8240,6 +8300,7 @@ internal object BookPageCounts {
                             if (result != null) counts[key] = result
                             running.remove(key)
                         }
+                        if (result != null) save(dir, key, result)
                     }
                 }
             }
