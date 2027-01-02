@@ -134,6 +134,11 @@
     <string name="writing_the_chapter">Writing the chapter…</string>
     <string name="compile_takes_a_few_minutes">This takes a few minutes. You can leave this page — it keeps working, and the chapter will be here when you come back.</string>
     <string name="being_written">writing…</string>
+    <!-- The shelf's tagline. True of both kinds of book: a written one and an
+         imported one can both be asked about. It replaced "AI-generated study
+         books." when import arrived (v11). HEADER_ONE_LINE_MIN was measured for
+         that longer line, so a LONGER tagline needs it re-measured. -->
+    <string name="shelf_tagline">Books you can ask.</string>
     <!-- EPUB import (design.md §20) -->
     <string name="add_a_book">Add a book</string>
     <string name="write_with_ai">Write a book with AI</string>
