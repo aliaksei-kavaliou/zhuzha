@@ -182,7 +182,7 @@ fun LibraryScreen(
                     }
                     if (roomForOneLine) {
                         Text(
-                            text = "AI-generated study books.",
+                            text = stringResource(R.string.shelf_tagline),
                             style = MaterialTheme.typography.bodySmall,
                             color = Muted,
                             modifier = Modifier.align(Alignment.Center),
@@ -195,7 +195,7 @@ fun LibraryScreen(
                 }
                 if (!roomForOneLine) {
                     Text(
-                        text = "AI-generated study books.",
+                        text = stringResource(R.string.shelf_tagline),
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                     )
@@ -584,7 +584,7 @@ private fun Shelf(
                                     )
                                     Text(
                                         text = summary?.let { shelfTitle(it.title) }
-                                            ?: "Start a new book",
+                                            ?: stringResource(R.string.add_a_book),
                                         style = MaterialTheme.typography.titleSmall,
                                         // Two lines ALLOWED, not reserved.
                                         //
