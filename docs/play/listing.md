@@ -14,8 +14,12 @@ nothing else does.
 ## App name (30 max)
 
 ```
-Zhuzha: AI Study Books
+Zhuzha: AI Books & Reader
 ```
+
+v11 (2027-01-02), 25 characters: "AI Study Books" (v1–v10) named only the half
+that writes; the app now imports EPUBs too. Renamed while the app had ~10
+installs, when a name change costs least.
 
 `Zhuzha` alone is a coined word that means nothing to a stranger and finds
 nothing in search. The suffix carries the category without turning the name
