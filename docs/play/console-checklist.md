@@ -172,12 +172,19 @@ describe a build no tester has.
 
 - [x] **Privacy policy URL** — as above, live and reachable without a login.
 - [x] **Ads** — No. There are none, and no ad SDK is on the dependency list.
-- [x] **App access** — all functionality is available without logging in.
-      There are no credentials to give a reviewer. Say so: the app needs the
-      reader's own Gemini API key to WRITE a book, and ships with a demo book
-      so a reviewer can read one without obtaining a key. Put that sentence in
-      the instructions field — a reviewer who meets an unexplained key prompt
-      and cannot get past it is a rejection.
+- [x] **App access** — **"All or some functionality is restricted", WITH A
+      WORKING GEMINI KEY.** Answering "no credentials needed" was WRONG and got
+      v10 a policy notice (2026-12-31, "Login credentials are missing", removal
+      threatened): the reviewer opened New course, met the key dialog, reached
+      an empty Settings field, and stopped. Google reads the BYO key as gated
+      access to "every feature available to your most premium account
+      holders", so it must be supplied. Give: no login exists; Settings →
+      Gemini API key → paste → Save; then + → Write a book with AI. Use a key
+      on a BILLED project with a spending cap — a free key draws no pictures,
+      and a half-working feature is a second rejection. Restrict the key to
+      the Generative Language API, and rotate it after review. **Managed
+      publishing is ON, so a saved declaration is not a sent one**: finish on
+      Publishing overview → Send changes for review.
 - [x] **Content rating** — the IARC questionnaire. Answers that are settled:
       no violence, sex, profanity, controlled substances, gambling or
       purchases in the app itself; **no user-to-user interaction, no sharing,
