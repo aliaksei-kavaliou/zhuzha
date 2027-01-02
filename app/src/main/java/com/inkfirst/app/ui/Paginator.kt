@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inkfirst.core.Block
+import com.inkfirst.core.plainText
 import com.inkfirst.core.isCodeFence
 import com.inkfirst.core.FIGURE_ASPECT
 import com.inkfirst.core.badgeKindFor
@@ -1710,11 +1711,11 @@ fun findPageContainingBlock(pages: List<List<PageItem>>, blocks: List<Block>, bl
  * whenever it still holds [blockIndex]. A block split across two pages is
  * held by both, and only the caller knows which one the reader was on.
  */
-fun pageForAnchor(pages: List<List<PageItem>>, blocks: List<Block>, blockIndex: Int, hint: Int): Int =
-    if (hint in pages.indices && pages[hint].any { it.index == blockIndex }) {
+fun pageForAnchor(pages: List<List<PageItem>>, blocks: List<Block>, pos: PagePosition, hint: Int): Int =
+    if (hint in pages.indices && pages[hint].any { it.index == pos.block }) {
         hint
     } else {
-        findPageContainingBlock(pages, blocks, blockIndex)
+        pageForPosition(pages, blocks, pos)
     }
 
 /**
@@ -1762,30 +1763,94 @@ const val READER_LEADING_BLOCKS: Int = 1
 fun readerBlockIndex(parsedIndex: Int): Int = parsedIndex + READER_LEADING_BLOCKS
 
 /**
- * Which of this chapter's bookmarks lands on [pageIndex], as the block index
- * it was stored under — or null if none does.
+ * A place in a chapter that survives a change of type: a block, and how far
+ * into that block's text the page starts.
  *
- * Resolved rather than compared, and that is the point. Setting a bookmark
- * stores [anchorForPage]: the first block that BEGINS on the page. Going to
- * one calls [findPageContainingBlock]: the first page CONTAINING that block.
- * The two agree only while the pagination that produced them is still in
- * force — change the margin, the font size or the line spacing and a stored
- * anchor can stop being any page's first-beginning block. The bookmark then
- * still OPENS its page, because the jump uses containment, while the ribbon
- * and the menu compared against the anchor and saw nothing: a page you could
- * navigate to that offered to bookmark itself all over again.
+ * A block index alone is not enough. One paragraph can run across several
+ * pages (an imported novel does it constantly), and every one of those pages
+ * carries the same index — so a bookmark set on the fourth of them resolved
+ * to the first, and a resume opened pages early (Boox, 2026-12-29, an
+ * imported Karamazov). The offset is in CHARACTERS of
+ * [com.inkfirst.core.plainText], never pixels: pixels change with the font,
+ * characters do not.
  *
- * Asking the question the same way the jump asks it is what keeps them from
- * drifting apart. A bookmark resolves to exactly one page, so at most one
- * page ever shows its ribbon.
+ * [offset] is 0 for a page on which some block BEGINS — [anchorForPage]'s rule,
+ * unchanged — so every position stored before this existed reads as before.
+ */
+data class PagePosition(val block: Int, val offset: Int = 0) : Comparable<PagePosition> {
+    override fun compareTo(other: PagePosition): Int =
+        compareValuesBy(this, other, PagePosition::block, PagePosition::offset)
+
+    companion object {
+        /** The chapter's last page, whatever its last block is. */
+        fun endOf(blocks: List<Block>) = PagePosition(blocks.lastIndex.coerceAtLeast(0), Int.MAX_VALUE)
+    }
+}
+
+/**
+ * How far into block [block]'s text page [pageIndex]'s piece of it starts:
+ * the characters of that block already set on earlier pages. 0 when the
+ * block begins on this page.
+ *
+ * Counted from the pieces, not from the source block: a piece holds only
+ * what is set on ITS page, so "whole minus this piece" is wrong for every
+ * page but the last (measured on a five-page paragraph, 2026-12-29).
+ */
+internal fun charStartOn(pages: List<List<PageItem>>, pageIndex: Int, block: Int): Int {
+    var start = 0
+    for (p in 0 until pageIndex.coerceAtMost(pages.size)) {
+        for (item in pages[p]) if (item.index == block) start += item.block.plainText().length
+    }
+    return start
+}
+
+/**
+ * What a bookmark or a resume stores for page [pageIndex]. The block is
+ * [anchorForPage]'s; the offset is non-zero only when nothing begins on the
+ * page, which is the one case the block index cannot tell apart.
+ */
+fun positionForPage(pages: List<List<PageItem>>, pageIndex: Int): PagePosition {
+    val page = pages.getOrNull(pageIndex)
+    val block = anchorForPage(page)
+    val item = page?.firstOrNull { it.index == block } ?: return PagePosition(block)
+    if (item.skippedPx == 0) return PagePosition(block)
+    return PagePosition(block, charStartOn(pages, pageIndex, block).coerceAtLeast(1))
+}
+
+/**
+ * The page a [PagePosition] lands on: of the pages carrying its block, the
+ * last one whose piece starts at or before the offset. Offset 0 is therefore
+ * the first page carrying the block, exactly as [findPageContainingBlock].
+ *
+ * ONE RESOLVER. The bookmark ribbon, the bookmark jump and the resume all ask
+ * this, so a bookmark shows its ribbon on the page it opens.
+ */
+fun pageForPosition(pages: List<List<PageItem>>, blocks: List<Block>, pos: PagePosition): Int {
+    if (pos.block < 0 || pages.isEmpty()) return 0
+    var found = -1
+    var start = 0
+    pages.forEachIndexed { p, page ->
+        val pieces = page.filter { it.index == pos.block }
+        if (pieces.isEmpty()) return@forEachIndexed
+        if (found < 0 || start <= pos.offset) found = p
+        start += pieces.sumOf { it.block.plainText().length }
+    }
+    return if (found >= 0) found else findPageContainingBlock(pages, blocks, pos.block)
+}
+
+/**
+ * Which of this chapter's bookmarks lands on [pageIndex] — or null if none
+ * does. Resolved with [pageForPosition], the same question the jump asks, so
+ * the ribbon and the jump cannot drift apart when the type changes. A
+ * bookmark resolves to exactly one page, so at most one page shows a ribbon.
  */
 fun bookmarkOnPage(
     pages: List<List<PageItem>>,
     blocks: List<Block>,
     pageIndex: Int,
-    bookmarkedBlocks: List<Int>,
-): Int? = bookmarkedBlocks.firstOrNull {
-    findPageContainingBlock(pages, blocks, it) == pageIndex
+    bookmarks: List<PagePosition>,
+): PagePosition? = bookmarks.firstOrNull {
+    pageForPosition(pages, blocks, it) == pageIndex
 }
 
 /**

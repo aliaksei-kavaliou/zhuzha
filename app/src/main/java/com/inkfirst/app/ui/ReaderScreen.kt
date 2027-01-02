@@ -26,12 +26,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -50,6 +52,7 @@ import com.inkfirst.app.InkFirstApplication
 import com.inkfirst.app.R
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -113,6 +116,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
@@ -188,6 +197,13 @@ import java.time.LocalDateTime
  * above the way every other line can.
  */
 private val INK_TOP_MARGIN = 28.dp
+
+/**
+ * The running head's whole height, fixed. Fits one 14sp line at the Boox's
+ * system font scale of 1.3 (~25dp) and the 20dp ribbon, with a little air.
+ * Changing it repaginates every book, once.
+ */
+private val READER_HEADER_HEIGHT = 32.dp
 
 /**
  * Depth of the menu band across the top of the page.
@@ -351,6 +367,8 @@ fun ReaderScreen(
     courseSlug: String,
     chapterSlug: String,
     startBlockIndex: Int = 0,
+    /** Characters into [startBlockIndex] where the page to open starts — see [PagePosition]. */
+    startCharOffset: Int = 0,
     onBack: () -> Unit,
     onOpenContents: () -> Unit,
     onOpenLibrary: () -> Unit,
@@ -362,7 +380,7 @@ fun ReaderScreen(
     val accent = rememberBookAccent(rememberCourseStore(), courseSlug)
     CompositionLocalProvider(LocalAccent provides accent) {
         ReaderScreenContent(
-            courseSlug, chapterSlug, startBlockIndex, onBack, onOpenContents,
+            courseSlug, chapterSlug, startBlockIndex, startCharOffset, onBack, onOpenContents,
             onOpenLibrary, onOpenReaderNotes, onSearch, onOpenChapter, onSettings,
         )
     }
@@ -373,6 +391,7 @@ private fun ReaderScreenContent(
     courseSlug: String,
     chapterSlug: String,
     startBlockIndex: Int,
+    startCharOffset: Int,
     onBack: () -> Unit,
     onOpenContents: () -> Unit,
     onOpenLibrary: () -> Unit,
@@ -406,6 +425,9 @@ private fun ReaderScreenContent(
     // Hoisted here so both the header (bookmark ribbon indicator) and the
     // format menu (Bookmark this page row) can read/toggle without prop-drilling.
     var headerFirstBlock by remember(chapterSlug) { mutableStateOf(-1) }
+    // How far into headerFirstBlock this page starts: non-zero only on a page
+    // inside one long paragraph. See [PagePosition].
+    var headerFirstOffset by remember(chapterSlug) { mutableStateOf(0) }
     /** Whether the content-report dialog is up — see [ReportDialog]. */
     var reportingPage by remember(chapterSlug) { mutableStateOf(false) }
     // The bookmark THIS page carries, as its stored block index, or null.
@@ -420,9 +442,11 @@ private fun ReaderScreenContent(
     // this page" instead of "Remove". Asking the pager which bookmark lands
     // here uses the same relation as the jump does, so the two cannot drift
     // apart again.
-    var headerBookmarkBlock by remember(chapterSlug) { mutableStateOf<Int?>(null) }
+    var headerBookmarkBlock by remember(chapterSlug) { mutableStateOf<PagePosition?>(null) }
     val headerBookmarked = headerBookmarkBlock != null
     var fontScale by remember { mutableStateOf(readerPrefs.getFontScale()) }
+    // What the pager tells the chrome around it; see [HeaderTapSink].
+    val headerTap = remember { HeaderTapSink() }
     var lineSpacing by remember { mutableStateOf(readerPrefs.getLineSpacing()) }
     var textAlign by remember { mutableStateOf(readerPrefs.getTextAlign()) }
     var horizontalPadding by remember { mutableStateOf(readerPrefs.getHorizontalPadding()) }
@@ -594,6 +618,8 @@ private fun ReaderScreenContent(
     // late, so the chapter opened at page 1 and then jumped to its end, which
     // on e-ink is two full repaints and reads as the reader losing the page.
     var anchorBlockIndex by remember(chapterSlug) { mutableStateOf(startBlockIndex) }
+    // The rest of the place: characters into anchorBlockIndex. See [PagePosition].
+    var anchorCharOffset by remember(chapterSlug) { mutableStateOf(startCharOffset) }
     /**
      * Whether the reader has moved within this chapter in this session.
      *
@@ -605,7 +631,7 @@ private fun ReaderScreenContent(
      */
     var anchorMoved by remember(chapterSlug) { mutableStateOf(false) }
     /** The anchor of this chapter's last page, once the pager has said; -1 until then. */
-    var lastPageAnchor by remember(chapterSlug) { mutableIntStateOf(-1) }
+    var lastPageAnchor by remember(chapterSlug) { mutableStateOf<PagePosition?>(null) }
     // PICTURE WORK THE READER ASKED FOR, from this screen's own menu — a
     // figure, a cover, the badges. Screen-scoped on purpose: it belongs to
     // the menu that started it and is meaningless once that menu is gone.
@@ -725,6 +751,7 @@ private fun ReaderScreenContent(
             if (!samePlace) {
                 strokes = store.readStrokes(courseSlug, chapterSlug)
                 anchorBlockIndex = 0
+                anchorCharOffset = 0
             }
         }
         // Unconditional: badges are book-level and a compile of any chapter
@@ -902,102 +929,7 @@ private fun ReaderScreenContent(
     // Safe to recompute: the tail is appended at the END, so no existing
     // block index moves and no annotation or ink anchor goes with it.
     val blocks = remember(markdown, chapter, course, pictureVersion) {
-        val parsed = markdown?.let { parseMarkdown(it) } ?: emptyList()
-        if (chapter == null || parsed.isEmpty()) parsed
-        else {
-            // Small italic intro line — shows est-minutes + day range + status
-            // once at the start of the chapter so the TOC can stay clean.
-            val dayLabel = course?.let { c ->
-                courseDaySchedule(c).firstOrNull { it.chapterN == chapter.n }?.labelIn(labels)
-            }
-            // "Chapter N" leads the byline so every chapter is numbered the
-            // same way, whatever the model wrote. Some chapters opened with
-            // "# Chapter 5: …" and others with a bare title, because the
-            // number only ever existed when the model happened to type it.
-            // AN IMPORTED BOOK HAS NO BYLINE AT ALL. Its pace, status and
-            // day are things nobody set, a reading time is an estimate
-            // nobody asked for, and "Chapter 3" is the app's running count —
-            // over a heading reading "I. Fyodor Pavlovich" it contradicts
-            // the book's own numbering. The corner already says "Ch 3/98".
-            // The BLOCK stays, empty: every stored index (marks, ink,
-            // bookmarks) counts it. An empty body draws and measures as
-            // nothing — see [MetaBlock] and the paginator's meta branch.
-            val metaBody = if (course?.imported == true) "" else buildString {
-                append(labels.t("Chapter {n}", "n" to chapter.n))
-                append(" · ")
-                append(labels.t("~{n} min", "n" to chapter.estMinutes))
-                if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
-                append(" · ${statusLabel(chapter.status, labels)}")
-            }
-            // The chapter model usually opens with "# Chapter N: Title", but
-            // not always — two of six chapters in the first real course came
-            // back with no heading at all, and the reader showed a chapter
-            // with no title. The title is known from the outline, so stop
-            // depending on the model remembering.
-            //
-            // It rides in the meta block rather than being prepended as its
-            // own Heading on purpose: annotations and ink are anchored by
-            // block index, and inserting a block would slide every anchor in
-            // exactly the chapters that lack a title.
-            // A chapter opens with its own title if its first block is a
-            // heading at title depth. LEVEL 1 OR 2, not level 1 alone: the
-            // model writes the title as "##" often enough, and reading that
-            // as "no title here" made the app inject one from the outline and
-            // then render the model's heading underneath it — the same
-            // chapter titled twice, the second time carrying "Chapter 6:".
-            // Level 3 and deeper are section headings; a chapter that opens
-            // straight into one genuinely has no title of its own.
-            val openingHeading = (parsed.firstOrNull() as? Block.Heading)
-                ?.takeIf { it.level <= 2 }
-            val opensWithTitle = openingHeading != null
-            val coverName = course?.slug?.let { slug ->
-                store.coverFile(slug, chapter.slug)?.name
-            }
-            val metaParams = buildMap {
-                if (!opensWithTitle) put("title", chapter.title)
-                // The cover belongs AFTER the title, always. When the model
-                // wrote its own h1 the cover used to sit in the meta block
-                // above it, so the picture came before the title in some
-                // chapters and after it in others. It rides with whichever
-                // block actually shows the title.
-                if (coverName != null && !opensWithTitle) put("cover", coverName)
-            }
-            val meta = Block.CustomFence(kind = "meta", params = metaParams, body = metaBody)
-            val rest = if (openingHeading != null) {
-                // Tag the model's own heading rather than adding a block, so
-                // every annotation and ink anchor keeps its index. Normalised
-                // to level 1 while we are here: whether a chapter title is
-                // set in title type or section type should not depend on how
-                // many hashes the model happened to type.
-                parsed.mapIndexed { i, b ->
-                    if (i == 0 && b is Block.Heading) {
-                        b.copy(
-                            level = 1,
-                            inlines = stripChapterNumber(b.inlines),
-                            coverSrc = coverName,
-                        )
-                    } else {
-                        b
-                    }
-                }
-            } else {
-                parsed
-            }
-            // The closing picture rides in a synthetic block appended at the
-            // END. Unlike the title, this one can safely be a block of its
-            // own: adding to the tail shifts no existing index, so no
-            // annotation or ink anchor moves.
-            val tailName = course?.slug?.let { slug ->
-                store.tailFile(slug, chapter.slug)?.name
-            }
-            val tail = tailName?.let {
-                Block.CustomFence(kind = "tail", params = mapOf("src" to it), body = "")
-            }
-            // One leading block, and exactly one — see [READER_LEADING_BLOCKS],
-            // which anything converting a parsed index into this space relies
-            // on. Add a second and search results land a block early.
-            listOf(meta) + rest + listOfNotNull(tail)
-        }
+        buildChapterBlocks(markdown, chapter, course, store, labels)
     }
 
     // A STORED ANCHOR CAN POINT AT A BLOCK THAT PRINTS NOTHING.
@@ -1015,13 +947,16 @@ private fun ReaderScreenContent(
     // rule a fresh mark now uses; a stored anchor that holds its passage is
     // kept exactly as it is, and an annotation whose chapter has been
     // rewritten under it keeps its stored index rather than guessing.
-    val chapterAnnotationsAnchored = remember(blocks, chapterAnnotations) {
+    val chapterAnnotationsAnchored = remember(blocks, chapterAnnotations, course?.imported) {
         chapterAnnotations.map { a ->
             val held = blocks.getOrNull(a.blockIndex)
                 ?.let { extractAskableText(it) }
                 ?.let { holdsPassage(it, a.quote) } ?: false
             if (held) a else a.copy(blockIndex = findBlockContainingQuote(blocks, a.quote) ?: a.blockIndex)
-        }
+        } +
+            // An imported book's footnote marks, tappable like a note. Only
+            // for imported books: a generated chapter never writes notes.
+            if (course?.imported == true) footnoteMarks(blocks, chapterSlug) else emptyList()
     }
 
     // Resolve the "-1 = open at last" sentinel once blocks arrive.
@@ -1148,11 +1083,12 @@ private fun ReaderScreenContent(
 
     // The anchor actually in force. Negative means the sentinel is still
     // waiting for blocks; once they arrive it resolves to the chapter's end.
-    val effectiveAnchor = if (anchorBlockIndex >= 0) {
-        anchorBlockIndex
+    val effectivePosition = if (anchorBlockIndex >= 0) {
+        PagePosition(anchorBlockIndex, anchorCharOffset)
     } else {
-        blocks.lastIndex.coerceAtLeast(0)
+        PagePosition.endOf(blocks)
     }
+    val effectiveAnchor = effectivePosition.block
 
     // IS THE READER ON THE LAST PAGE? Asked ONCE, and the two answers below
     // both come from it: it is what marks a chapter finished, and it is what
@@ -1169,8 +1105,11 @@ private fun ReaderScreenContent(
     // tick never came and the finished page was kept as the bookmark (code
     // review, 2026-11-30). Until the pager has reported, the last block is
     // the best answer there is.
-    val endAnchor = if (lastPageAnchor >= 0) lastPageAnchor else blocks.lastIndex
-    val atChapterEnd = blocks.isNotEmpty() && effectiveAnchor >= endAnchor
+    // Compared as POSITIONS: when the last page is the tail of one long
+    // paragraph, every page of that paragraph has the same block, and a
+    // block comparison called the chapter finished pages before its end.
+    val endPosition = lastPageAnchor ?: PagePosition(blocks.lastIndex)
+    val atChapterEnd = blocks.isNotEmpty() && effectivePosition >= endPosition
 
     // Persist the anchor whenever it changes — this is the "last block read"
     // that Contents uses to put you back, and [placeToRemember] is where the
@@ -1179,12 +1118,15 @@ private fun ReaderScreenContent(
     // what flipping backwards out of the next chapter means — so it counts as
     // a move even before the first page turn.
     val anchorWorthSaving = anchorMoved || startBlockIndex < 0
-    LaunchedEffect(effectiveAnchor, anchorWorthSaving, courseSlug, chapterSlug, atChapterEnd) {
+    LaunchedEffect(effectivePosition, anchorWorthSaving, courseSlug, chapterSlug, atChapterEnd) {
         if (anchorWorthSaving && course != null && chapter != null && blocks.isNotEmpty()) {
+            // [placeToRemember]'s rule, on the position: the last page is no place.
+            val place = if (atChapterEnd) -1 else effectivePosition.block
             store.updateChapterProgress(
                 courseSlug,
                 chapter.n,
-                placeToRemember(effectiveAnchor, endAnchor),
+                place,
+                if (place < 0) 0 else effectivePosition.offset,
             )
         }
     }
@@ -1304,22 +1246,33 @@ private fun ReaderScreenContent(
 
             // Header at ReaderScreen scope so it can read/toggle bookmarks
             // via the hoisted headerFirstBlock / headerBookmarked state.
+            // Its taps are decided by the pager's own resolveTap, handed up
+            // through this sink: the header sits outside PagedContent, and a
+            // second copy of the tap rule here is how the two would drift.
             ReaderHeader(
-                modifier = Modifier.padding(horizontal = horizontalPadding.dp),
-                chapterN = chapter?.n,
-                chapterCount = course?.chapters?.size,
+                horizontalPadding = horizontalPadding,
+                // An imported book's chapters are the EPUB's files and TOC
+                // entries, front matter included, so "3/15" misleads; its
+                // footer says how far through the book instead. A generated
+                // book's chapter is a day or two of study, and the count is
+                // its progress.
+                chapterN = chapter?.n?.takeUnless { course?.imported == true },
+                chapterCount = course?.chapters?.size?.takeUnless { course?.imported == true },
                 isBookmarked = headerBookmarked,
                 canBookmark = headerFirstBlock >= 0 && course != null,
-                onOpenContents = onOpenContents,
+                onTap = { x, width -> headerTap.handler?.invoke(x, width) },
                 onBookmarkToggle = {
                     val c = course ?: return@ReaderHeader
                     if (headerFirstBlock < 0) return@ReaderHeader
                     val updated = if (headerBookmarkBlock != null) {
                         // Its own stored index — which after a reflow is not
                         // necessarily this page's anchor.
-                        store.removeBookmark(c.slug, chapterSlug, headerBookmarkBlock!!)
+                        val bm = headerBookmarkBlock!!
+                        store.removeBookmark(c.slug, chapterSlug, bm.block, bm.offset)
                     } else {
-                        store.addBookmark(c.slug, chapterSlug, headerFirstBlock, LocalDate.now().toString())
+                        store.addBookmark(
+                            c.slug, chapterSlug, headerFirstBlock, LocalDate.now().toString(), headerFirstOffset,
+                        )
                     }
                     course = updated ?: course
                 },
@@ -1334,6 +1287,7 @@ private fun ReaderScreenContent(
                 LocalClipboardManager provides clipboard,
             ) {
                 PagedContent(
+                    headerTap = headerTap,
                     labels = labels,
                     fontScale = fontScale,
                     lineSpacing = lineSpacing,
@@ -1346,6 +1300,7 @@ private fun ReaderScreenContent(
                     chapterSlug = chapterSlug,
                     pictureVersion = pictureVersion,
                                 anchorBlockIndex = effectiveAnchor,
+                                anchorCharOffset = effectivePosition.offset,
                     focusRequester = focusRequester,
                     strokes = strokes,
                     fingerDraws = fingerDraws,
@@ -1379,12 +1334,15 @@ private fun ReaderScreenContent(
                         pendingGestureStroke = null
                         gloss = null
                     },
-                    onFirstBlockChange = { headerFirstBlock = it },
+                    onFirstBlockChange = {
+                        headerFirstBlock = it.block
+                        headerFirstOffset = it.offset
+                    },
                     onLastPageAnchor = { lastPageAnchor = it },
                     status = readerStatus,
                     bookmarkedBlocks = course?.bookmarks
                         ?.filter { it.chapterSlug == chapterSlug }
-                        ?.map { it.blockIndex }
+                        ?.map { PagePosition(it.blockIndex, it.charOffset) }
                         .orEmpty(),
                     onPageBookmarkChange = { headerBookmarkBlock = it },
                     onOpenAnnotation = { a ->
@@ -1433,7 +1391,8 @@ private fun ReaderScreenContent(
                         viewingStroke == null &&
                         pendingGestureStroke == null,
                     onAnchorChange = {
-                        anchorBlockIndex = it
+                        anchorBlockIndex = it.block
+                        anchorCharOffset = it.offset
                         anchorMoved = true
                     },
                     onToggleMenu = {
@@ -1690,8 +1649,9 @@ private fun ReaderScreenContent(
             NoteViewOverlay(
                 annotation = annotation,
                 onClose = { viewingAnnotation = null },
-                onDelete = {
-                    val c = course ?: return@NoteViewOverlay
+                // A footnote is the book's, not the reader's: nothing to delete.
+                onDelete = if (annotation.kind == FOOTNOTE_KIND) null else fun() {
+                    val c = course ?: return
                     val updated = store.removeAnnotation(
                         courseSlug = c.slug,
                         chapterSlug = annotation.chapterSlug,
@@ -1899,6 +1859,7 @@ private fun ReaderScreenContent(
 
         if (showFormatMenu && menuPane == MenuPane.READING) {
             FormatMenu(
+                chapterTitle = chapter?.title?.let { stripChapterPrefix(it) },
                 isBookmarked = headerBookmarked,
                 canBookmark = headerFirstBlock >= 0 && course != null,
                 onOpenContents = {
@@ -1933,9 +1894,12 @@ private fun ReaderScreenContent(
                     val c = course ?: return@FormatMenu
                     if (headerFirstBlock < 0) return@FormatMenu
                     val updated = if (headerBookmarkBlock != null) {
-                        store.removeBookmark(c.slug, chapterSlug, headerBookmarkBlock!!)
+                        val bm = headerBookmarkBlock!!
+                        store.removeBookmark(c.slug, chapterSlug, bm.block, bm.offset)
                     } else {
-                        store.addBookmark(c.slug, chapterSlug, headerFirstBlock, LocalDate.now().toString())
+                        store.addBookmark(
+                            c.slug, chapterSlug, headerFirstBlock, LocalDate.now().toString(), headerFirstOffset,
+                        )
                     }
                     course = updated ?: course
                 },
@@ -2119,6 +2083,8 @@ private fun ReaderScreenContent(
 
 @Composable
 private fun PagedContent(
+    /** Where the header's taps are routed; see [HeaderTapSink]. */
+    headerTap: HeaderTapSink,
     /**
      * The reader's margin setting, in dp. Applied to the TEXT rather than to
      * the page, so the ink overlay can span the full width and the margins
@@ -2146,6 +2112,7 @@ private fun PagedContent(
     lineSpacing: Float,
     textAlign: TextAlignPref,
     anchorBlockIndex: Int,
+    anchorCharOffset: Int,
     menuOpen: Boolean,
     /**
      * False while anything is open over the page — a menu, a modal, the chat
@@ -2159,7 +2126,7 @@ private fun PagedContent(
     onStrokeErased: (InkStroke?) -> Unit,
     onStrokeTapped: (InkStroke) -> Unit,
     onStrokeGesture: (InkStroke) -> Unit,
-    onAnchorChange: (Int) -> Unit,
+    onAnchorChange: (PagePosition) -> Unit,
     /**
      * The page turned. A stroke chip belongs to a stroke on a particular
      * page, so it has to go when that page does — otherwise it stays up
@@ -2181,15 +2148,15 @@ private fun PagedContent(
     onClearSelection: () -> Unit,
     onDismissChip: () -> Unit,
     onToggleMenu: () -> Unit,
-    onFirstBlockChange: (Int) -> Unit,
-    /** The anchor of the chapter's last page — what "the reader is at the end" means. */
-    onLastPageAnchor: (Int) -> Unit = {},
+    onFirstBlockChange: (PagePosition) -> Unit,
+    /** The position of the chapter's last page — what "the reader is at the end" means. */
+    onLastPageAnchor: (PagePosition) -> Unit = {},
     /** A line of chrome for the footer — what the app is doing, or null. */
     status: String?,
-    /** Block indices of this chapter's bookmarks, for resolving against pages. */
-    bookmarkedBlocks: List<Int>,
-    /** The stored block index of the bookmark that lands on the current page, or null. */
-    onPageBookmarkChange: (Int?) -> Unit,
+    /** This chapter's bookmarks, for resolving against pages. */
+    bookmarkedBlocks: List<PagePosition>,
+    /** The stored position of the bookmark that lands on the current page, or null. */
+    onPageBookmarkChange: (PagePosition?) -> Unit,
     onOpenPrevChapter: (() -> Unit)?,
     onOpenNextChapter: (() -> Unit)?,
     onOpenAnnotation: (Annotation) -> Unit,
@@ -2345,6 +2312,71 @@ private fun PagedContent(
                     isRevealed = { idx -> revealed[idx] == true },
                 )
             }
+            // AN IMPORTED BOOK COUNTS ITS PAGES ACROSS THE WHOLE BOOK.
+            // Its chapters are the EPUB's files, so "page 2 of 29" in one of
+            // them says little; "page 245 of 1830" is what a reader of a
+            // novel expects. Every chapter is paginated by the SAME function
+            // with the same blocks (buildChapterBlocks) the reader draws, in
+            // the background, with its own TextMeasurer (the composition's
+            // has a cache that is not for other threads). Counts are kept per
+            // book and layout for the session, so the next chapter costs
+            // nothing. Until they arrive, and if counting fails, the footer
+            // keeps the per-chapter line.
+            val fontFamilyResolver = LocalFontFamilyResolver.current
+            val layoutDirection = LocalLayoutDirection.current
+            val appContext = LocalContext.current.applicationContext
+            // The build stamp: a new install may paginate differently, and a
+            // debug build keeps one versionCode all afternoon, so the install
+            // time is what changes.
+            val buildStamp = remember {
+                runCatching {
+                    appContext.packageManager.getPackageInfo(appContext.packageName, 0).lastUpdateTime
+                }.getOrDefault(0L)
+            }
+            // EVERYTHING the page breaks depend on, because this key is also
+            // what a saved count is found by: miss one and a stale count is
+            // read back. The slug must stay first (it names the file).
+            val bookCountKey = course?.takeIf { it.imported }?.let {
+                "${it.slug}|${it.chapters.size}|$widthPx|$availableHeightPx|$fontScale|$lineSpacing" +
+                    "|${density.density}|${density.fontScale}|$buildStamp"
+            }
+            val countsDir = remember { java.io.File(appContext.cacheDir, "book-pages") }
+            val appScope = (appContext as InkFirstApplication).longRunning
+            val bookCounts by produceState(BookPageCounts.get(bookCountKey), bookCountKey) {
+                // A key change keeps the OLD value (produceState does not
+                // reset it), so always start from the current key's answer.
+                value = BookPageCounts.get(bookCountKey)
+                val c = course
+                if (bookCountKey == null || value != null || c == null) return@produceState
+                value = withContext(Dispatchers.IO) { BookPageCounts.load(countsDir, bookCountKey) }
+                if (value != null) return@produceState
+                // The count runs in the PROCESS's scope and is shared per key:
+                // turning into the next chapter before it finishes waits for
+                // the same count instead of cancelling it and starting over —
+                // on the Boox the first count of a long novel takes a while.
+                value = BookPageCounts.count(bookCountKey, countsDir, appScope) {
+                    val bg = TextMeasurer(fontFamilyResolver, density, layoutDirection, 0)
+                    val inkTop = with(density) { INK_TOP_MARGIN.toPx().toInt() }
+                    IntArray(c.chapters.size) { i ->
+                        val ch = c.chapters[i]
+                        val md = store.readChapter(c.slug, ch.slug)
+                        paginate(
+                            blocks = buildChapterBlocks(md, ch, c, store, labels),
+                            contentWidthPx = widthPx,
+                            contentHeightPx = availableHeightPx,
+                            density = density,
+                            measurer = bg,
+                            fontScale = fontScale,
+                            lineSpacing = lineSpacing,
+                            hasFigureImage = { src -> store.figureFile(c.slug, src) != null },
+                            hasBadge = { false },
+                            inkTopMarginPx = inkTop,
+                            answerPrefix = answerPrefix,
+                        ).size.coerceAtLeast(1)
+                    }
+                }
+            }
+
             // Page index is view state; the block anchor is for persistence
             // and for jumps from outside (TOC, bookmark, cold-start resume).
             //
@@ -2366,8 +2398,9 @@ private fun PagedContent(
             val shownPage = remember { intArrayOf(-1) }
             var pageIndex by remember(pages) {
                 mutableStateOf(
-                    pageForAnchor(pages, blocks, anchorBlockIndex, hint = shownPage[0])
-                        .coerceAtLeast(0),
+                    pageForAnchor(
+                        pages, blocks, PagePosition(anchorBlockIndex, anchorCharOffset), hint = shownPage[0],
+                    ).coerceAtLeast(0),
                 )
             }
             shownPage[0] = pageIndex
@@ -2414,7 +2447,7 @@ private fun PagedContent(
                         // Agree with the anchor machinery rather than fight
                         // it: block `target` is on this page, so its own
                         // resync sees nothing to do.
-                        onAnchorChange(target)
+                        onAnchorChange(positionForPage(pages, p))
                     }
                     else -> revealTarget = -1
                 }
@@ -2423,7 +2456,7 @@ private fun PagedContent(
                 val onThisPage = pages.getOrNull(pageIndex)
                     ?.any { it.index == anchorBlockIndex } == true
                 if (!onThisPage) {
-                    pageIndex = findPageContainingBlock(pages, blocks, anchorBlockIndex)
+                    pageIndex = pageForPosition(pages, blocks, PagePosition(anchorBlockIndex, anchorCharOffset))
                         .coerceAtLeast(0)
                 }
             }
@@ -2491,10 +2524,10 @@ private fun PagedContent(
             val firstBlockIndex = pages.getOrNull(pageIndex)?.firstOrNull()?.index ?: 0
             // What a bookmark or a resume stores for this page. NOT the same
             // as the first block: see [anchorForPage].
-            val pageAnchorIndex = anchorForPage(pages.getOrNull(pageIndex))
-            LaunchedEffect(pageAnchorIndex) { onFirstBlockChange(pageAnchorIndex) }
-            val lastPageAnchor = anchorForPage(pages.lastOrNull())
-            LaunchedEffect(lastPageAnchor) { onLastPageAnchor(lastPageAnchor) }
+            val pagePosition = positionForPage(pages, pageIndex)
+            LaunchedEffect(pagePosition) { onFirstBlockChange(pagePosition) }
+            val lastPagePosition = positionForPage(pages, pages.lastIndex)
+            LaunchedEffect(lastPagePosition) { onLastPageAnchor(lastPagePosition) }
 
             // Which bookmark, if any, this page is the destination of —
             // asked exactly the way the jump asks it, so a bookmark shows its
@@ -2587,9 +2620,9 @@ private fun PagedContent(
             // is the same question asked for the pen.
             val turnPage = rememberUpdatedState<(Boolean) -> Unit> { forward ->
                 if (forward) {
-                    goNext(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
+                    goNext(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
                 } else {
-                    goPrev(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
+                    goPrev(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
                 }
             }
             DisposableEffect(penEnabled) {
@@ -2617,12 +2650,29 @@ private fun PagedContent(
                     is TapAction.ShowStrokeChip -> onStrokeTapped(action.stroke)
                     TapAction.ToggleMenu -> onToggleMenu()
                     TapAction.PrevPage ->
-                        goPrev(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
+                        goPrev(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
                     TapAction.NextPage ->
-                        goNext(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
+                        goNext(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
                     TapAction.PrevChapter -> onOpenPrevChapter?.invoke()
                     TapAction.NextChapter -> onOpenNextChapter?.invoke()
                     TapAction.Ignore -> Unit
+                }
+            }
+            // The header row asks the same rule with y = 0 and no menu band,
+            // so only its corners mean anything: PREV / NEXT like the page,
+            // or close whatever is open. Published in a SideEffect, not
+            // during composition, and into a plain holder, so writing it
+            // recomposes nothing.
+            SideEffect {
+                headerTap.handler = { x, width ->
+                    performTap(
+                        resolveTap(
+                            x, 0f, width, 1f, 0f,
+                            menuOpen = menuOpen,
+                            chipOpen = chipOpen,
+                            selectionActive = selectionActive,
+                        )
+                    )
                 }
             }
 
@@ -2648,11 +2698,11 @@ private fun PagedContent(
                             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                             when (event.key) {
                                 Key.VolumeUp, Key.PageUp, Key.DirectionUp -> {
-                                    goPrev(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
+                                    goPrev(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenPrevChapter)
                                     true
                                 }
                                 Key.VolumeDown, Key.PageDown, Key.DirectionDown -> {
-                                    goNext(pageIndex, pages, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
+                                    goNext(pageIndex, pages, blocks, { pageIndex = it }, onAnchorChange, onOpenNextChapter)
                                     true
                                 }
                                 else -> false
@@ -3304,7 +3354,30 @@ private fun PagedContent(
                 ) {
                     Text(
                         text = if (pages.isEmpty()) ""
-                        else stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size),
+                        else if (course?.imported != true) {
+                            stringResource(R.string.page_n_of_total, pageIndex + 1, pages.size)
+                        } else if (bookCounts != null &&
+                            course?.chapters?.indexOfFirst { it.slug == chapterSlug }
+                                ?.let { it in bookCounts!!.indices } == true
+                        ) {
+                            val counts = bookCounts!!
+                            val i = course!!.chapters.indexOfFirst { it.slug == chapterSlug }
+                            // This chapter's live count, not the stored one:
+                            // it is the pagination actually on screen.
+                            val total = counts.sum() - counts[i] + pages.size
+                            val page = counts.take(i).sum() + pageIndex + 1
+                            stringResource(R.string.page_n_of_book, page, total, page * 100 / total)
+                        } else {
+                            // NOTHING until the whole-book count lands. A
+                            // stand-in line ("Page 2 of 29 · 2% of book")
+                            // counted the chapter and then changed under the
+                            // reader into a different kind of number; blank
+                            // says less and says nothing wrong (Aliaksei,
+                            // 2026-12-29). The footer's height is reserved
+                            // either way, so the page does not move when the
+                            // number arrives.
+                            ""
+                        },
                         style = MaterialTheme.typography.bodySmall.copy(color = Muted),
                         // The page number never wraps. It used to take the
                         // weight, and a Row measures its unweighted children
@@ -3378,14 +3451,14 @@ private fun PagedContent(
 
 @Composable
 private fun ReaderHeader(
-    modifier: Modifier = Modifier,
+    horizontalPadding: Float,
     chapterN: Int?,
     chapterCount: Int?,
     isBookmarked: Boolean,
     canBookmark: Boolean,
-    onOpenContents: () -> Unit,
-    onBookmarkToggle: () -> Unit,
-) {
+    /** A tap on the row at x across a row [width] px wide. */
+    onTap: (x: Float, width: Float) -> Unit,
+    onBookmarkToggle: () -> Unit,) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         // The gap below is deliberately wide: a running head needs clear air
@@ -3415,45 +3488,43 @@ private fun ReaderHeader(
         //
         // alpha, not a conditional: the row keeps its height, so nothing below
         // it moves and the page count cannot change.
-        modifier = modifier
+        // The tap node goes BEFORE the side padding, so it measures the full
+        // page width and its corners line up with the page's turn bands.
+        // The header used to ignore every tap but its Contents link, so the
+        // top corners did not turn pages while every other corner did.
+        modifier = Modifier
             .fillMaxWidth()
             .alpha(if (ReaderChrome.menuOpen) 0f else 1f)
-            .padding(top = 4.dp, bottom = 8.dp),
+            .pointerInput(Unit) {
+                detectTapGestures { at -> onTap(at.x, size.width.toFloat()) }
+            }
+            .padding(horizontal = horizontalPadding.dp)
+            // ONE FIXED HEIGHT, whatever the row carries. It used to be
+            // whatever its tallest child asked for: 47dp with the counter
+            // alone, and more once the ribbon's TextButton brought Material's
+            // 48dp touch minimum in — so bookmarking a page could change the
+            // page height under it. Fixed, it cannot, and it is tighter:
+            // an imported book's row is empty most of the time, and 47dp of
+            // nothing over the first line read as a missing page top
+            // (Aliaksei, 2026-12-29).
+            .height(READER_HEADER_HEIGHT),
     ) {
-        // Explicit-destination nav rather than popBackStack — the auto-resume
-        // cold-start pushes Reader directly on top of Library with no
-        // Contents in between, so a back-pop would land on Library. The
-        // button label says Contents; it should always go to Contents.
-        // A plain target rather than a TextButton. M3 gives a TextButton a
-        // 40dp minimum height and its own content padding, so a 20px label was
-        // costing about twice that in chrome at the very top of every page —
-        // an unrestyled Material default in an app whose rule is to restyle
-        // every one of them. The padding here is the same shape the menu rows
-        // use, so the header and the menus agree about what a tap target is.
-        // THE PADDING MUST NOT MOVE THE TEXT. Measured on the Boox from a
-        // screenshot taken after the bars were reported looking wrong: the
-        // header sat 53.9dp from the edge against the body's 40.5dp, because
-        // this Box's 12dp of touch padding pushed the label inward while the
-        // page's own margin was already applied by the parent. A running head
-        // that does not line up with the text under it reads as a mistake,
-        // and on a 7in page 13dp is visible.
+        // NOTHING ON THE LEFT, and the box stays to hold the row's height.
+        // It was the "≡ Contents" link, which sat in the top of the
+        // previous-page band and duplicated the menu's first row (UX review,
+        // 2026-12-29). A chapter title was tried in its place and dropped:
+        // on a punch-hole phone the camera sits mid-row and cut it to
+        // "CHAPTER I. D…". The title and the book's progress now open the
+        // menu instead, which is when a reader asks "where am I".
         //
-        // Offset it back out by exactly what the padding adds, rather than
-        // dropping the padding: the tap target is the point of it. This is
-        // strictly better than shrinking it, because the target now extends
-        // 12dp INTO the margin, which is the easiest place to hit a header.
-        Box(
-            modifier = Modifier
-                .offset(x = (-12).dp)
-                .clickable { onOpenContents() }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Text("≡ " + stringResource(R.string.contents), color = LocalAccent.current, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        }
+        // Same box, same type size, same padding as the link, holding one
+        // blank: the row's height must not change, or every page repaginates.
+        // The row's height is fixed above, so nothing here needs to hold it.
         Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
         if (chapterN != null && chapterCount != null) {
             Text(
-                text = stringResource(R.string.ch_n_of_total, chapterN, chapterCount),
+                text = stringResource(R.string.n_of_total_short, chapterN, chapterCount),
                 style = MaterialTheme.typography.bodySmall.copy(color = Muted),
                 // Only a SEPARATOR from the ribbon, so it exists only when the
                 // ribbon does. Unconditional, it held the chapter counter 8dp
@@ -3468,14 +3539,17 @@ private fun ReaderHeader(
         // header quiet when no bookmark is set — the "appear-only-when-on"
         // pattern we agreed on earlier.
         if (isBookmarked) {
-            TextButton(
-                onClick = onBookmarkToggle,
-                enabled = canBookmark,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-                // Same correction as the Contents label, mirrored: cancel the
-                // button's own content padding so the ribbon sits on the
-                // page's right margin instead of 8dp inside it.
-                modifier = Modifier.offset(x = 8.dp),
+            // A plain clickable box, not a TextButton: the button's 48dp
+            // touch minimum would make the row taller than its fixed height.
+            // It spans the full row height and 8dp either side of the ribbon,
+            // and the offset puts the ribbon itself on the page's right margin.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .offset(x = 8.dp)
+                    .fillMaxHeight()
+                    .clickable(enabled = canBookmark, onClick = onBookmarkToggle)
+                    .padding(horizontal = 8.dp),
             ) {
                 // The shape lives in [BookmarkPennant]: the Library shelf
                 // draws the same pennant, larger and outlined, on the book
@@ -3557,6 +3631,8 @@ private enum class MenuPane { READING, TYPE, CHAPTER }
 
 @Composable
 private fun FormatMenu(
+    /** The chapter's own title, shown as the menu's first line. */
+    chapterTitle: String?,
     isBookmarked: Boolean,
     canBookmark: Boolean,
     onOpenContents: () -> Unit,
@@ -3577,6 +3653,21 @@ private fun FormatMenu(
 ) {
 
     MenuSheet(modifier = modifier) {
+        // THE CHAPTER'S TITLE, FIRST, and only the title: the page's own
+        // chrome already shows the progress. The menu is the one place with
+        // room for a whole title — the running head lost it to a phone's
+        // camera hole (2026-12-29).
+        if (!chapterTitle.isNullOrBlank()) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                Text(
+                    text = chapterTitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = Ink, fontWeight = FontWeight.Bold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            MenuDivider()
+        }
         // Contents jump — and the shelf, one step further out. Without it
         // the only way from a page to another book was the Contents and then
         // its "≡ Library" link: two screens, one of them a full e-ink repaint,
@@ -4248,6 +4339,9 @@ private fun RenderBlock(
  */
 internal class HeadingSpec(val style: TextStyle, val topPad: Dp, val bottomPad: Dp)
 
+private const val BODY_SP = 18f
+private const val HEADING_EXTRA_MAX_SCALE = 1.5f
+
 internal fun headingSpec(level: Int, fontScale: Float): HeadingSpec {
     val (baseSize, top, bottom) = when (level) {
         1 -> Triple(30.sp, 40.dp, 28.dp)
@@ -4255,7 +4349,25 @@ internal fun headingSpec(level: Int, fontScale: Float): HeadingSpec {
         3 -> Triple(20.sp, 26.dp, 20.dp)
         else -> Triple(18.sp, 22.dp, 16.dp)
     }
-    val fontSize = baseSize * fontScale
+    // A heading is the body size plus its own extra. Up to 1.5 the extra
+    // grows with the reader's size, which is exactly baseSize * fontScale,
+    // so every size that shipped before 1.75 sets headings as it always did.
+    // Past 1.5 only the body keeps growing: at 2.0 a title at 30sp * 2 was
+    // 60sp, nine lines for a Gutenberg title on a phone, words split mid-word
+    // ("Adventure-s"), and with its cover the block overran the page foot
+    // (emulator, 2026-12-29). The type is large so the BODY can be read
+    // without glasses; a heading only has to stay larger than the body.
+    // Past 1.5 the extra eases back, to its 1.0 size at 2.0, so a heading
+    // still grows at every step (45 -> 46.5 -> 48sp for a title) while the
+    // gap over the body narrows. Capping the extra at 1.5 was tried first and
+    // still split "Wonderlan-d" and pushed a title's cover over the page foot.
+    // (sp values cannot be added to each other, hence the plain floats.)
+    val extraScale = if (fontScale <= HEADING_EXTRA_MAX_SCALE) {
+        fontScale
+    } else {
+        (HEADING_EXTRA_MAX_SCALE - (fontScale - HEADING_EXTRA_MAX_SCALE)).coerceAtLeast(1f)
+    }
+    val fontSize = (BODY_SP * fontScale + (baseSize.value - BODY_SP) * extraScale).sp
     return HeadingSpec(
         style = TextStyle(
             fontFamily = FontFamily.Serif,
@@ -4625,7 +4737,11 @@ private fun RowScope.MarkableText(
             ownMarkers.forEach { a ->
                 val y = markerYs[a] ?: 0f
                 Text(
-                    text = if (a.kind == "ask") "?" else "✎",
+                    text = when (a.kind) {
+                        "ask" -> "?"
+                        FOOTNOTE_KIND -> "†"
+                        else -> "✎"
+                    },
                     style = markerStyle,
                     color = Ink,
                     maxLines = 1,
@@ -5520,13 +5636,14 @@ private fun List<Inline>.plainText(): String = joinToString("") { it.plainText()
 private fun goPrev(
     pageIndex: Int,
     pages: List<List<PageItem>>,
+    blocks: List<Block>,
     setPage: (Int) -> Unit,
-    onAnchorChange: (Int) -> Unit,
+    onAnchorChange: (PagePosition) -> Unit,
     onOpenPrevChapter: (() -> Unit)?,
 ) {
     if (pageIndex > 0) {
         setPage(pageIndex - 1)
-        onAnchorChange(anchorForPage(pages.getOrNull(pageIndex - 1)))
+        onAnchorChange(positionForPage(pages, pageIndex - 1))
     } else {
         onOpenPrevChapter?.invoke()
     }
@@ -5535,13 +5652,14 @@ private fun goPrev(
 private fun goNext(
     pageIndex: Int,
     pages: List<List<PageItem>>,
+    blocks: List<Block>,
     setPage: (Int) -> Unit,
-    onAnchorChange: (Int) -> Unit,
+    onAnchorChange: (PagePosition) -> Unit,
     onOpenNextChapter: (() -> Unit)?,
 ) {
     if (pageIndex < pages.size - 1) {
         setPage(pageIndex + 1)
-        onAnchorChange(anchorForPage(pages.getOrNull(pageIndex + 1)))
+        onAnchorChange(positionForPage(pages, pageIndex + 1))
     } else {
         onOpenNextChapter?.invoke()
     }
@@ -6974,7 +7092,7 @@ private fun CompilePrompt(
         Spacer(Modifier.height(16.dp))
         if (frontPageCount > 1) {
             Text(
-                text = "Page ${frontPage + 1} of $frontPageCount",
+                text = stringResource(R.string.page_n_of_total, (frontPage + 1).toString(), frontPageCount.toString()),
                 fontFamily = FontFamily.Serif,
                 fontSize = 12.sp,
                 color = Muted,
@@ -6982,18 +7100,30 @@ private fun CompilePrompt(
                 textAlign = TextAlign.Center,
             )
         }
-        Text(
-            text = buildString {
-                if (onOpenPrevChapter != null) append("← tap for previous chapter")
-                if (onOpenPrevChapter != null && onOpenNextChapter != null) append("   ·   ")
-                if (onOpenNextChapter != null) append("next chapter →")
-            },
-            fontFamily = FontFamily.Serif,
-            fontSize = 12.sp,
-            color = Muted,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            textAlign = TextAlign.Center,
-        )
+        // Each half under the side a tap on it goes to, one line each. As one
+        // centred sentence it wrapped on a phone and left "chapter →" alone
+        // on a second line (2026-12-29).
+        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            if (onOpenPrevChapter != null) {
+                Text(
+                    text = stringResource(R.string.hint_previous_chapter),
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 12.sp,
+                    color = Muted,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (onOpenNextChapter != null) {
+                Text(
+                    text = stringResource(R.string.hint_next_chapter),
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 12.sp,
+                    color = Muted,
+                    maxLines = 1,
+                )
+            }
+        }
     }
     }  // close Column
 }
@@ -7976,4 +8106,205 @@ private fun ChipButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 private fun ChipLabel(full: Int, short: Int) {
     val text = stringResource(if (LocalShortChipLabels.current) short else full)
     Text(text, color = Paper, maxLines = 1, softWrap = false)
+}
+
+/**
+ * Where the running head's taps go. The header is drawn outside
+ * [PagedContent], but the rule for what a tap means and the code that turns a
+ * page both live inside it, so the pager publishes its handler here. A plain
+ * holder rather than Compose state: nothing should recompose when it changes.
+ */
+internal class HeaderTapSink {
+    var handler: ((x: Float, width: Float) -> Unit)? = null
+}
+
+/**
+ * A chapter's blocks exactly as the reader lays them out: the parsed text
+ * behind ONE leading meta block (byline, injected title, cover) and an
+ * optional closing picture. The reader and the whole-book page count both
+ * call this, because a count built from different blocks than the ones on
+ * screen would disagree with the page you are on.
+ */
+internal fun buildChapterBlocks(
+    markdown: String?,
+    chapter: PersistedChapter?,
+    course: Course?,
+    store: CourseStore,
+    labels: UiLabels,
+): List<Block> {
+    val parsed = markdown?.let { parseMarkdown(it) } ?: emptyList()
+    return if (chapter == null || parsed.isEmpty()) parsed
+    else {
+        // Small italic intro line — shows est-minutes + day range + status
+        // once at the start of the chapter so the TOC can stay clean.
+        val dayLabel = course?.let { c ->
+            courseDaySchedule(c).firstOrNull { it.chapterN == chapter.n }?.labelIn(labels)
+        }
+        // "Chapter N" leads the byline so every chapter is numbered the
+        // same way, whatever the model wrote. Some chapters opened with
+        // "# Chapter 5: …" and others with a bare title, because the
+        // number only ever existed when the model happened to type it.
+        // AN IMPORTED BOOK HAS NO BYLINE AT ALL. Its pace, status and
+        // day are things nobody set, a reading time is an estimate
+        // nobody asked for, and "Chapter 3" is the app's running count —
+        // over a heading reading "I. Fyodor Pavlovich" it contradicts
+        // the book's own numbering. The corner already says "Ch 3/98".
+        // The BLOCK stays, empty: every stored index (marks, ink,
+        // bookmarks) counts it. An empty body draws and measures as
+        // nothing — see [MetaBlock] and the paginator's meta branch.
+        val metaBody = if (course?.imported == true) "" else buildString {
+            append(labels.t("Chapter {n}", "n" to chapter.n))
+            append(" · ")
+            append(labels.t("~{n} min", "n" to chapter.estMinutes))
+            if (!dayLabel.isNullOrEmpty()) append(" · $dayLabel")
+            append(" · ${statusLabel(chapter.status, labels)}")
+        }
+        // The chapter model usually opens with "# Chapter N: Title", but
+        // not always — two of six chapters in the first real course came
+        // back with no heading at all, and the reader showed a chapter
+        // with no title. The title is known from the outline, so stop
+        // depending on the model remembering.
+        //
+        // It rides in the meta block rather than being prepended as its
+        // own Heading on purpose: annotations and ink are anchored by
+        // block index, and inserting a block would slide every anchor in
+        // exactly the chapters that lack a title.
+        // A chapter opens with its own title if its first block is a
+        // heading at title depth. LEVEL 1 OR 2, not level 1 alone: the
+        // model writes the title as "##" often enough, and reading that
+        // as "no title here" made the app inject one from the outline and
+        // then render the model's heading underneath it — the same
+        // chapter titled twice, the second time carrying "Chapter 6:".
+        // Level 3 and deeper are section headings; a chapter that opens
+        // straight into one genuinely has no title of its own.
+        val openingHeading = (parsed.firstOrNull() as? Block.Heading)
+            ?.takeIf { it.level <= 2 }
+        val opensWithTitle = openingHeading != null
+        val coverName = course?.slug?.let { slug ->
+            store.coverFile(slug, chapter.slug)?.name
+        }
+        val metaParams = buildMap {
+            if (!opensWithTitle) put("title", chapter.title)
+            // The cover belongs AFTER the title, always. When the model
+            // wrote its own h1 the cover used to sit in the meta block
+            // above it, so the picture came before the title in some
+            // chapters and after it in others. It rides with whichever
+            // block actually shows the title.
+            if (coverName != null && !opensWithTitle) put("cover", coverName)
+        }
+        val meta = Block.CustomFence(kind = "meta", params = metaParams, body = metaBody)
+        val rest = if (openingHeading != null) {
+            // Tag the model's own heading rather than adding a block, so
+            // every annotation and ink anchor keeps its index. Normalised
+            // to level 1 while we are here: whether a chapter title is
+            // set in title type or section type should not depend on how
+            // many hashes the model happened to type.
+            parsed.mapIndexed { i, b ->
+                if (i == 0 && b is Block.Heading) {
+                    b.copy(
+                        level = 1,
+                        inlines = stripChapterNumber(b.inlines),
+                        coverSrc = coverName,
+                    )
+                } else {
+                    b
+                }
+            }
+        } else {
+            parsed
+        }
+        // The closing picture rides in a synthetic block appended at the
+        // END. Unlike the title, this one can safely be a block of its
+        // own: adding to the tail shifts no existing index, so no
+        // annotation or ink anchor moves.
+        val tailName = course?.slug?.let { slug ->
+            store.tailFile(slug, chapter.slug)?.name
+        }
+        val tail = tailName?.let {
+            Block.CustomFence(kind = "tail", params = mapOf("src" to it), body = "")
+        }
+        // One leading block, and exactly one — see [READER_LEADING_BLOCKS],
+        // which anything converting a parsed index into this space relies
+        // on. Add a second and search results land a block early.
+        listOf(meta) + rest + listOfNotNull(tail)
+    }
+}
+
+/**
+ * Whole-book page counts of imported books, per book and layout.
+ *
+ * Kept in memory for the process AND in a small file per book under the
+ * app's cache, so reopening a book does not count it again — on the Boox a
+ * long novel takes a while (Aliaksei, 2027-01-02). The key names everything
+ * pagination depends on, the app build included, so a font change or a new
+ * build simply misses and counts again. Cache, not data: it is never backed
+ * up, and the system may clear it, which only costs one recount.
+ */
+internal object BookPageCounts {
+    private val counts = HashMap<String, IntArray>()
+    private val running = HashMap<String, kotlinx.coroutines.Deferred<IntArray?>>()
+
+    /** Layouts remembered per book, newest last: a reader switching between
+     *  two sizes should not recount either. */
+    private const val LAYOUTS_PER_BOOK = 4
+
+    @Synchronized fun get(key: String?): IntArray? = key?.let { counts[it] }
+
+    /** Forgets what is in memory, as a new process would. For tests. */
+    @Synchronized internal fun forgetMemory() = counts.clear()
+
+    /** One file per book; the key's first field is the book's slug, which is
+     *  already a folder name and so safe as a file name. */
+    private fun fileFor(dir: java.io.File, key: String) =
+        java.io.File(dir, key.substringBefore('|') + ".txt")
+
+    /** Reads [key] from disk into memory. Call off the main thread. */
+    fun load(dir: java.io.File, key: String): IntArray? {
+        get(key)?.let { return it }
+        val line = runCatching { fileFor(dir, key).readLines() }.getOrNull()
+            ?.lastOrNull { it.substringBefore('\t') == key } ?: return null
+        val parsed = line.substringAfter('\t').split(',')
+            .map { it.toIntOrNull() ?: return null }.toIntArray()
+        synchronized(this) { counts[key] = parsed }
+        return parsed
+    }
+
+    private fun save(dir: java.io.File, key: String, result: IntArray) {
+        runCatching {
+            dir.mkdirs()
+            val file = fileFor(dir, key)
+            val kept = (if (file.exists()) file.readLines() else emptyList())
+                .filter { it.isNotBlank() && it.substringBefore('\t') != key }
+                .takeLast(LAYOUTS_PER_BOOK - 1)
+            file.writeText((kept + (key + "\t" + result.joinToString(","))).joinToString("\n"))
+        }
+    }
+
+    /**
+     * The counts for [key], counted once in [scope] however many screens
+     * ask, and saved under [dir]; null if counting failed, and then the
+     * footer stays blank.
+     */
+    suspend fun count(
+        key: String,
+        dir: java.io.File,
+        scope: kotlinx.coroutines.CoroutineScope,
+        work: () -> IntArray,
+    ): IntArray? {
+        val job = synchronized(this) {
+            counts[key]?.let { return it }
+            running.getOrPut(key) {
+                scope.async(Dispatchers.Default) {
+                    runCatching(work).getOrNull().also { result ->
+                        synchronized(this@BookPageCounts) {
+                            if (result != null) counts[key] = result
+                            running.remove(key)
+                        }
+                        if (result != null) save(dir, key, result)
+                    }
+                }
+            }
+        }
+        return job.await()
+    }
 }

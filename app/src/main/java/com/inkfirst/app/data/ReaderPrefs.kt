@@ -115,7 +115,8 @@ class ReaderPrefs(context: Context) {
         const val DEFAULT_HORIZONTAL_PADDING = 40f
         val DEFAULT_ALIGN = TextAlignPref.LEFT
 
-        val FONT_SCALES = listOf(0.85f, 1.0f, 1.15f, 1.3f, 1.5f)
+        // 1.75 and 2.0 added 2026-12-29 for reading in bed without glasses (Aliaksei).
+        val FONT_SCALES = listOf(0.85f, 1.0f, 1.15f, 1.3f, 1.5f, 1.75f, 2.0f)
         val LINE_SPACINGS = listOf(0.85f, 1.0f, 1.2f)  // tight / normal / relaxed
         val LINE_SPACING_LABELS = listOf("Tight", "Normal", "Relaxed")
         // Symmetric side padding, in dp. The whole scale was raised on

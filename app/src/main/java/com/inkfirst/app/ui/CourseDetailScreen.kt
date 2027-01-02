@@ -167,7 +167,7 @@ fun CourseDetailScreen(
     onOpenReaderNotes: () -> Unit,
     onSearch: () -> Unit,
     onExport: () -> Unit,
-    onReadChapter: (chapterSlug: String, blockIndex: Int) -> Unit,
+    onReadChapter: (chapterSlug: String, blockIndex: Int, charOffset: Int) -> Unit,
 ) {
     // The Contents is book chrome, so it wears the book's accent like the
     // reader does — see [LocalAccent].
@@ -187,7 +187,7 @@ private fun CourseDetailContent(
     onOpenReaderNotes: () -> Unit,
     onSearch: () -> Unit,
     onExport: () -> Unit,
-    onReadChapter: (chapterSlug: String, blockIndex: Int) -> Unit,
+    onReadChapter: (chapterSlug: String, blockIndex: Int, charOffset: Int) -> Unit,
 ) {
     val context = LocalContext.current
     val courseStore = rememberCourseStore()
@@ -423,10 +423,11 @@ private fun CourseDetailContent(
                     // punished exactly the chapters that had been read — and
                     // opening it then overwrote the saved anchor with 0.
                     val startIndex = chapter.lastBlockIndex.coerceAtLeast(0)
-                    onReadChapter(chapter.slug, startIndex)
+                    val startOffset = if (chapter.lastBlockIndex < 0) 0 else chapter.lastCharOffset
+                    onReadChapter(chapter.slug, startIndex, startOffset)
                 },
-                onBookmarkTap = { bookmark -> onReadChapter(bookmark.chapterSlug, bookmark.blockIndex) },
-                onNoteTap = { note -> onReadChapter(note.chapterSlug, note.blockIndex) },
+                onBookmarkTap = { bookmark -> onReadChapter(bookmark.chapterSlug, bookmark.blockIndex, bookmark.charOffset) },
+                onNoteTap = { note -> onReadChapter(note.chapterSlug, note.blockIndex, 0) },
                 onNoteDelete = onDeleteAnnotation,
                 onReaderNotesTap = onOpenReaderNotes,
                 onSearchTap = onSearch,
