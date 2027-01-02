@@ -231,6 +231,16 @@ private val READER_HEADER_HEIGHT = 32.dp
 private val MENU_BAND_HEIGHT = 72.dp
 
 /**
+ * The menu band INSIDE the reader's page body: none. The footer line below
+ * the body is the menu target (its middle), and the body's text runs right
+ * down to it — so any band here lies over the last line. At 72dp it covered
+ * the last line or two, and a tap on the words at the foot of a page opened
+ * the menu (Boox, Karamazov p93, 2027-01-02). [MENU_BAND_HEIGHT] stays for
+ * pages with nothing printed at their foot.
+ */
+private val PAGE_BODY_MENU_BAND = 0.dp
+
+/**
  * Width of the margin strip the ? and \u270e markers live in.
  *
  * Fixed rather than intrinsic so the text column beside it does not narrow as
@@ -2728,7 +2738,7 @@ private fun PagedContent(
                             val dragThresholdPx = DRAG_TURN_THRESHOLD.toPx()
                             val vDragThresholdPx = DRAG_CHAPTER_THRESHOLD.toPx()
                             val dragStartPx = 10.dp.toPx()
-                            val menuBandPx = MENU_BAND_HEIGHT.toPx()
+                            val menuBandPx = PAGE_BODY_MENU_BAND.toPx()
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 val downPos = down.position
@@ -3238,7 +3248,7 @@ private fun PagedContent(
                                     .firstOrNull { (_, r) -> r.contains(inRoot) }?.key
                                 resolveTap(
                                     x, y, w, h,
-                                    with(density) { MENU_BAND_HEIGHT.toPx() },
+                                    with(density) { PAGE_BODY_MENU_BAND.toPx() },
                                     menuOpen = menuOpen,
                                     chipOpen = chipOpen,
                                     selectionActive = selectionActive,
@@ -3288,7 +3298,7 @@ private fun PagedContent(
                                     .firstOrNull { (_, r) -> r.contains(inRoot) }?.key
                                 resolveTap(
                                     x, y, w, h,
-                                    with(density) { MENU_BAND_HEIGHT.toPx() },
+                                    with(density) { PAGE_BODY_MENU_BAND.toPx() },
                                     menuOpen = menuOpen,
                                     chipOpen = chipOpen,
                                     selectionActive = selectionActive,
